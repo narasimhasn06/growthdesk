@@ -1,4 +1,4 @@
-// Formatting helpers. Labels and tones grow from Day 3 with lead stages and message states.
+// Formatting helpers. Lead-stage tones live with the CRM pages; message states join on Day 6.
 export const formatDate = (iso: string | null | undefined) =>
   iso ? new Date(iso.length === 10 ? `${iso}T00:00:00` : iso).toLocaleDateString('en-GB', { year: 'numeric', month: 'short', day: 'numeric' }) : '—'
 

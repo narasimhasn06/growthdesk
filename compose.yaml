@@ -23,6 +23,7 @@ services:
     environment:
       <<: *api-env
       ConnectionStrings__Crm: Host=postgres;Database=growthdesk;Username=growthdesk;Password=${POSTGRES_PASSWORD};SSL Mode=Disable
+      Seed__DemoData: "true"                 # Day 3: seeds the three fictional workspaces once
     depends_on: { postgres: { condition: service_healthy } }
 
   messaging-api:

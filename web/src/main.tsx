@@ -7,6 +7,11 @@ import AppLayout from './components/AppLayout'
 import LoginPage from './pages/LoginPage'
 import HomePage from './pages/HomePage'
 import SettingsPage from './pages/SettingsPage'
+import PipelinePage from './pages/PipelinePage'
+import ContactsPage from './pages/ContactsPage'
+import ContactPage from './pages/ContactPage'
+import LeadPage from './pages/LeadPage'
+import WorkspacePage from './pages/WorkspacePage'
 import './index.css'
 
 const router = createBrowserRouter([
@@ -15,6 +20,11 @@ const router = createBrowserRouter([
     element: <AppLayout />,
     children: [
       { path: '/', element: <HomePage /> },
+      { path: '/pipeline', element: <PipelinePage /> },
+      { path: '/contacts', element: <ContactsPage /> },
+      { path: '/contacts/:id', element: <ContactPage /> },
+      { path: '/leads/:id', element: <LeadPage /> },
+      { path: '/workspace', element: <WorkspacePage /> },
       { path: '/settings', element: <SettingsPage /> },
     ],
   },

@@ -1,0 +1,50 @@
+using System.Net.Http.Headers;
+using System.Security.Claims;
+using System.Text;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.IdentityModel.JsonWebTokens;
+using Microsoft.IdentityModel.Tokens;
+
+namespace GrowthDesk.Crm.Tests;
+
+/// Starts the CRM service against TEST_DB with the demo workspaces seeded, and signs requests the way
+/// the gateway does (same issuer, audience and key), so the tests exercise the real tenancy rules.
+public sealed class CrmFactory : WebApplicationFactory<Program>
+{
+    private const string SigningKey = "test-only-signing-key-at-least-32-bytes-long!";
+
+    public CrmFactory()
+    {
+        // environment variables are read when the service builds its configuration
+        Environment.SetEnvironmentVariable("Jwt__SigningKey", SigningKey);
+        Environment.SetEnvironmentVariable("Seed__DemoData", "true");
+        Environment.SetEnvironmentVariable("ConnectionStrings__Crm",
+            Environment.GetEnvironmentVariable("TEST_DB")
+            ?? throw new InvalidOperationException("Set TEST_DB to a Postgres connection string for growthdesk_test."));
+    }
+
+    public HttpClient As(string email, string role)
+    {
+        var client = CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token(email, role));
+        return client;
+    }
+
+    private static string Token(string email, string role)
+    {
+        var now = DateTime.UtcNow;
+        return new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
+        {
+            Issuer = "growthdesk",
+            Audience = "growthdesk-api",
+            Subject = new ClaimsIdentity(new Claim[]
+            {
+                new Claim("sub", $"test-user-{email}"),   // stable, so the e-mail invite binds to the same id every run
+                new Claim("email", email), new Claim("name", email), new Claim("role", role)
+            }),
+            IssuedAt = now, NotBefore = now, Expires = now.AddMinutes(10),
+            SigningCredentials = new SigningCredentials(
+                new SymmetricSecurityKey(Encoding.UTF8.GetBytes(SigningKey)), SecurityAlgorithms.HmacSha256)
+        });
+    }
+}

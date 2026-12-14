@@ -1,29 +1,45 @@
 import { useQuery } from '@tanstack/react-query'
+import { useNavigate } from 'react-router'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/session'
-import { Card, Chip, ErrorNote, PageHeader, SkeletonRows } from '../components/ui'
+import { useWorkspace } from '../lib/workspaceContext'
+import { Button, Card, Chip, EmptyState, ErrorNote, PageHeader, SkeletonRows } from '../components/ui'
 
 type Ping = { service: string; user: string; roles: string[] }
 
-// Day 1: fixed text. Day 3 loads the workspaces from the CRM service.
-const workspaces = [
-  { name: 'Harbourline Estates', industry: 'Property sales, lettings and mortgages', shows: 'Pipelines, journeys, unified inbox, voice agent' },
-  { name: 'Northpaw Treats', industry: 'Pet-treat brand on Shopify', shows: 'Orders, discounts, lots and recall, payments' },
-  { name: 'Falcon Sports Academy', industry: 'Sports training academy', shows: 'Arabic and English WhatsApp bot, registrations, renewals' },
-]
+const roleHint: Record<string, string> = {
+  Manager: 'You see every lead and can change pipelines and members.',
+  Seat: 'You see the leads assigned to you and their contacts.',
+  Viewer: 'Read-only.',
+}
 
 export default function HomePage() {
   const { user } = useAuth()
+  const { workspaces, loading, error, slug, select } = useWorkspace()
+  const navigate = useNavigate()
   const ping = useQuery({ queryKey: ['crm-ping'], queryFn: () => api<Ping>('/api/crm/ping') })
+  const open = (s: string, to: string) => { select(s); navigate(to) }
 
   return (
     <section className="max-w-5xl space-y-5">
       <PageHeader title={`Welcome, ${user?.name ?? ''}`} subtitle="One growth hub for three businesses" />
+      {error && <ErrorNote message={error.message} />}
+      {loading && !workspaces && <SkeletonRows rows={3} />}
+      {workspaces?.length === 0 && <EmptyState title="No workspaces yet" hint="Ask a workspace manager to add you as a member." />}
       <div className="grid gap-4 md:grid-cols-3">
-        {workspaces.map(w => (
-          <Card key={w.name} title={w.name}>
+        {workspaces?.map(w => (
+          <Card key={w.slug} title={w.name} className={w.slug === slug ? 'ring-2 ring-brand' : ''}>
             <p className="text-sm">{w.industry}</p>
-            <p className="mt-2 text-sm text-muted">{w.shows}</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Chip tone="info">{w.myRole}</Chip>
+              <Chip>{w.openLeads} open leads</Chip>
+              <Chip>{w.contacts} contacts</Chip>
+            </div>
+            <p className="mt-2 text-label text-muted">{roleHint[w.myRole]}</p>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <Button onClick={() => open(w.slug, '/pipeline')}>Open pipeline</Button>
+              <Button variant="quiet" onClick={() => open(w.slug, '/contacts')}>Contacts</Button>
+            </div>
           </Card>
         ))}
       </div>

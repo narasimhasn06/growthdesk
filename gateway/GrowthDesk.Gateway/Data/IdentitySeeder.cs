@@ -50,6 +50,7 @@ public static class IdentitySeeder
         [
             ("admin@growthdesk.test",  "Ava Admin",   Roles.Admin),
             ("agent@growthdesk.test", "Ben Agent",  Roles.Agent),
+            ("cara@growthdesk.test",  "Cara Seat",  Roles.Agent),   // Day 3: second seat, to show seats see only their own leads
             ("viewer@growthdesk.test", "Vera Viewer", Roles.Viewer)
         ];
         foreach (var (email, name, role) in demo)

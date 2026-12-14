@@ -1,18 +1,44 @@
 import { Navigate, NavLink, Outlet } from 'react-router'
 import { useAuth } from '../lib/session'
 import { useTheme, type Theme } from '../lib/theme'
+import { WorkspaceProvider } from '../lib/workspace'
+import { useWorkspace } from '../lib/workspaceContext'
 import ReportProblem from './ReportProblem'
 
+const nav = [
+  { to: '/', label: 'Home' },
+  { to: '/pipeline', label: 'Pipeline' },
+  { to: '/contacts', label: 'Contacts' },
+  { to: '/workspace', label: 'Workspace' },
+  { to: '/settings', label: 'Settings' },
+]
+
 export default function AppLayout() {
-  const { user, ready, logout } = useAuth()
-  const { theme, setTheme } = useTheme()
+  const { user, ready } = useAuth()
   if (!ready) return <p className="p-8 text-muted">Loading…</p>
   if (!user) return <Navigate to="/login" replace />
+  return (
+    <WorkspaceProvider>
+      <Shell />
+    </WorkspaceProvider>
+  )
+}
 
-  const nav = [
-    { to: '/', label: 'Home' },
-    { to: '/settings', label: 'Settings' },
-  ]
+function WorkspaceSwitcher() {
+  const { workspaces, slug, select } = useWorkspace()
+  if (!workspaces || workspaces.length === 0) return null
+  return (
+    <select aria-label="Workspace" value={slug ?? ''} onChange={e => select(e.target.value)}
+      className="max-w-48 rounded-lg border border-line bg-surface px-2 py-1 text-sm font-medium">
+      {workspaces.map(w => <option key={w.slug} value={w.slug}>{w.name}</option>)}
+    </select>
+  )
+}
+
+function Shell() {
+  const { user, logout } = useAuth()
+  const { theme, setTheme } = useTheme()
+  const { info } = useWorkspace()
   const side = ({ isActive }: { isActive: boolean }) =>
     `rounded-lg px-3 py-2 text-sm font-medium ${isActive ? 'bg-brand text-on-brand' : 'text-muted hover:bg-sunken hover:text-ink'}`
   const bottom = ({ isActive }: { isActive: boolean }) =>
@@ -25,8 +51,12 @@ export default function AppLayout() {
         {nav.map(n => <NavLink key={n.to} to={n.to} end={n.to === '/'} className={side}>{n.label}</NavLink>)}
       </aside>
       <div className="flex min-h-dvh min-w-0 flex-col pb-14 md:pb-0">
-        <header className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
-          <span className="rounded-full bg-warn-soft px-3 py-1 text-label font-medium text-warn">Fake demo data only</span>
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <WorkspaceSwitcher />
+            {info && <span className="text-label text-muted">{info.myRole}</span>}
+            <span className="hidden rounded-full bg-warn-soft px-3 py-1 text-label font-medium text-warn lg:inline">Fake demo data only</span>
+          </div>
           <div className="flex items-center gap-2">
             <select aria-label="Theme" value={theme} onChange={e => setTheme(e.target.value as Theme)}
               className="rounded-lg border border-line bg-surface px-2 py-1 text-sm">
@@ -34,7 +64,7 @@ export default function AppLayout() {
               <option value="light">Light</option>
               <option value="dark">Dark</option>
             </select>
-            <span className="hidden text-sm text-muted sm:inline">{user.name} · {user.roles.join(', ')}</span>
+            <span className="hidden text-sm text-muted sm:inline">{user!.name} · {user!.roles.join(', ')}</span>
             <ReportProblem />
             <button onClick={logout} className="rounded-lg px-2 py-1 text-sm hover:bg-sunken">Sign out</button>
           </div>
