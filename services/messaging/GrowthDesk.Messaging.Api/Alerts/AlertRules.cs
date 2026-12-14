@@ -1,0 +1,40 @@
+using System.Net.Mail;
+using System.Text.RegularExpressions;
+using System.Linq;
+
+namespace GrowthDesk.Messaging.Api.Alerts;
+
+public static class AlertRules
+{
+    // Ids and numbers change on every request; the rest of the sentence doesn't.
+    private static readonly Regex Changing = new(
+        @"[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}|\d+", RegexOptions.Compiled);
+
+    /// <summary>Same problem, same key: "crm: Lead 41 failed" and "crm: Lead 977 failed" group together.</summary>
+    public static string ErrorKey(string service, string message)
+    {
+        var firstLine = message.Split('\n', 2)[0].Trim();
+        var generic = Changing.Replace(firstLine, "#");
+        return $"{service}:{(generic.Length > 120 ? generic[..120] : generic)}";
+    }
+
+    public static bool IsThrottled(DateTime? lastSentAt, DateTime now, int throttleMinutes) =>
+        lastSentAt is { } last && now - last < TimeSpan.FromMinutes(throttleMinutes);
+
+    public static bool QueueNeedsAlert(int waiting, int maxItems) => waiting > maxItems;
+
+    /// <summary>A request log line (HTTP "GET" "/x" responded 500 in 1.7 ms) only repeats what the exception says.</summary>
+    public static bool IsRequestSummary(string message) => message.StartsWith("HTTP ", StringComparison.Ordinal);
+
+    public static string Hours(int n) => n == 1 ? "1 hour" : $"{n} hours";
+    public static bool IsValidEmail(string? email)
+    {
+        if (string.IsNullOrWhiteSpace(email) || email.Length > 254) return false;
+        // No trimming here: the endpoint trims first, so text with spaces around it is a mistake to reject.
+        return MailAddress.TryCreate(email, out var parsed) && parsed.Address == email;
+    }    
+
+        // Time of the last alert email that really went out. Failed sends and "No recipients" rows don't count.
+    public static DateTime? LastSent(IEnumerable<(DateTime At, string Result)> rows) =>
+        rows.Where(r => r.Result == "Sent").Select(r => (DateTime?)r.At).Max();
+}

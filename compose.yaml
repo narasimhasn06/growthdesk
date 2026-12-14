@@ -1,0 +1,65 @@
+name: growthdesk
+
+x-api-env: &api-env
+  ASPNETCORE_ENVIRONMENT: Development
+  Jwt__SigningKey: ${JWT_SIGNING_KEY:?set JWT_SIGNING_KEY in .env}
+
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: growthdesk
+      POSTGRES_USER: growthdesk
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    ports: ["127.0.0.1:5434:5432"]          # 5433 is ClaimsDesk's
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U growthdesk -d growthdesk"]
+      interval: 5s
+      retries: 10
+
+  crm-api:
+    build: { context: ., dockerfile: services/crm/GrowthDesk.Crm.Api/Dockerfile }
+    environment:
+      <<: *api-env
+      ConnectionStrings__Crm: Host=postgres;Database=growthdesk;Username=growthdesk;Password=${POSTGRES_PASSWORD};SSL Mode=Disable
+    depends_on: { postgres: { condition: service_healthy } }
+
+  messaging-api:
+    build: { context: ., dockerfile: services/messaging/GrowthDesk.Messaging.Api/Dockerfile }
+    environment:
+      <<: *api-env
+      ConnectionStrings__Messaging: Host=postgres;Database=growthdesk;Username=growthdesk;Password=${POSTGRES_PASSWORD};SSL Mode=Disable
+      Smtp__Host: mailpit
+      Smtp__Port: "1025"
+      Smtp__Security: None
+      Smtp__From: ${SMTP_FROM:-alerts@growthdesk.local}
+      Alerts__BaseUrl: ${APP_BASE_URL:-http://localhost:5174}
+      Support__Email: ${SUPPORT_EMAIL:-}
+      Support__SlackWebhookUrl: ${SUPPORT_SLACK_WEBHOOK_URL:-}
+    depends_on:
+      postgres: { condition: service_healthy }
+      mailpit: { condition: service_started }
+
+  gateway:
+    build: { context: ., dockerfile: gateway/GrowthDesk.Gateway/Dockerfile }
+    environment:
+      <<: *api-env
+      ConnectionStrings__Identity: Host=postgres;Database=growthdesk;Username=growthdesk;Password=${POSTGRES_PASSWORD};SSL Mode=Disable
+      Seed__DefaultPassword: ${SEED_DEFAULT_PASSWORD:?set SEED_DEFAULT_PASSWORD in .env}
+      RateLimits__LoginPerMinute: ${LOGIN_LIMIT_PER_MINUTE:-5}
+      RateLimits__RequestsPerMinute: ${REQUEST_LIMIT_PER_MINUTE:-120}
+      ReverseProxy__Clusters__crm__Destinations__d1__Address: http://crm-api:8080/
+      ReverseProxy__Clusters__messaging__Destinations__d1__Address: http://messaging-api:8080/
+    ports: ["127.0.0.1:8090:8080"]          # 8080 is ClaimsDesk's gateway
+    depends_on:
+      postgres: { condition: service_healthy }
+      crm-api: { condition: service_started }
+      messaging-api: { condition: service_started }
+
+  mailpit:                                 # every email the app sends; read them at http://localhost:8026
+    image: axllent/mailpit:latest
+    ports: ["127.0.0.1:8026:8025"]
+
+volumes:
+  pgdata: {}

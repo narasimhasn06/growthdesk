@@ -1,0 +1,19 @@
+<Solution>
+  <Folder Name="/gateway/">
+    <Project Path="gateway/GrowthDesk.Gateway/GrowthDesk.Gateway.csproj" />
+  </Folder>
+  <Folder Name="/services/" />
+  <Folder Name="/services/crm/">
+    <Project Path="services/crm/GrowthDesk.Crm.Api/GrowthDesk.Crm.Api.csproj" />
+  </Folder>
+  <Folder Name="/services/messaging/">
+    <Project Path="services/messaging/GrowthDesk.Messaging.Api/GrowthDesk.Messaging.Api.csproj" />
+  </Folder>
+  <Folder Name="/shared/">
+    <Project Path="shared/GrowthDesk.Shared/GrowthDesk.Shared.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/GrowthDesk.Messaging.Tests/GrowthDesk.Messaging.Tests.csproj" />
+    <Project Path="tests/GrowthDesk.Tests/GrowthDesk.Tests.csproj" />
+  </Folder>
+</Solution>

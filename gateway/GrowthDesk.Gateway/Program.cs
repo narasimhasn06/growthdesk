@@ -1,0 +1,103 @@
+using System.Threading.RateLimiting;
+using GrowthDesk.Gateway.Auth;
+using GrowthDesk.Gateway.Data;
+using GrowthDesk.Shared.Audit;
+using GrowthDesk.Shared.Auth;
+using GrowthDesk.Shared.Errors;
+using GrowthDesk.Shared.Logging;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Serilog;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.DataProtection;
+
+var builder = WebApplication.CreateBuilder(args);
+builder.AddGrowthDeskLogging<IdentityDb>("gateway");
+
+builder.Services.AddDbContext<IdentityDb>(o => o.UseNpgsql(
+    builder.Configuration.GetConnectionString("Identity"),
+    npg => npg.MigrationsHistoryTable("__EFMigrationsHistory", "identity")));
+
+builder.Services.AddDataProtection()
+    .SetApplicationName("GrowthDesk")
+    .PersistKeysToDbContext<IdentityDb>();
+builder.Services.AddIdentityCore<AppUser>(o =>
+    {
+        o.User.RequireUniqueEmail = true;
+        o.Password.RequiredLength = 12;
+        o.Password.RequireNonAlphanumeric = true;
+        o.Lockout.MaxFailedAccessAttempts = 5;
+        o.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
+        o.Lockout.AllowedForNewUsers = true;
+    })
+    .AddRoles<IdentityRole>()
+    .AddEntityFrameworkStores<IdentityDb>()
+    .AddSignInManager()
+    .AddDefaultTokenProviders();          // includes the authenticator-app (TOTP) provider
+
+builder.Services.AddGrowthDeskJwt(builder.Configuration);
+builder.Services.AddGrowthDeskErrors();
+builder.Services.AddGrowthDeskAudit<IdentityDb>();
+builder.Services.AddScoped<TokenService>();
+builder.Services.AddSingleton<MfaTokens>();
+var proxyHops = builder.Configuration.GetValue<int>("Proxy:Hops");          // 0 locally, 2 on Render (Vercel + Render)
+builder.Services.Configure<ForwardedHeadersOptions>(o =>
+{
+    o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    o.ForwardLimit = Math.Max(proxyHops, 1);
+    o.KnownIPNetworks.Clear();      // the proxies' addresses aren't fixed; trust exactly proxyHops entries
+    o.KnownProxies.Clear();
+});
+
+var corsOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
+builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
+    .WithOrigins(corsOrigins).AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
+
+// Day 17: limits come from config so the end-to-end stack can sign in three users within a minute.
+// Unset (as on Render) they stay at 5 sign-in calls and 120 requests per minute per IP.
+var loginPerMinute = builder.Configuration.GetValue("RateLimits:LoginPerMinute", 5);
+var requestsPerMinute = builder.Configuration.GetValue("RateLimits:RequestsPerMinute", 120);
+builder.Services.AddRateLimiter(o =>
+{
+    o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    o.AddPolicy("login", ctx => RateLimitPartition.GetFixedWindowLimiter(
+        ClientAddress.For(ctx, proxyHops > 0),
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = loginPerMinute, Window = TimeSpan.FromMinutes(1) }));
+    o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(ctx => RateLimitPartition.GetFixedWindowLimiter(
+        ClientAddress.For(ctx, proxyHops > 0),
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = requestsPerMinute, Window = TimeSpan.FromMinutes(1) }));
+});
+
+builder.Services.AddReverseProxy().LoadFromConfig(builder.Configuration.GetSection("ReverseProxy"));
+
+var app = builder.Build();
+
+if (proxyHops > 0) app.UseForwardedHeaders();
+
+app.UseCorrelationId();
+app.UseGrowthDeskErrors();
+if (!app.Environment.IsDevelopment()) app.UseHsts();
+app.Use(async (ctx, next) =>
+{
+    var h = ctx.Response.Headers;
+    h["X-Content-Type-Options"] = "nosniff";
+    h["X-Frame-Options"] = "DENY";
+    h["Referrer-Policy"] = "no-referrer";
+    h["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'";   // the API serves JSON only
+    h["Cache-Control"] = "no-store";                                              // no personal data in caches
+    await next();
+});
+app.UseSerilogRequestLogging();
+app.UseCors();
+app.UseRateLimiter();
+app.UseAuthentication();
+app.UseAuthorization();
+
+app.MapGet("/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
+app.MapAuthEndpoints();
+app.MapReverseProxy();
+
+await IdentitySeeder.RunAsync(app.Services, app.Configuration);
+app.Run();
+
+public partial class Program;

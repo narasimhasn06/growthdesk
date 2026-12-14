@@ -1,0 +1,16 @@
+# Secret scanning with gitleaks: default rules, plus values that are fake on purpose.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "CI-only passwords and placeholders, not real secrets"
+regexes = [
+  '''ci-only-password''',
+  '''CiOnly-Passw0rd-2026''',
+  '''Ci-Only-Seed-Passw0rd!''',
+  '''change-me[-\w!]*''',
+]
+paths = [
+  '''(^|/)\.env\.example$''',
+  '''docs/security/zap-.*\.html$''',
+]

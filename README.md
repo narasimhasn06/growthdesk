@@ -1,0 +1,38 @@
+# GrowthDesk
+
+One AI growth hub for small businesses: lead capture, a unified inbox across email, SMS, WhatsApp,
+Telegram and web chat, AI replies that wait for approval, and a voice agent that books appointments.
+Three fictional businesses share the platform: Harbourline Estates (property), Northpaw Treats
+(Shopify pet treats) and Falcon Sports Academy (Arabic/English WhatsApp).
+
+> Status: Phase 0, setup. Built in public, day by day. All data is fake.
+
+## Run it locally
+
+Needs Docker Desktop, .NET 10 SDK and Node 22.
+
+1. Copy `.env.example` to `.env` and set the three required values.
+2. `docker compose up -d --build` (API at http://localhost:8090, email inbox at http://localhost:8026)
+3. `cd web`, `npm ci`, `npm run dev`, then open http://localhost:5174
+4. Sign in as admin@growthdesk.test, agent@growthdesk.test or viewer@growthdesk.test with your
+   `SEED_DEFAULT_PASSWORD`. Admin and Agent set up an authenticator app on first sign-in.
+
+## Layout
+
+| Folder | What it is |
+| --- | --- |
+| gateway/ | Sign-in, MFA, roles, rate limits, routing to the services |
+| services/crm/ | Workspaces, contacts, leads, pipelines (from Day 3) |
+| services/messaging/ | Alert emails, problem reports; channels and consent from Day 5 |
+| shared/ | Audit log, auth, errors, logging, field encryption |
+| web/ | React + Vite + Tailwind app |
+| docs/adr/ | Architecture decisions |
+
+## Tests
+
+Create a `growthdesk_test` database, set `TEST_DB` to its connection string, then run `dotnet test GrowthDesk.slnx`.
+CI runs the .NET tests, the web lint and build, a Docker smoke test through the gateway, and a secret scan.
+
+## Architecture
+
+See [ADR 0001](docs/adr/0001-architecture.md).
