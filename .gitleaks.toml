@@ -9,6 +9,7 @@ regexes = [
   '''CiOnly-Passw0rd-2026''',
   '''Ci-Only-Seed-Passw0rd!''',
   '''change-me[-\w!]*''',
+  '''gdk_wrong''',                 # Day 4: the deliberately wrong intake key in the CI smoke test
 ]
 paths = [
   '''(^|/)\.env\.example$''',
