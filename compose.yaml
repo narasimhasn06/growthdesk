@@ -37,6 +37,21 @@ services:
       Alerts__BaseUrl: ${APP_BASE_URL:-http://localhost:5174}
       Support__Email: ${SUPPORT_EMAIL:-}
       Support__SlackWebhookUrl: ${SUPPORT_SLACK_WEBHOOK_URL:-}
+      Twilio__AccountSid: ${TWILIO_ACCOUNT_SID:-}
+      Twilio__ApiKeySid: ${TWILIO_API_KEY_SID:-}
+      Twilio__ApiKeySecret: ${TWILIO_API_KEY_SECRET:-}
+      Twilio__FromNumber: ${TWILIO_FROM_NUMBER:-}
+      Brevo__ApiKey: ${BREVO_API_KEY:-}
+      WhatsApp__AppId: ${WHATSAPP_APP_ID:-}
+      WhatsApp__AppSecret: ${WHATSAPP_APP_SECRET:-}
+      WhatsApp__BusinessAccountId: ${WHATSAPP_BUSINESS_ACCOUNT_ID:-}
+      WhatsApp__PhoneNumberId: ${WHATSAPP_PHONE_NUMBER_ID:-}
+      WhatsApp__AccessToken: ${WHATSAPP_ACCESS_TOKEN:-}
+      WhatsApp__VerifyToken: ${WHATSAPP_VERIFY_TOKEN:-}
+      Telegram__BotToken: ${TELEGRAM_BOT_TOKEN:-}
+      Telegram__AlertChatId: ${TELEGRAM_ALERT_CHAT_ID:-}
+      ElevenLabs__ApiKey: ${ELEVENLABS_API_KEY:-}
+      ElevenLabs__HarbourlineAgentId: ${ELEVENLABS_HARBOURLINE_AGENT_ID:-}
     depends_on:
       postgres: { condition: service_healthy }
       mailpit: { condition: service_started }
