@@ -37,7 +37,7 @@ function Lead({ info }: { info: WorkspaceInfo }) {
       ? <EmptyState title="Lead not found" hint="It may belong to another workspace, or be assigned to someone else." action={<LinkButton to="/pipeline">Back to pipeline</LinkButton>} />
       : <ErrorNote message={e.message} />
   }
-  const { lead: l, history } = lead.data!
+  const { lead: l, notes, history } = lead.data!
   const pipeline = pipelines.data?.find(p => p.id === l.pipelineId)
   const actionError = (move.error ?? assign.error) as ApiError | null
 
@@ -75,6 +75,11 @@ function Lead({ info }: { info: WorkspaceInfo }) {
           ? <EditLead info={info} id={id} title={l.title} value={l.value} onSaved={done} />
           : <Card title="Details"><p className="text-sm text-muted">Your role here is read-only.</p></Card>}
       </div>
+      {notes && (
+        <Card title="Notes">
+          <p className="whitespace-pre-wrap text-sm">{notes}</p>
+        </Card>
+      )}
       <Card title="Stage history">
         <ol className="space-y-2 text-sm">
           {history.map((h, i) => (

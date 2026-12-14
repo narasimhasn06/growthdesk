@@ -6,10 +6,13 @@ export const getLastCorrelationId = () => lastCorrelationId
 export class ApiError extends Error {
   status: number
   details: string[]
-  constructor(message: string, status: number, details: string[] = []) {
+  /** The whole problem body, for extra fields such as contactId on a duplicate. */
+  data: Record<string, unknown>
+  constructor(message: string, status: number, details: string[] = [], data: Record<string, unknown> = {}) {
     super(message)
     this.status = status
     this.details = details
+    this.data = data
   }
 }
 
@@ -17,7 +20,8 @@ async function toError(res: Response) {
   const p = await res.json().catch(() => null)
   const details: string[] = p?.errors ? Object.values(p.errors).flat().map(String) : []
   const fallback = res.status === 403 ? 'Your role cannot do this.' : res.status === 429 ? 'Too many requests. Wait a minute.' : `Request failed (${res.status})`
-  return new ApiError(p?.detail ?? p?.message ?? p?.error ?? (details.length ? 'Please fix the items below.' : fallback), res.status, details)
+  return new ApiError(p?.detail ?? p?.message ?? p?.error ?? (details.length ? 'Please fix the items below.' : fallback), res.status, details,
+    p && typeof p === 'object' ? p : {})
 }
 
 async function request(path: string, init: RequestInit = {}): Promise<Response> {

@@ -15,6 +15,8 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
     public DbSet<Contact> Contacts => Set<Contact>();
     public DbSet<Lead> Leads => Set<Lead>();
     public DbSet<LeadStageChange> StageChanges => Set<LeadStageChange>();
+    public DbSet<IntakeSource> IntakeSources => Set<IntakeSource>();
+    public DbSet<IntakeEvent> IntakeEvents => Set<IntakeEvent>();
 
     // Read by the query filters at query time (EF parameterises DbContext properties).
     public Guid CurrentWorkspaceId => access.WorkspaceId;
@@ -34,6 +36,8 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
             e.Property(x => x.Industry).HasMaxLength(200);
             e.Property(x => x.TimeZone).HasMaxLength(64);
             e.Property(x => x.Currency).HasMaxLength(3);
+            e.Property(x => x.DefaultCountry).HasMaxLength(2).HasDefaultValue("");
+            e.Property(x => x.RoutingMode).HasConversion<string>().HasMaxLength(20).HasDefaultValue(RoutingMode.Manual);
         });
 
         b.Entity<WorkspaceMember>(e =>
@@ -71,7 +75,8 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
         b.Entity<Contact>(e =>
         {
             e.ToTable("contacts");
-            e.HasIndex(x => new { x.WorkspaceId, x.Email });
+            // Day 4: one contact per email in a workspace; phones are E.164, so equal numbers compare equal.
+            e.HasIndex(x => new { x.WorkspaceId, x.Email }).IsUnique().HasFilter("\"Email\" IS NOT NULL");
             e.HasIndex(x => new { x.WorkspaceId, x.Phone });
             e.Property(x => x.FirstName).HasMaxLength(80);
             e.Property(x => x.LastName).HasMaxLength(80);
@@ -94,6 +99,7 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
             e.HasIndex(x => new { x.WorkspaceId, x.AssignedMemberId });
             e.Property(x => x.Title).HasMaxLength(160);
             e.Property(x => x.Source).HasMaxLength(40);
+            e.Property(x => x.Notes).HasMaxLength(2000);
             e.Property(x => x.Value).HasPrecision(14, 2);
             e.HasOne(x => x.Stage).WithMany().HasForeignKey(x => x.StageId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<Pipeline>().WithMany().HasForeignKey(x => x.PipelineId).OnDelete(DeleteBehavior.Restrict);
@@ -108,6 +114,35 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
             e.HasIndex(x => new { x.LeadId, x.At });
             e.Property(x => x.By).HasMaxLength(256);
             e.HasOne<Lead>().WithMany().HasForeignKey(x => x.LeadId).OnDelete(DeleteBehavior.Cascade);
+            e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
+        });
+
+        b.Entity<IntakeSource>(e =>
+        {
+            e.ToTable("intake_sources");
+            e.HasIndex(x => x.KeyHash).IsUnique();          // the webhook looks the source up by its key
+            e.HasIndex(x => x.WorkspaceId);
+            e.Property(x => x.Kind).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Name).HasMaxLength(80);
+            e.Property(x => x.KeyHash).HasMaxLength(64);
+            e.Property(x => x.KeyPrefix).HasMaxLength(12);
+            e.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Pipeline>().WithMany().HasForeignKey(x => x.PipelineId).OnDelete(DeleteBehavior.SetNull);
+            e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
+        });
+
+        b.Entity<IntakeEvent>(e =>
+        {
+            e.ToTable("intake_events");
+            e.HasIndex(x => new { x.WorkspaceId, x.ReceivedAt });
+            // A webhook retry carries the same external id: the second one is a Duplicate, never a second lead.
+            e.HasIndex(x => new { x.WorkspaceId, x.SourceId, x.ExternalId }).IsUnique().HasFilter("\"ExternalId\" IS NOT NULL");
+            e.Property(x => x.Channel).HasMaxLength(20);
+            e.Property(x => x.ExternalId).HasMaxLength(120);
+            e.Property(x => x.Outcome).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Reason).HasMaxLength(200);
+            e.Property(x => x.Summary).HasMaxLength(300);
+            e.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
             e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
         });
     }

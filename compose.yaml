@@ -77,5 +77,24 @@ services:
     image: axllent/mailpit:latest
     ports: ["127.0.0.1:8026:8025"]
 
+  n8n:                                     # Day 4: lead-intake workflows; editor at http://localhost:5680
+    image: docker.n8n.io/n8nio/n8n:latest
+    environment:
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?set N8N_ENCRYPTION_KEY in .env}   # encrypts saved credentials
+      GENERIC_TIMEZONE: Europe/London
+      TZ: Europe/London
+      N8N_SECURE_COOKIE: "false"           # plain http on localhost only
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_PERSONALIZATION_ENABLED: "false"
+      WEBHOOK_URL: http://localhost:5680/
+    ports: ["127.0.0.1:5680:5678"]          # 5679 is ClaimsDesk's
+    volumes:
+      - n8ndata:/home/node/.n8n
+      - ./n8n/workflows:/workflows:ro      # the workflow files in this repo, for import
+    depends_on:
+      gateway: { condition: service_started }
+      mailpit: { condition: service_started }
+
 volumes:
   pgdata: {}
+  n8ndata: {}

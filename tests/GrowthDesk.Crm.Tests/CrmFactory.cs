@@ -48,3 +48,10 @@ public sealed class CrmFactory : WebApplicationFactory<Program>
         });
     }
 }
+
+/// One CrmFactory for every class in the collection (Day 4 added a second test class).
+[CollectionDefinition(Name)]
+public sealed class CrmCollection : ICollectionFixture<CrmFactory>
+{
+    public const string Name = "crm";
+}

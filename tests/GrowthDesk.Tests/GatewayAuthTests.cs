@@ -26,6 +26,16 @@ public sealed class GatewayAuthTests(GatewayFactory factory) : IClassFixture<Gat
     }
 
     [Fact]
+    public async Task Intake_hooks_pass_the_gateway_without_a_token()
+    {
+        // Day 4: outside senders have no sign-in; the CRM service checks the source key instead.
+        // No CRM service runs in this test, so anything but 401 shows the gateway let the request through.
+        var res = await factory.CreateClient().PostAsync("/api/hooks/harbourline",
+            new StringContent("{}", Encoding.UTF8, "application/json"));
+        Assert.NotEqual(HttpStatusCode.Unauthorized, res.StatusCode);
+    }
+
+    [Fact]
     public async Task Viewer_login_returns_a_token_and_no_store_header()
     {
         var res = await Login("viewer@growthdesk.test", GatewayFactory.Password);

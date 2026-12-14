@@ -12,6 +12,8 @@ import ContactsPage from './pages/ContactsPage'
 import ContactPage from './pages/ContactPage'
 import LeadPage from './pages/LeadPage'
 import WorkspacePage from './pages/WorkspacePage'
+import IntakePage from './pages/IntakePage'
+import ImportPage from './pages/ImportPage'
 import './index.css'
 
 const router = createBrowserRouter([
@@ -25,6 +27,8 @@ const router = createBrowserRouter([
       { path: '/contacts/:id', element: <ContactPage /> },
       { path: '/leads/:id', element: <LeadPage /> },
       { path: '/workspace', element: <WorkspacePage /> },
+      { path: '/intake', element: <IntakePage /> },
+      { path: '/import', element: <ImportPage /> },
       { path: '/settings', element: <SettingsPage /> },
     ],
   },

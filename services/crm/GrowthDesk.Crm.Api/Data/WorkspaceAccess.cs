@@ -8,6 +8,7 @@ public sealed class WorkspaceAccess
     public Guid WorkspaceId { get; private set; }
     public string Slug { get; private set; } = "";
     public string Currency { get; private set; } = "GBP";
+    public string DefaultCountry { get; private set; } = "";
     public Guid? MemberId { get; private set; }
     public MemberRole Role { get; private set; } = MemberRole.Viewer;
 
@@ -23,6 +24,7 @@ public sealed class WorkspaceAccess
         WorkspaceId = ws.Id;
         Slug = ws.Slug;
         Currency = ws.Currency;
+        DefaultCountry = ws.DefaultCountry;
         MemberId = memberId;
         Role = role;
     }

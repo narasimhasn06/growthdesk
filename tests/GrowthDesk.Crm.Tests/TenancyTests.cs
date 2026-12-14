@@ -7,10 +7,11 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace GrowthDesk.Crm.Tests;
 
-/// One class on purpose: one host, so the demo seed runs once. The seed data is the fixture:
-/// Ben is a seat in Harbourline and Falcon, Cara a seat in Harbourline and Northpaw,
-/// Ava (Admin) manages all three, Vera (Viewer) can read all three.
-public sealed class TenancyTests(CrmFactory factory) : IClassFixture<CrmFactory>
+/// The seed data is the fixture: Ben is a seat in Harbourline and Falcon, Cara a seat in Harbourline and Northpaw,
+/// Ava (Admin) manages all three, Vera (Viewer) can read all three. All CRM test classes share one host
+/// through the "crm" collection, so the seed runs once and the classes never run side by side.
+[Collection(CrmCollection.Name)]
+public sealed class TenancyTests(CrmFactory factory)
 {
     private const string Admin = "admin@growthdesk.test", Ben = "agent@growthdesk.test",
         Cara = "cara@growthdesk.test", Vera = "viewer@growthdesk.test";

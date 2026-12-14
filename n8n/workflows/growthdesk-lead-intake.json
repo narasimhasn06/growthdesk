@@ -1,0 +1,113 @@
+{
+  "name": "GrowthDesk lead intake",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "growthdesk-lead",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "c21e6c7d-9037-484c-ad76-48e9d04321e1",
+      "name": "Lead form webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "1ac6e59e-5f01-4b11-86d0-375df13e2c2e"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Day 4: the webhook body from any form tool (Tally, Typeform, Google Forms via Apps Script, a WordPress form...).\n// Change only the field names in pick(...) to fit a new form; the GrowthDesk side stays the same.\nconst b = $json.body ?? {};\nconst pick = (...keys) => {\n  for (const k of keys) {\n    const v = b[k];\n    if (v !== undefined && v !== null && String(v).trim() !== '') return String(v).trim();\n  }\n  return null;\n};\nconst workspace = (pick('workspace') ?? 'harbourline').toLowerCase();\nif (!/^[a-z0-9-]{1,40}$/.test(workspace)) throw new Error(`Workspace \"${workspace}\" is not a valid slug`);\nreturn {\n  json: {\n    workspace,\n    lead: {\n      name: pick('name', 'full_name', 'Full name', 'Your name'),\n      email: pick('email', 'Email', 'Email address'),\n      phone: pick('phone', 'Phone', 'Phone number'),\n      message: pick('message', 'Message', 'What are you looking for?'),\n      stage: pick('stage'),\n      tags: ['n8n', ...(pick('tags') ?? '').split(',').map(t => t.trim()).filter(Boolean)],\n      source: pick('source') ?? 'n8n form',\n      externalId: pick('submissionId', 'submission_id', 'responseId'),\n    },\n  },\n};"
+      },
+      "id": "850ef40d-c478-4b0c-8ee1-cf93e4c06fed",
+      "name": "Map the form to a GrowthDesk lead",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=http://gateway:8080/api/hooks/{{ $json.workspace }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.lead) }}",
+        "options": {}
+      },
+      "id": "7578c14f-09ea-4a73-bee2-d91f6cb74635",
+      "name": "Send to GrowthDesk",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        0
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "notes": "Retries are safe: a repeated submissionId comes back as Duplicate, and the same email or phone merges."
+    },
+    {
+      "parameters": {
+        "respondWith": "firstIncomingItem",
+        "options": {}
+      },
+      "id": "dfe8bf54-bc8e-44f2-9e63-40a00edc1f9b",
+      "name": "Answer the form",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        720,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Lead form webhook": {
+      "main": [
+        [
+          {
+            "node": "Map the form to a GrowthDesk lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Map the form to a GrowthDesk lead": {
+      "main": [
+        [
+          {
+            "node": "Send to GrowthDesk",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send to GrowthDesk": {
+      "main": [
+        [
+          {
+            "node": "Answer the form",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

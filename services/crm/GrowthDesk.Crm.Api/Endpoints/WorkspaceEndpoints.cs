@@ -1,6 +1,7 @@
 using System.Net.Mail;
 using System.Security.Claims;
 using GrowthDesk.Crm.Api.Data;
+using GrowthDesk.Crm.Api.Intake;
 using GrowthDesk.Shared.Audit;
 using GrowthDesk.Shared.Auth;
 using GrowthDesk.Shared.Data;
@@ -11,7 +12,8 @@ namespace GrowthDesk.Crm.Api.Endpoints;
 public sealed record WorkspaceCard(string Slug, string Name, string Industry, string TimeZone, string Currency,
     string MyRole, int Contacts, int OpenLeads);
 public sealed record WorkspaceInfo(string Slug, string Name, string Industry, string TimeZone, string Currency,
-    string MyRole, Guid? MemberId, bool CanEdit, bool CanManage);
+    string MyRole, Guid? MemberId, bool CanEdit, bool CanManage, string DefaultCountry, string RoutingMode);
+public sealed record WorkspaceSettings(string? DefaultCountry, string? RoutingMode);
 public sealed record MemberDto(Guid Id, string Email, string DisplayName, string Role, bool Active, bool SignedIn);
 public sealed record NewMember(string? Email, string? DisplayName, string? Role);
 public sealed record MemberUpdate(string? Role, bool Active);
@@ -26,6 +28,7 @@ public static class WorkspaceEndpoints
         // Everything inside a workspace hangs off this group; WorkspaceFilter sets the tenant first.
         var w = app.MapGroup("/api/crm/w/{ws}").RequireAuthorization(Policies.Read).AddEndpointFilter<WorkspaceFilter>();
         w.MapGet("", Info);
+        w.MapPut("/settings", UpdateSettings);
         w.MapGet("/members", ListMembers);
         w.MapPost("/members", AddMember);
         w.MapPut("/members/{id:guid}", UpdateMember);
@@ -61,8 +64,31 @@ public static class WorkspaceEndpoints
     private static async Task<IResult> Info(CrmDb db, WorkspaceAccess access, CancellationToken ct)
     {
         var ws = await db.Workspaces.AsNoTracking().SingleAsync(w => w.Id == access.WorkspaceId, ct);
-        return Results.Ok(new WorkspaceInfo(ws.Slug, ws.Name, ws.Industry, ws.TimeZone, ws.Currency,
-            access.Role.ToString(), access.MemberId, access.CanEdit, access.CanManage));
+        return Results.Ok(ToInfo(ws, access));
+    }
+
+    private static WorkspaceInfo ToInfo(Workspace ws, WorkspaceAccess access) =>
+        new(ws.Slug, ws.Name, ws.Industry, ws.TimeZone, ws.Currency, access.Role.ToString(), access.MemberId,
+            access.CanEdit, access.CanManage, ws.DefaultCountry, ws.RoutingMode.ToString());
+
+    /// Day 4: the country phones are read in, and how intake assigns new leads.
+    private static async Task<IResult> UpdateSettings(WorkspaceSettings req, CrmDb db, WorkspaceAccess access, IAuditLog audit,
+        CancellationToken ct)
+    {
+        if (!access.CanManage) return CrmResults.Forbidden("Only a workspace manager can change workspace settings.");
+        var country = req.DefaultCountry?.Trim().ToUpperInvariant() ?? "";
+        if (!PhoneNumbers.IsSupportedCountry(country))
+            return CrmResults.Invalid("defaultCountry", $"Choose one of {string.Join(", ", PhoneNumbers.SupportedCountries)}.");
+        if (!Enum.TryParse<RoutingMode>(req.RoutingMode, true, out var routing) || !Enum.IsDefined(routing))
+            return CrmResults.Invalid("routingMode", "Choose Manual or RoundRobin.");
+
+        var ws = await db.Workspaces.SingleAsync(w => w.Id == access.WorkspaceId, ct);
+        var before = $"{ws.DefaultCountry}/{ws.RoutingMode}";
+        ws.DefaultCountry = country;
+        ws.RoutingMode = routing;
+        await db.SaveChangesAsync(ct);
+        await audit.WriteAsync("Update", "Workspace", ws.Id.ToString(), $"{access.AuditTag} settings {before} -> {country}/{routing}");
+        return Results.Ok(ToInfo(ws, access));
     }
 
     private static async Task<IResult> ListMembers(CrmDb db, CancellationToken ct) =>

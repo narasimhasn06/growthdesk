@@ -9,7 +9,7 @@ public sealed record LeadRow(Guid Id, string Title, decimal? Value, Guid Contact
     Guid PipelineId, Guid StageId, string StageName, string StageKind, Guid? AssignedMemberId, string? AssignedName,
     string Source, DateTime CreatedAt, DateTime UpdatedAt, DateTime StageChangedAt);
 public sealed record StageChangeRow(DateTime At, string? FromStage, string ToStage, string By);
-public sealed record LeadDetail(LeadRow Lead, IReadOnlyList<StageChangeRow> History);
+public sealed record LeadDetail(LeadRow Lead, string? Notes, IReadOnlyList<StageChangeRow> History);
 public sealed record NewLead(Guid ContactId, Guid? PipelineId, Guid? StageId, string? Title, decimal? Value,
     Guid? AssignedMemberId, string? Source);
 public sealed record LeadUpdate(string? Title, decimal? Value);
@@ -61,7 +61,8 @@ public static class LeadEndpoints
     {
         var lead = await Rows(db.Leads.AsNoTracking().Where(l => l.Id == id)).FirstOrDefaultAsync(ct);
         if (lead is null) return CrmResults.NotFound("Lead");
-        return Results.Ok(new LeadDetail(lead, await HistoryAsync(db, id, ct)));
+        var notes = await db.Leads.AsNoTracking().Where(l => l.Id == id).Select(l => l.Notes).SingleAsync(ct);
+        return Results.Ok(new LeadDetail(lead, notes, await HistoryAsync(db, id, ct)));
     }
 
     private static async Task<IResult> Create(NewLead req, CrmDb db, WorkspaceAccess access, IAuditLog audit,

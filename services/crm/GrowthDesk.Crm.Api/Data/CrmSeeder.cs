@@ -1,3 +1,4 @@
+using GrowthDesk.Crm.Api.Intake;
 using Microsoft.EntityFrameworkCore;
 
 namespace GrowthDesk.Crm.Api.Data;
@@ -6,6 +7,7 @@ namespace GrowthDesk.Crm.Api.Data;
 /// Runs only when Seed:DemoData is "true". A workspace that already exists is left alone, so it is safe
 /// on every start and never overwrites changes made in the app. Every name, email and phone is invented:
 /// emails use example.com/.org/.net, UK phones use Ofcom's drama range (07700 900xxx), US phones 555-01xx.
+/// Falcon's families are expats with UK mobiles, so their numbers carry +44. Phones are stored as E.164.
 public static class CrmSeeder
 {
     private const string Admin = "admin@growthdesk.test", Ben = "agent@growthdesk.test", Cara = "cara@growthdesk.test",
@@ -16,7 +18,7 @@ public static class CrmSeeder
     private sealed record ContactSeed(string First, string Last, string? Email, string? Phone, string? Company, string Source, string[] Tags);
     // Contact is an index into the contact list; Stage is a stage name in the pipeline; Seat is a member email or null.
     private sealed record LeadSeed(int Contact, string Pipeline, string Stage, string Title, decimal? Value, string? Seat, int DaysAgo);
-    private sealed record WorkspaceSeed(string Slug, string Name, string Industry, string TimeZone, string Currency,
+    private sealed record WorkspaceSeed(string Slug, string Name, string Industry, string TimeZone, string Currency, string Country,
         (string Email, string Name, MemberRole Role)[] Members, PipelineSeed[] Pipelines, ContactSeed[] Contacts, LeadSeed[] Leads);
 
     public static async Task RunAsync(IServiceProvider services, IConfiguration config)
@@ -34,13 +36,54 @@ public static class CrmSeeder
         }
     }
 
+    private static readonly Dictionary<string, string> DemoCountry = new() { ["harbourline"] = "GB", ["northpaw"] = "US", ["falcon"] = "AE" };
+
+    /// Day 4, once for each workspace made before it (its DefaultCountry is still empty): set the country
+    /// (the demo workspaces by name, others from their time zone), turn on round robin for the demo workspaces,
+    /// and rewrite stored phones as E.164 so de-duplication can match them. A phone that can't be read is
+    /// left as typed and counted in the log. Safe on every start: it only touches workspaces with no country.
+    public static async Task UpgradeToDay4Async(IServiceProvider services)
+    {
+        List<Guid> pending;
+        using (var scope = services.CreateScope())
+            pending = await scope.ServiceProvider.GetRequiredService<CrmDb>().Workspaces.AsNoTracking()
+                .Where(w => w.DefaultCountry == "").Select(w => w.Id).ToListAsync();
+
+        foreach (var id in pending)
+        {
+            using var scope = services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<CrmDb>();
+            var access = scope.ServiceProvider.GetRequiredService<WorkspaceAccess>();
+            var log = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(CrmSeeder));
+            var ws = await db.Workspaces.SingleAsync(w => w.Id == id);
+            access.Set(ws, null, MemberRole.Manager);
+
+            ws.DefaultCountry = DemoCountry.GetValueOrDefault(ws.Slug) ?? PhoneNumbers.CountryForTimeZone(ws.TimeZone);
+            if (DemoCountry.ContainsKey(ws.Slug)) ws.RoutingMode = RoutingMode.RoundRobin;
+
+            int changed = 0, unread = 0;
+            foreach (var c in await db.Contacts.Where(c => c.Phone != null).ToListAsync())
+            {
+                // The Day 3 seed gave Falcon's families UK drama-range numbers typed the UK way, hence GB second.
+                var e164 = PhoneNumbers.Normalize(c.Phone, ws.DefaultCountry) ?? PhoneNumbers.Normalize(c.Phone, "GB");
+                if (e164 is null) { unread++; continue; }
+                if (e164 == c.Phone) continue;
+                c.Phone = e164;
+                changed++;
+            }
+            await db.SaveChangesAsync();
+            log.LogInformation("Day 4 upgrade of {Workspace}: country {Country}, routing {Routing}, {Changed} phones to E.164, {Unread} left as typed",
+                ws.Slug, ws.DefaultCountry, ws.RoutingMode, changed, unread);
+        }
+    }
+
     private static async Task SeedAsync(CrmDb db, WorkspaceAccess access, DateTime now, WorkspaceSeed seed)
     {
         await using var tx = await db.Database.BeginTransactionAsync();
         var ws = new Workspace
         {
             Slug = seed.Slug, Name = seed.Name, Industry = seed.Industry, TimeZone = seed.TimeZone,
-            Currency = seed.Currency, CreatedAt = now
+            Currency = seed.Currency, DefaultCountry = seed.Country, RoutingMode = RoutingMode.RoundRobin, CreatedAt = now
         };
         db.Workspaces.Add(ws);
         await db.SaveChangesAsync();
@@ -68,7 +111,8 @@ public static class CrmSeeder
 
         var contacts = seed.Contacts.Select((c, i) => new Contact
         {
-            FirstName = c.First, LastName = c.Last, Email = c.Email, Phone = c.Phone, Company = c.Company,
+            FirstName = c.First, LastName = c.Last, Email = c.Email, Phone = PhoneNumbers.Normalize(c.Phone, seed.Country) ?? c.Phone,
+            Company = c.Company,
             Source = c.Source, Tags = [.. c.Tags], CreatedAt = now.AddDays(-40 + i), UpdatedAt = now.AddDays(-40 + i)
         }).ToList();
         db.Contacts.AddRange(contacts);
@@ -103,7 +147,7 @@ public static class CrmSeeder
 
     private static readonly WorkspaceSeed[] Workspaces =
     [
-        new("harbourline", "Harbourline Estates", "Property sales, lettings and mortgages", "Europe/London", "GBP",
+        new("harbourline", "Harbourline Estates", "Property sales, lettings and mortgages", "Europe/London", "GBP", "GB",
             [.. Everyone, (Ben, "Ben Agent", MemberRole.Seat), (Cara, "Cara Seat", MemberRole.Seat)],
             [
                 new("Sales", [new("New enquiry"), new("Valuation booked"), new("Valuation done"), new("Listed"),
@@ -144,7 +188,7 @@ public static class CrmSeeder
                 new(11, "Mortgages", "Offer issued", "Buy-to-let mortgage, Mill Lane", 190_000, Ben, 15),
             ]),
 
-        new("northpaw", "Northpaw Treats", "Pet-treat brand on a Shopify development store", "America/New_York", "USD",
+        new("northpaw", "Northpaw Treats", "Pet-treat brand on a Shopify development store", "America/New_York", "USD", "US",
             [.. Everyone, (Cara, "Cara Seat", MemberRole.Seat)],
             [
                 new("Wholesale", [new("New stockist lead"), new("Samples sent"), new("Trial order"),
@@ -167,7 +211,7 @@ public static class CrmSeeder
                 new(5, "Wholesale", "New stockist lead", "Dog Day Cafe: second try", 400, null, 0),
             ]),
 
-        new("falcon", "Falcon Sports Academy", "Sports training academy (Arabic and English)", "Asia/Dubai", "AED",
+        new("falcon", "Falcon Sports Academy", "Sports training academy (Arabic and English)", "Asia/Dubai", "AED", "AE",
             [.. Everyone, (Ben, "Ben Agent", MemberRole.Seat)],
             [
                 new("Registrations", [new("Enquiry"), new("Trial session booked"), new("Trial attended"),
@@ -175,14 +219,14 @@ public static class CrmSeeder
                 new("Renewals", [new("Due in 30 days"), new("Reminder sent"), new("Renewed", StageKind.Won), new("Lapsed", StageKind.Lost)]),
             ],
             [
-                new("Omar", "Al-Farsi", "omar.alfarsi@example.com", "07700 900201", null, "WhatsApp", ["parent", "arabic"]),
-                new("Layla", "Haddad", "layla.haddad@example.org", "07700 900202", null, "WhatsApp", ["parent", "arabic"]),
-                new("James", "Carter", "james.carter@example.net", "07700 900203", null, "Website form", ["parent", "english"]),
-                new("Noor", "Saleh", "noor.saleh@example.com", "07700 900204", null, "Instagram", ["parent", "arabic"]),
-                new("Fatima", "Zahra", "fatima.z@example.org", "07700 900205", null, "Referral", ["parent", "arabic"]),
-                new("Ethan", "Brooks", "ethan.brooks@example.com", "07700 900206", null, "Website form", ["adult", "english"]),
-                new("Yousef", "Nasser", "yousef.nasser@example.net", "07700 900207", null, "WhatsApp", ["parent", "arabic"]),
-                new("Grace", "Lim", "grace.lim@example.com", "07700 900208", null, "Walk-in", ["parent", "english"]),
+                new("Omar", "Al-Farsi", "omar.alfarsi@example.com", "+44 7700 900201", null, "WhatsApp", ["parent", "arabic"]),
+                new("Layla", "Haddad", "layla.haddad@example.org", "+44 7700 900202", null, "WhatsApp", ["parent", "arabic"]),
+                new("James", "Carter", "james.carter@example.net", "+44 7700 900203", null, "Website form", ["parent", "english"]),
+                new("Noor", "Saleh", "noor.saleh@example.com", "+44 7700 900204", null, "Instagram", ["parent", "arabic"]),
+                new("Fatima", "Zahra", "fatima.z@example.org", "+44 7700 900205", null, "Referral", ["parent", "arabic"]),
+                new("Ethan", "Brooks", "ethan.brooks@example.com", "+44 7700 900206", null, "Website form", ["adult", "english"]),
+                new("Yousef", "Nasser", "yousef.nasser@example.net", "+44 7700 900207", null, "WhatsApp", ["parent", "arabic"]),
+                new("Grace", "Lim", "grace.lim@example.com", "+44 7700 900208", null, "Walk-in", ["parent", "english"]),
             ],
             [
                 new(0, "Registrations", "Trial session booked", "Football U10 — Omar's son", 1_200, Ben, 1),

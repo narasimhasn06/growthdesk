@@ -2,10 +2,11 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, apiPost, type ApiError } from '../lib/api'
-import { emptyContact, ws, type ContactBody, type ContactDetail, type ContactRow, type Page, type WorkspaceInfo } from '../lib/crm'
+import { emptyContact, ws, type ContactBody, type ContactDetail, type ContactRow, type Page, type TagCount, type WorkspaceInfo } from '../lib/crm'
+import { formatPhone } from '../lib/format'
 import { WorkspaceGate } from '../components/WorkspaceGate'
 import { ContactForm } from '../components/ContactForm'
-import { Button, Card, Chip, EmptyState, ErrorNote, PageHeader, SkeletonRows, fieldClass } from '../components/ui'
+import { Button, Card, Chip, EmptyState, ErrorNote, LinkButton, PageHeader, SkeletonRows, fieldClass } from '../components/ui'
 
 const PAGE_SIZE = 25
 
@@ -15,12 +16,15 @@ export default function ContactsPage() {
 
 function Contacts({ info }: { info: WorkspaceInfo }) {
   const [search, setSearch] = useState('')
+  const [tag, setTag] = useState('')
   const [page, setPage] = useState(1)
   const [adding, setAdding] = useState(false)
   const q = new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE) })
   if (search.trim()) q.set('search', search.trim())
+  if (tag) q.set('tag', tag)
+  const tags = useQuery({ queryKey: ['tags', info.slug], queryFn: () => api<TagCount[]>(ws(info.slug, '/tags')) })
   const list = useQuery({
-    queryKey: ['contacts', info.slug, search.trim(), page, PAGE_SIZE],
+    queryKey: ['contacts', info.slug, search.trim(), tag, page, PAGE_SIZE],
     queryFn: () => api<Page<ContactRow>>(ws(info.slug, `/contacts?${q}`)),
     placeholderData: prev => prev,
   })
@@ -29,14 +33,25 @@ function Contacts({ info }: { info: WorkspaceInfo }) {
   return (
     <section className="max-w-5xl space-y-4">
       <PageHeader title="Contacts" subtitle={info.myRole === 'Seat' ? 'Contacts you own or have a lead for' : info.name}
-        actions={info.canEdit && <Button onClick={() => setAdding(a => !a)}>{adding ? 'Close' : 'Add contact'}</Button>} />
+        actions={
+          <span className="flex flex-wrap gap-2">
+            {info.canManage && <LinkButton to="/import">Import CSV</LinkButton>}
+            {info.canEdit && <Button onClick={() => setAdding(a => !a)}>{adding ? 'Close' : 'Add contact'}</Button>}
+          </span>
+        } />
       {adding && <AddContact info={info} />}
-      <input type="search" aria-label="Search contacts" placeholder="Search name, email, phone or company"
-        className={`${fieldClass} max-w-md`} value={search} onChange={e => { setSearch(e.target.value); setPage(1) }} />
+      <div className="flex flex-wrap gap-2">
+        <input type="search" aria-label="Search contacts" placeholder="Search name, email, phone or company"
+          className={`${fieldClass} max-w-md`} value={search} onChange={e => { setSearch(e.target.value); setPage(1) }} />
+        <select aria-label="Filter by tag" className={`${fieldClass} !w-auto`} value={tag} onChange={e => { setTag(e.target.value); setPage(1) }}>
+          <option value="">All tags</option>
+          {tags.data?.map(t => <option key={t.tag} value={t.tag}>{t.tag} ({t.contacts})</option>)}
+        </select>
+      </div>
       {list.error && <ErrorNote message={(list.error as Error).message} />}
       {list.isLoading && <SkeletonRows rows={5} />}
       {list.data && list.data.total === 0 && (
-        <EmptyState title={search ? 'No contacts match' : 'No contacts yet'} hint={search ? 'Try part of a name or the email domain.' : undefined} />
+        <EmptyState title={search || tag ? 'No contacts match' : 'No contacts yet'} hint={search || tag ? 'Try part of a name, the email domain or another tag.' : undefined} />
       )}
       {list.data && list.data.total > 0 && (
         <Card>
@@ -52,8 +67,10 @@ function Contacts({ info }: { info: WorkspaceInfo }) {
                     <td className="py-2 pr-3"><Link to={`/contacts/${c.id}`} className="font-medium hover:text-brand">{c.name}</Link>
                       {c.company && <span className="block text-label text-muted">{c.company}</span>}</td>
                     <td className="py-2 pr-3 text-muted">{c.email ?? '—'}</td>
-                    <td className="whitespace-nowrap py-2 pr-3 text-muted">{c.phone ?? '—'}</td>
-                    <td className="py-2 pr-3"><span className="flex flex-wrap gap-1">{c.tags.map(t => <Chip key={t}>{t}</Chip>)}</span></td>
+                    <td className="whitespace-nowrap py-2 pr-3 text-muted">{formatPhone(c.phone)}</td>
+                    <td className="py-2 pr-3"><span className="flex flex-wrap gap-1">{c.tags.map(t => (
+                      <button key={t} type="button" onClick={() => { setTag(t); setPage(1) }} aria-label={`Show contacts tagged ${t}`}><Chip>{t}</Chip></button>
+                    ))}</span></td>
                     <td className="py-2 pr-3 text-right">{c.openLeads}</td>
                   </tr>
                 ))}

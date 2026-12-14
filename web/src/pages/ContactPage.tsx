@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, apiSend, type ApiError } from '../lib/api'
 import { money, ws, type ContactBody, type ContactDetail, type WorkspaceInfo } from '../lib/crm'
-import { formatDate } from '../lib/format'
+import { formatDate, formatPhone } from '../lib/format'
 import { WorkspaceGate } from '../components/WorkspaceGate'
 import { ContactForm } from '../components/ContactForm'
 import { Button, Card, Chip, EmptyState, ErrorNote, LinkButton, PageHeader, SkeletonRows } from '../components/ui'
@@ -50,7 +50,7 @@ function Contact({ info }: { info: WorkspaceInfo }) {
         ) : (
           <dl className="grid gap-3 text-sm sm:grid-cols-2">
             <div><dt className="text-label text-muted">Email</dt><dd>{c.email ?? '—'}</dd></div>
-            <div><dt className="text-label text-muted">Phone</dt><dd>{c.phone ?? '—'}</dd></div>
+            <div><dt className="text-label text-muted">Phone</dt><dd>{formatPhone(c.phone)}</dd></div>
             <div><dt className="text-label text-muted">Source</dt><dd>{c.source}</dd></div>
             <div><dt className="text-label text-muted">Added</dt><dd>{formatDate(c.createdAt)}</dd></div>
             <div className="sm:col-span-2"><dt className="text-label text-muted">Tags</dt>

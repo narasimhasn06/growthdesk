@@ -1,0 +1,51 @@
+{
+  "name": "GrowthDesk error handler",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "4c40a90b-828c-4c56-80fe-10cc87953e71",
+      "name": "When a workflow fails",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "n8n@growthdesk.local",
+        "toEmail": "ops@growthdesk.local",
+        "subject": "=n8n workflow failed: {{ $json.workflow.name }}",
+        "emailFormat": "text",
+        "text": "=Workflow: {{ $json.workflow.name }}\nFailed node: {{ $json.execution.lastNodeExecuted }}\nError: {{ $json.execution.error.message }}\nExecution: {{ $json.execution.url }}\n\nSent by the GrowthDesk error handler in n8n. Open the execution to see the input and retry it.",
+        "options": {}
+      },
+      "id": "863450d8-99dd-4ae9-a0e7-f5a988316c78",
+      "name": "Email the team",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        240,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "When a workflow fails": {
+      "main": [
+        [
+          {
+            "node": "Email the team",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

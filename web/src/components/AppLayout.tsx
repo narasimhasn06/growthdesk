@@ -9,6 +9,7 @@ const nav = [
   { to: '/', label: 'Home' },
   { to: '/pipeline', label: 'Pipeline' },
   { to: '/contacts', label: 'Contacts' },
+  { to: '/intake', label: 'Intake' },
   { to: '/workspace', label: 'Workspace' },
   { to: '/settings', label: 'Settings' },
 ]
