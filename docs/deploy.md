@@ -1,0 +1,93 @@
+# Deploying GrowthDesk (Day 9 Part B)
+
+Live site: https://growthdesk.narasimhasn.com (Vercel) · API: https://api.growthdesk.narasimhasn.com (Render)
+
+```
+visitor ──► Vercel (web, growthdesk.narasimhasn.com)
+              │  /api/* rewrite (vercel.json)
+              ▼
+            Render free web service "growthdesk-api", Oregon (api.growthdesk.narasimhasn.com)
+              └─ one container (deploy/render): gateway on $PORT ─► CRM :8081, Messaging :8082
+                                   │
+                                   ▼
+            Neon Postgres "growthdesk", AWS US West 2 (Oregon), SSL Mode=VerifyFull
+```
+
+## Why it looks like this
+
+- **One container.** Render's free plan gives each service its own small instance that sleeps on its own;
+  three services would mean three cold starts. `deploy/render/start.sh` runs all three .NET processes and
+  stops the container if any of them exits, so Render restarts it.
+- **Oregon for both.** Google's Gemini API refused Render Singapore for ClaimsDesk ("User location is not
+  supported"). Neon sits in the same region to keep database calls short. Keep Render in a US region.
+- **Email by Brevo's HTTPS API.** Render's free plan blocks SMTP ports. With `Brevo__ApiKey` set, alerts and
+  test-recipient email go through Brevo; other email is a dry run (`Smtp__Host` is empty in start.sh).
+- **Live sending stays off.** `Channels__LiveSend=false`: SMS, WhatsApp and email reach only
+  `Channels__TestRecipients` (your own phone and email). The demo contacts are fictional.
+- **n8n stays local.** The "tell the team" journey steps are skipped on the live site (no
+  `Journeys__N8nWebhookKey`); intake from n8n is shown in the walkthrough video instead.
+- **Proxy:Hops=2.** Vercel then Render's Cloudflare edge. The rate limits key on `X-Vercel-Forwarded-For`
+  (see gateway/Auth/ClientAddress.cs).
+
+## Render environment variables (service growthdesk-api)
+
+| Variable | Value |
+|---|---|
+| `Proxy__Hops` | `2` |
+| `Jwt__SigningKey` | from `deploy/secrets.local.txt` |
+| `Internal__Key` | from `deploy/secrets.local.txt` |
+| `Seed__DefaultPassword` | from `deploy/secrets.local.txt` (Ava, Ben, Cara, Vera) |
+| `Seed__DemoViewerPassword` | from `deploy/secrets.local.txt` (demo@growthdesk.test, read-only) |
+| `Seed__DemoData` | `true` |
+| `ConnectionStrings__Identity` | Neon string, see below |
+| `ConnectionStrings__Crm` | same string |
+| `ConnectionStrings__Messaging` | same string |
+| `Ai__Provider` | `Gemini` |
+| `Ai__GeminiApiKey` | your Gemini key |
+| `Brevo__ApiKey` | the growthdesk Brevo API key (`xkeysib-…`) |
+| `Smtp__From` | `hello@narasimhasn.com` |
+| `Alerts__BaseUrl` | `https://growthdesk.narasimhasn.com` |
+| `Journeys__AppBaseUrl` | `https://growthdesk.narasimhasn.com` |
+| `Channels__LiveSend` | `false` |
+| `Channels__TestRecipients` | your own email and phone, comma-separated, phone as +E.164 |
+| `Channels__PublicBaseUrl` | `https://api.growthdesk.narasimhasn.com` |
+| `Support__Email` | `narasimha.automation@outlook.com` |
+
+Optional, only once the account is ready: `Twilio__*`, `WhatsApp__*`, `Telegram__*`, `ElevenLabs__*`
+(names as in compose.yaml, with `__` for `:`).
+
+Neon connection string (one database, every service uses its own schema):
+
+```
+Host=<ep-…>.us-west-2.aws.neon.tech;Database=growthdesk;Username=<owner role>;Password=<password>;SSL Mode=VerifyFull;Timeout=60
+```
+
+Use the **direct** host (not `-pooler`): the services run EF Core migrations at start-up.
+`Timeout=60` gives Neon time to wake from sleep.
+
+## Vercel (project growthdesk)
+
+Root directory `web`, framework Vite. Environment variables `VITE_DEMO_EMAIL` and `VITE_DEMO_PASSWORD`
+(Production). Domain `growthdesk.narasimhasn.com`. `web/vercel.json` rewrites `/api/*` to the API domain and
+sets the security headers.
+
+## Cloudflare DNS (narasimhasn.com)
+
+| Type | Name | Target | Proxy |
+|---|---|---|---|
+| CNAME | `growthdesk` | the value Vercel shows (e.g. `cname.vercel-dns.com`) | DNS only (grey) |
+| CNAME | `api.growthdesk` | `growthdesk-api.onrender.com` | DNS only (grey) |
+
+Grey cloud, so Vercel and Render can issue their own certificates.
+
+## Deploys
+
+- **API:** CI's `deploy` job calls the Render deploy hook (`RENDER_DEPLOY_HOOK` secret) after api, web, stack and
+  secrets pass on main. Render's auto-deploy is off so a red build never goes live.
+- **Web:** Vercel builds every push to main from its Git connection.
+- **Keep-awake:** cron-job.org calls `https://api.growthdesk.narasimhasn.com/health` every 10 minutes.
+
+## Known limits on the live site
+
+Render free cold start (about a minute after sleep), Neon sleep (first call waits), n8n local only, live
+sending to test recipients only, WhatsApp on Meta's test number pending registration, fake data only.

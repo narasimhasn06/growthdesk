@@ -498,3 +498,7 @@ docs/source/
 docs/01-upwork-jobs-analysis.md
 docs/02-consolidated-modules.md
 docs/project-notes.md
+
+# Day 9 Part B: production secrets made by scripts/day9b-secrets.ps1
+deploy/secrets.local.txt
+*.local.txt
