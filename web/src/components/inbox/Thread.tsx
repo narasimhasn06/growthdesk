@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, apiAction, apiPutAction, type ApiError } from '../../lib/api'
+import { categoryLabel, moodTone } from '../../lib/ai'
 import { ws, type Member, type WorkspaceInfo } from '../../lib/crm'
 import {
   initials, messageChannelLabel, messageStatusTone, shortTime, urgencyTone,
@@ -8,10 +9,12 @@ import {
 } from '../../lib/inbox'
 import { TemperatureChip } from '../Score'
 import { Button, Chip, EmptyState, ErrorNote, SkeletonRows } from '../ui'
+import { AiSummary, DraftCard } from './AiPanel'
 import { ContactPanel } from './ContactPanel'
 import { ReplyBox } from './ReplyBox'
 
-/** Day 7: one conversation: header with actions, the messages, the reply box, and the contact panel beside it. */
+/** Day 7: one conversation: header with actions, the messages, the reply box, and the contact panel beside it.
+ *  Day 8: the AI summary and labels under the header, and the AI's suggested reply after the last message. */
 export function Thread({ slug, id, workspace, onBack, onOpen }: {
   slug: string; id: string; workspace: string | null; onBack: () => void; onOpen: (slug: string, path: string) => void
 }) {
@@ -89,6 +92,7 @@ export function Thread({ slug, id, workspace, onBack, onOpen }: {
               <TemperatureChip temperature={c.temperature} score={c.score ?? undefined} />
               <Chip tone={urgencyTone[c.urgency]}>{c.urgency}</Chip>
               {c.optedOut && <Chip tone="bad">Opted out</Chip>}
+              {c.needsHuman && <Chip tone="bad">Needs a person</Chip>}
             </p>
           </div>
           {canManage && members.data && (
@@ -116,10 +120,12 @@ export function Thread({ slug, id, workspace, onBack, onOpen }: {
             <ContactPanel info={info.data} view={v} onOpen={p => onOpen(slug, p)} />
           </div>
         )}
+        <AiSummary slug={slug} view={v} canEdit={canEdit} />
         <div className="flex-1 space-y-3 px-3 py-4 sm:px-4 md:min-h-0 md:overflow-y-auto" aria-live="polite">
           {v.messages.length === 0
             ? <p className="py-8 text-center text-sm text-muted">No messages yet. Write first below.</p>
             : v.messages.map(m => <Bubble key={m.id} m={m} name={v.contact.name} />)}
+          {c.status === 'Open' && <DraftCard slug={slug} view={v} canEdit={canEdit} />}
           {c.status === 'Closed' && <p className="text-center text-label text-muted">Closed. A new message from them opens it again.</p>}
           <div ref={end} />
         </div>
@@ -158,6 +164,15 @@ function Bubble({ m, name }: { m: InboxMessage; name: string }) {
           {out && <><span>· {m.by}</span><Chip tone={messageStatusTone[m.status]}>{m.status}</Chip></>}
         </p>
         {m.detail && (out || m.status !== 'Received') && <p className="mt-1 text-[11px] text-muted">{m.detail}</p>}
+        {!out && m.aiCategory && (
+          <p className="mt-1 flex flex-wrap items-center gap-1 text-[11px] text-muted"
+            title={m.aiBy === 'ai' ? 'Labelled by the AI' : 'Labelled by keyword rules'}>
+            <span>{m.aiBy === 'ai' ? 'AI:' : 'Rules:'}</span>
+            <Chip>{categoryLabel[m.aiCategory]}</Chip>
+            {m.aiUrgency && m.aiUrgency !== 'Normal' && <Chip tone={urgencyTone[m.aiUrgency]}>{m.aiUrgency}</Chip>}
+            {m.aiMood && m.aiMood !== 'Neutral' && <Chip tone={moodTone[m.aiMood]}>{m.aiMood}</Chip>}
+          </p>
+        )}
       </div>
     </div>
   )

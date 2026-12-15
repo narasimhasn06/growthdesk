@@ -15,10 +15,11 @@ public sealed class AiOptions
     public string GeminiApiKey { get; set; } = "";
     public string AnthropicApiKey { get; set; } = "";
     public string Model { get; set; } = "";               // empty = the provider's default below
-    public int MaxCallsPerHour { get; set; } = 60;        // a cost cap across all workspaces
+    public int MaxCallsPerHour { get; set; } = 60;        // a cost cap across all workspaces (score reasons)
+    public int MaxMessageCallsPerHour { get; set; } = 200; // Day 8: the cap for message analysis, drafts and evaluation runs
     public int TimeoutSeconds { get; set; } = 10;
 
-    public const string GeminiDefault = "gemini-2.5-flash";
+    public const string GeminiDefault = "gemini-3.5-flash-lite";   // Day 8: Google steers new keys to the 3.x models
     public const string ClaudeDefault = "claude-haiku-5-5";
 }
 

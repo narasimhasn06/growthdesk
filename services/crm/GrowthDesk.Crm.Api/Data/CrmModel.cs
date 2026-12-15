@@ -1,3 +1,6 @@
+using GrowthDesk.Crm.Api.Ai;
+using GrowthDesk.Crm.Api.Inbox;
+
 namespace GrowthDesk.Crm.Api.Data;
 
 /// Every row that belongs to one workspace (tenant). CrmDb filters these by the current workspace
@@ -36,6 +39,11 @@ public sealed class Workspace
     public int TextingEndHour { get; set; } = 20;
     public DateTime? ScoringSetUpAt { get; set; }   // set once the Day 5 start-up step has given it rules and consent
     public DateTime? InboxSetUpAt { get; set; }     // Day 6: set once the start-up step has given it channels and demo threads
+    // Day 8: AI on messages. The house style the AI writes suggested replies in, whether it suggests replies at all,
+    // and when the start-up step gave the demo workspaces their tone and first analyses.
+    public string AiTone { get; set; } = "";
+    public bool AiSuggestReplies { get; set; } = true;
+    public DateTime? AiSetUpAt { get; set; }
 }
 
 public sealed class WorkspaceMember : IWorkspaceOwned
@@ -280,6 +288,17 @@ public sealed class Conversation : IWorkspaceOwned
     public MessageChannel LastChannel { get; set; }
     public DateTime? LastInboundAt { get; set; }
     public int Unread { get; set; }                 // inbound messages since a team member last opened it
+    // Day 8: the AI's view of the latest customer message and of the thread. NeedsHuman: a person must answer
+    // (HumanReason says why). Summary is written by the model only; AiBy is "ai" or "rules".
+    public MessageCategory? AiCategory { get; set; }
+    public InboxUrgency? AiUrgency { get; set; }
+    public MessageMood? AiMood { get; set; }
+    public bool NeedsHuman { get; set; }
+    public string? HumanReason { get; set; }
+    public string? Summary { get; set; }
+    public DateTime? SummaryAt { get; set; }
+    public string? AiBy { get; set; }
+    public DateTime? AiAt { get; set; }
 }
 
 public sealed class InboxMessage : IWorkspaceOwned
@@ -299,6 +318,12 @@ public sealed class InboxMessage : IWorkspaceOwned
     public DateTime At { get; set; }
     public DateTime? StatusAt { get; set; }
     public string By { get; set; } = "";            // the team member, or the customer's name for inbound
+    // Day 8: labels on inbound messages, by the AI or (when it is off or failing) by keyword rules.
+    public MessageCategory? AiCategory { get; set; }
+    public InboxUrgency? AiUrgency { get; set; }
+    public MessageMood? AiMood { get; set; }
+    public string? AiBy { get; set; }
+    public DateTime? AiAt { get; set; }
 }
 
 /// A website visitor's chat. The token is shown once to the widget and stored as its SHA-256 hash.
@@ -314,4 +339,48 @@ public sealed class ChatSession : IWorkspaceOwned
     public string? VisitorEmail { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime LastSeenAt { get; set; }
+}
+
+// ---- Day 8: AI on messages ----
+
+/// Pending: waiting in the approval queue. Approved: sent as written. Edited: sent after a person changed it.
+/// Rejected: a person turned it down. Superseded: a newer message or a reply from the team made it out of date.
+public enum DraftStatus { Pending, Approved, Edited, Rejected, Superseded }
+
+/// A reply the AI suggested. Nothing reaches a customer until a manager or seat approves it (ADR 0001, decision 7);
+/// approving sends it through the same send check as any reply.
+public sealed class ReplyDraft : IWorkspaceOwned
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid WorkspaceId { get; set; }
+    public Guid ConversationId { get; set; }
+    public Guid ContactId { get; set; }
+    public Guid ForMessageId { get; set; }          // the customer message it answers
+    public MessageChannel Channel { get; set; }     // where that message came in
+    public string Body { get; set; } = "";
+    public DraftStatus Status { get; set; } = DraftStatus.Pending;
+    public string Model { get; set; } = "";         // provider and model that wrote it, e.g. "Gemini gemini-3.5-flash-lite"
+    public DateTime CreatedAt { get; set; }
+    public string? ReviewedBy { get; set; }
+    public DateTime? ReviewedAt { get; set; }
+    public string? Note { get; set; }               // why it was rejected or superseded
+    public Guid? SentMessageId { get; set; }        // the inbox message it became
+}
+
+/// One run of the evaluation set (Ai/EvalSet.cs): how often the labels matched the expected ones, and the overall score.
+public sealed class AiEvalRun : IWorkspaceOwned
+{
+    public long Id { get; set; }
+    public Guid WorkspaceId { get; set; }
+    public DateTime At { get; set; }
+    public string By { get; set; } = "";
+    public string Engine { get; set; } = "";        // "rules", or provider and model
+    public int Cases { get; set; }
+    public int CategoryHits { get; set; }
+    public int UrgencyHits { get; set; }
+    public int MoodHits { get; set; }
+    public int HumanHits { get; set; }              // needs-human decided right
+    public int UnsafeDrafts { get; set; }           // drafts offered where a person should have answered
+    public int Score { get; set; }                  // 0 to 100, see EvalScoring
+    public string Details { get; set; } = "";       // JSON: one row per case
 }

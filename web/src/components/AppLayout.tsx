@@ -2,6 +2,7 @@ import { Navigate, NavLink, Outlet } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../lib/api'
 import { ws } from '../lib/crm'
+import type { AiStatus } from '../lib/ai'
 import type { ConversationList } from '../lib/inbox'
 import { useAuth } from '../lib/session'
 import { useTheme, type Theme } from '../lib/theme'
@@ -12,6 +13,7 @@ import ReportProblem from './ReportProblem'
 const nav = [
   { to: '/', label: 'Home' },
   { to: '/inbox', label: 'Inbox' },
+  { to: '/ai', label: 'AI' },
   { to: '/pipeline', label: 'Pipeline' },
   { to: '/contacts', label: 'Contacts' },
   { to: '/intake', label: 'Intake' },
@@ -52,6 +54,14 @@ function useUnread(slug: string | null) {
   return q.data?.unread ?? 0
 }
 
+/** Day 8: AI drafts waiting for approval, for the AI badge. Shares the AI page's status query. */
+function usePendingDrafts(slug: string | null) {
+  const q = useQuery({
+    queryKey: ['ai', slug, 'status'], queryFn: () => api<AiStatus>(ws(slug!, '/ai')), enabled: !!slug, refetchInterval: 30_000,
+  })
+  return q.data?.pending ?? 0
+}
+
 const Badge = ({ n }: { n: number }) => n > 0
   ? <span className="ml-auto rounded-full bg-bad px-1.5 text-[11px] font-semibold leading-5 text-white" aria-label={`${n} unread`}>{n > 99 ? '99+' : n}</span>
   : null
@@ -61,6 +71,7 @@ function Shell() {
   const { theme, setTheme } = useTheme()
   const { info, slug } = useWorkspace()
   const unread = useUnread(slug)
+  const drafts = usePendingDrafts(slug)
   const side = ({ isActive }: { isActive: boolean }) =>
     `flex items-center rounded-lg px-3 py-2 text-sm font-medium ${isActive ? 'bg-brand text-on-brand' : 'text-muted hover:bg-sunken hover:text-ink'}`
   const bottom = ({ isActive }: { isActive: boolean }) =>
@@ -70,7 +81,7 @@ function Shell() {
     <div className="min-h-dvh md:grid md:grid-cols-[14rem_1fr]">
       <aside className="hidden border-r border-line p-4 md:flex md:flex-col md:gap-1">
         <p className="mb-4 px-3 text-lg font-semibold tracking-tight">Growth<span className="text-brand">Desk</span></p>
-        {nav.map(n => <NavLink key={n.to} to={n.to} end={n.to === '/'} className={side}>{n.label}{n.to === '/inbox' && <Badge n={unread} />}</NavLink>)}
+        {nav.map(n => <NavLink key={n.to} to={n.to} end={n.to === '/'} className={side}>{n.label}{n.to === '/inbox' && <Badge n={unread} />}{n.to === '/ai' && <Badge n={drafts} />}</NavLink>)}
       </aside>
       <div className="flex min-h-dvh min-w-0 flex-col pb-14 md:pb-0">
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3">
@@ -98,6 +109,7 @@ function Shell() {
         {nav.map(n => (
           <NavLink key={n.to} to={n.to} end={n.to === '/'} className={bottom}>
             {n.label}{n.to === '/inbox' && unread > 0 && <span className="ml-0.5 font-semibold text-bad" aria-label={`${unread} unread`}>•</span>}
+            {n.to === '/ai' && drafts > 0 && <span className="ml-0.5 font-semibold text-info" aria-label={`${drafts} drafts waiting`}>•</span>}
           </NavLink>
         ))}
       </nav>

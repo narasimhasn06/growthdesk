@@ -23,6 +23,9 @@ public static class AlertRules
 
     public static bool QueueNeedsAlert(int waiting, int maxItems) => waiting > maxItems;
 
+    /// Day 8: the oldest AI draft has waited at least maxHours.
+    public static bool QueueTooOld(DateTime oldestUtc, DateTime nowUtc, int maxHours) => nowUtc - oldestUtc >= TimeSpan.FromHours(maxHours);
+
     /// <summary>A request log line (HTTP "GET" "/x" responded 500 in 1.7 ms) only repeats what the exception says.</summary>
     public static bool IsRequestSummary(string message) => message.StartsWith("HTTP ", StringComparison.Ordinal);
 

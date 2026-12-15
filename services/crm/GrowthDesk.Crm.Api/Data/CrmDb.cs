@@ -24,6 +24,8 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
     public DbSet<Conversation> Conversations => Set<Conversation>();
     public DbSet<InboxMessage> InboxMessages => Set<InboxMessage>();
     public DbSet<ChatSession> ChatSessions => Set<ChatSession>();
+    public DbSet<ReplyDraft> ReplyDrafts => Set<ReplyDraft>();
+    public DbSet<AiEvalRun> AiEvalRuns => Set<AiEvalRun>();
 
     // Read by the query filters at query time (EF parameterises DbContext properties).
     public Guid CurrentWorkspaceId => access.WorkspaceId;
@@ -50,6 +52,9 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
             e.Property(x => x.WarmAt).HasDefaultValue(30);
             e.Property(x => x.TextingStartHour).HasDefaultValue(8);
             e.Property(x => x.TextingEndHour).HasDefaultValue(20);
+            // Day 8: AiSuggestReplies has no database default on purpose (EF would treat false as "unset");
+            // the Day 8 start-up step switches it on for the workspaces that existed before.
+            e.Property(x => x.AiTone).HasMaxLength(500);
         });
 
         b.Entity<WorkspaceMember>(e =>
@@ -230,6 +235,13 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
             e.Property(x => x.LastChannel).HasConversion<string>().HasMaxLength(10);
             e.HasOne(x => x.Contact).WithMany().HasForeignKey(x => x.ContactId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<WorkspaceMember>().WithMany().HasForeignKey(x => x.AssignedMemberId).OnDelete(DeleteBehavior.SetNull);
+            // Day 8: the AI's view of the thread
+            e.Property(x => x.AiCategory).HasConversion<string>().HasMaxLength(12);
+            e.Property(x => x.AiUrgency).HasConversion<string>().HasMaxLength(8);
+            e.Property(x => x.AiMood).HasConversion<string>().HasMaxLength(10);
+            e.Property(x => x.HumanReason).HasMaxLength(200);
+            e.Property(x => x.Summary).HasMaxLength(400);
+            e.Property(x => x.AiBy).HasMaxLength(10);
             // A seat sees the threads assigned to it and those of the contacts it can see.
             e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId
                 && (CurrentSeatMemberId == null
@@ -253,6 +265,10 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
             e.Property(x => x.Detail).HasMaxLength(200);
             e.Property(x => x.ExternalId).HasMaxLength(120);
             e.Property(x => x.By).HasMaxLength(256);
+            e.Property(x => x.AiCategory).HasConversion<string>().HasMaxLength(12);   // Day 8
+            e.Property(x => x.AiUrgency).HasConversion<string>().HasMaxLength(8);
+            e.Property(x => x.AiMood).HasConversion<string>().HasMaxLength(10);
+            e.Property(x => x.AiBy).HasMaxLength(10);
             e.HasOne<Conversation>().WithMany().HasForeignKey(x => x.ConversationId).OnDelete(DeleteBehavior.Cascade);
             e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
         });
@@ -266,6 +282,33 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
             e.Property(x => x.VisitorEmail).HasMaxLength(256);
             e.HasOne<InboxChannel>().WithMany().HasForeignKey(x => x.ChannelId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<Contact>().WithMany().HasForeignKey(x => x.ContactId).OnDelete(DeleteBehavior.SetNull);
+            e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
+        });
+
+        // ---- Day 8: AI on messages ----
+
+        b.Entity<ReplyDraft>(e =>
+        {
+            e.ToTable("reply_drafts");
+            e.HasIndex(x => new { x.WorkspaceId, x.Status, x.CreatedAt });   // the approval queue, and the Messaging alert's count
+            e.HasIndex(x => new { x.ConversationId, x.Status });
+            e.Property(x => x.Channel).HasConversion<string>().HasMaxLength(10);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(12);
+            e.Property(x => x.Body).HasMaxLength(4000);
+            e.Property(x => x.Model).HasMaxLength(80);
+            e.Property(x => x.ReviewedBy).HasMaxLength(256);
+            e.Property(x => x.Note).HasMaxLength(200);
+            e.HasOne<Conversation>().WithMany().HasForeignKey(x => x.ConversationId).OnDelete(DeleteBehavior.Cascade);
+            e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
+        });
+
+        b.Entity<AiEvalRun>(e =>
+        {
+            e.ToTable("ai_eval_runs");
+            e.HasIndex(x => new { x.WorkspaceId, x.At });
+            e.Property(x => x.By).HasMaxLength(256);
+            e.Property(x => x.Engine).HasMaxLength(80);
+            e.Property(x => x.Details).HasMaxLength(20000);
             e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
         });
     }

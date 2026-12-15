@@ -1,4 +1,6 @@
 // Day 7: inbox types and helpers. Mirrors services/crm/GrowthDesk.Crm.Api/Endpoints/InboxEndpoints.cs.
+// Day 8 adds the AI fields (lib/ai.ts has the AI types).
+import type { AiCategory, AiMood, ConversationAi } from './ai'
 import type { SendVerdict, StageKind, Temperature } from './crm'
 import type { Tone } from './format'
 
@@ -21,6 +23,8 @@ export type ConversationRow = {
   temperature: Temperature | null; score: number | null; optedOut: boolean; channels: MessageChannel[]
   leadId: string | null; stageId: string | null; stageName: string | null; stageKind: StageKind | null
   urgency: Urgency; urgencyReason: string
+  aiUrgency: Urgency | null; aiCategory: AiCategory | null; aiMood: AiMood | null
+  needsHuman: boolean; humanReason: string | null; hasDraft: boolean
 }
 /** A list row with the workspace it came from, so "All my workspaces" can mix them. */
 export type InboxRow = ConversationRow & { slug: string; workspace: string }
@@ -33,6 +37,7 @@ export const messageStatusTone: Record<MessageStatus, Tone> = {
 export type InboxMessage = {
   id: string; direction: 'In' | 'Out'; channel: MessageChannel; subject: string | null; body: string
   status: MessageStatus; detail: string | null; at: string; statusAt: string | null; by: string
+  aiCategory: AiCategory | null; aiUrgency: Urgency | null; aiMood: AiMood | null; aiBy: 'ai' | 'rules' | null
 }
 export type ReplyOption = { channel: MessageChannel; verdict: SendVerdict; reason: string; notBefore: string | null }
 export type ConversationContact = {
@@ -41,6 +46,7 @@ export type ConversationContact = {
 }
 export type ConversationView = {
   conversation: ConversationRow; contact: ConversationContact; messages: InboxMessage[]; replyOptions: ReplyOption[]
+  ai: ConversationAi
 }
 export type ReplyResult = { message: InboxMessage; verdict: SendVerdict; reason: string; notBefore: string | null }
 
@@ -48,8 +54,11 @@ export type ReplyResult = { message: InboxMessage; verdict: SendVerdict; reason:
 export const maxBody = (c: MessageChannel) => (c === 'Sms' ? 1000 : 4000)
 
 export type InboxStatus = 'open' | 'closed' | 'all'
+/** Day 8: threads with an AI draft waiting, or flagged for a person. */
+export type InboxReview = '' | 'draft' | 'human'
 export type InboxFilters = {
   status: InboxStatus; channel: MessageChannel | ''; stageId: string; urgency: Urgency | ''; unread: boolean; search: string
+  review: InboxReview
 }
 
 /** Query string for GET /inbox/conversations. The stage only means something inside one workspace. */
@@ -58,6 +67,7 @@ export function listQuery(f: InboxFilters, withStage: boolean) {
   if (f.channel) p.set('channel', f.channel)
   if (f.urgency) p.set('urgency', f.urgency)
   if (f.unread) p.set('unread', 'true')
+  if (f.review) p.set('review', f.review)
   if (f.search.trim()) p.set('search', f.search.trim())
   if (withStage && f.stageId) p.set('stageId', f.stageId)
   return `?${p.toString()}`

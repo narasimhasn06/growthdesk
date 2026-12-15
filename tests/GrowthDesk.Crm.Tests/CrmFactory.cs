@@ -32,6 +32,9 @@ public sealed class CrmFactory : WebApplicationFactory<Program>
         return client;
     }
 
+    /// Day 8: for a second host built with WithWebHostBuilder (the scripted AI client), signed the same way.
+    public static string TokenFor(string email, string role) => Token(email, role);
+
     private static string Token(string email, string role)
     {
         var now = DateTime.UtcNow;

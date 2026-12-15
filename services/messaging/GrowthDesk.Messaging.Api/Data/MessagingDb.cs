@@ -9,7 +9,7 @@ public sealed class AlertSettings
     public bool Enabled { get; set; } = true;         // master switch for every alert email
     public bool ErrorAlerts { get; set; } = true;
     public int ThrottleMinutes { get; set; } = 15;    // at most one email per error type in this time
-    public bool QueueAlerts { get; set; } = true;     // used from Day 8 for the AI approval queue
+    public bool QueueAlerts { get; set; } = true;     // Day 8: the CRM's AI approval queue backing up
     public int QueueMaxItems { get; set; } = 5;
     public int QueueMaxHours { get; set; } = 24;
 }
@@ -27,7 +27,7 @@ public sealed class AlertHistory
 {
     public long Id { get; set; }
     public DateTime At { get; set; }
-    public string Kind { get; set; } = "";            // Error, Test (ApprovalQueue from Day 8)
+    public string Kind { get; set; } = "";            // Error, Test, ApprovalQueue (Day 8)
     public string Key { get; set; } = "";             // what the throttle compares
     public string Subject { get; set; } = "";
     public int Recipients { get; set; }

@@ -1,3 +1,4 @@
+using GrowthDesk.Crm.Api.Ai;
 using GrowthDesk.Crm.Api.Consent;
 using GrowthDesk.Crm.Api.Data;
 using GrowthDesk.Crm.Api.Intake;
@@ -9,8 +10,10 @@ namespace GrowthDesk.Crm.Api.Inbox;
 /// The unified inbox (Day 6): every inbound message lands in the one conversation its contact has, whatever the
 /// channel; replies go out through the Day 5 send check and outbox, so consent and texting hours still decide.
 /// The caller sets the workspace (WorkspaceAccess) first.
+/// Day 8: every inbound message is queued for AI labels (MessageAiQueue), and any new message or reply makes the
+/// thread's waiting AI drafts out of date.
 public sealed class InboxService(CrmDb db, WorkspaceAccess access, ConsentService consent, TimeProvider clock,
-    ILogger<InboxService> log)
+    MessageAiQueue aiQueue, ILogger<InboxService> log)
 {
     public const string ChatVisitorPrefix = "visitor:";
 
@@ -62,6 +65,21 @@ public sealed class InboxService(CrmDb db, WorkspaceAccess access, ConsentServic
         if (conversation.LastInboundAt is null || at > conversation.LastInboundAt) conversation.LastInboundAt = at;
         contact.UpdatedAt = now;
 
+        // Day 8: a waiting AI draft answered the previous message, so it is out of date now. An opt-out needs no AI:
+        // it is labelled here and nobody should answer it.
+        await MessageAiService.SupersedeDraftsAsync(db, conversation.Id,
+            optedOut ? "They opted out." : "A newer message came in.", now, ct);
+        if (optedOut)
+        {
+            message.AiCategory = conversation.AiCategory = MessageCategory.OptOut;
+            message.AiUrgency = conversation.AiUrgency = InboxUrgency.Low;
+            message.AiMood = conversation.AiMood = MessageMood.Neutral;
+            message.AiBy = conversation.AiBy = MessageAnalyzer.ByRules;
+            message.AiAt = conversation.AiAt = now;
+            conversation.NeedsHuman = false;
+            conversation.HumanReason = null;
+        }
+
         try
         {
             await db.SaveChangesAsync(ct);
@@ -72,6 +90,7 @@ public sealed class InboxService(CrmDb db, WorkspaceAccess access, ConsentServic
             db.ChangeTracker.Clear();
             return new("Duplicate", "This message was received at the same moment by another request.");
         }
+        if (!optedOut) aiQueue.TryAdd(new MessageAiJob(ws.Id, message.Id));
         log.LogInformation("Inbox {Workspace}: {Channel} message {Id} filed for contact {Contact}{New}{OptOut}",
             ws.Slug, channel, message.Id, contact.Id, isNew ? " (new contact)" : "", optedOut ? " (opt-out keyword)" : "");
         return new("Added", optedOut ? "Opt-out keyword: every channel withdrawn." : isNew ? "New contact created." : "Added to their conversation.",
@@ -141,6 +160,11 @@ public sealed class InboxService(CrmDb db, WorkspaceAccess access, ConsentServic
         MessageChannel channel, string body, string? subject, string by, CancellationToken ct)
     {
         var now = Now();
+        // Day 8: once the team has answered, the thread's waiting AI drafts are out of date (an approved draft is no
+        // longer Pending in memory, so it is left alone).
+        await MessageAiService.SupersedeDraftsAsync(db, conversation.Id, "The team replied.", now, ct);
+        conversation.NeedsHuman = false;
+        conversation.HumanReason = null;
         if (channel == MessageChannel.WebChat)
         {
             var open = await OpenChatAsync(contact.Id, now, ct);

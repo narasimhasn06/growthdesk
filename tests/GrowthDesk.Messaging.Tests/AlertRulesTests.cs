@@ -90,4 +90,19 @@ public class AlertRulesTests
     // Time of the last alert email that really went out. Failed sends and "No recipients" rows don't count.
     public static DateTime? LastSent(IEnumerable<(DateTime At, string Result)> rows) =>
         rows.Where(r => r.Result == "Sent").Select(r => (DateTime?)r.At).Max();
+
+    [Fact]
+    public void The_approval_queue_alerts_when_more_than_the_limit_wait()
+    {
+        Assert.False(AlertRules.QueueNeedsAlert(5, 5));
+        Assert.True(AlertRules.QueueNeedsAlert(6, 5));
+    }
+
+    [Fact]
+    public void The_approval_queue_alerts_when_the_oldest_draft_has_waited_too_long()
+    {
+        var now = new DateTime(2026, 12, 15, 12, 0, 0, DateTimeKind.Utc);
+        Assert.False(AlertRules.QueueTooOld(now.AddHours(-23).AddMinutes(-59), now, 24));
+        Assert.True(AlertRules.QueueTooOld(now.AddHours(-24), now, 24));
+    }
 }

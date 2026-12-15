@@ -41,6 +41,54 @@ public sealed class AlertWorker(IServiceScopeFactory scopes, IConfiguration conf
         var now = clock.GetUtcNow().UtcDateTime;
 
         await ScanErrorsAsync(db, mail, settings, now, ct);
+        await ScanApprovalQueueAsync(db, mail, settings, now, ct);
+    }
+
+    /// Day 8: AI drafts waiting in the CRM's approval queue. One email when more than QueueMaxItems wait, or the oldest has
+    /// waited QueueMaxHours, then at most one an hour (or every ThrottleMinutes, if longer) while it stays that way.
+    private async Task ScanApprovalQueueAsync(MessagingDb db, MailSender mail, AlertSettings s, DateTime now, CancellationToken ct)
+    {
+        if (!s.Enabled || !s.QueueAlerts) return;
+        List<(string Workspace, int Waiting, DateTime Oldest)> rows;
+        try { rows = await ReadApprovalQueueAsync(ct); }
+        catch (NpgsqlException ex)            // the CRM hasn't created the table yet: try again next time
+        {
+            log.LogWarning("Could not read the AI approval queue: {Reason}", ex.Message);
+            return;
+        }
+        var waiting = rows.Sum(r => r.Waiting);
+        if (waiting == 0) return;
+        var oldest = rows.Min(r => r.Oldest);
+        if (!AlertRules.QueueNeedsAlert(waiting, s.QueueMaxItems) && !AlertRules.QueueTooOld(oldest, now, s.QueueMaxHours)) return;
+
+        const string key = "approval-queue";
+        var recent = await db.History.AsNoTracking()
+            .Where(h => h.Kind == "ApprovalQueue" && h.Key == key)
+            .OrderByDescending(h => h.At).Select(h => new { h.At, h.Result }).Take(20).ToListAsync(ct);
+        if (AlertRules.IsThrottled(AlertRules.LastSent(recent.Select(h => (h.At, h.Result))), now, Math.Max(60, s.ThrottleMinutes))) return;
+
+        var hours = (int)Math.Floor((now - oldest).TotalHours);
+        var subject = $"[GrowthDesk] AI approval queue backing up: {waiting} {(waiting == 1 ? "reply" : "replies")} waiting";
+        var body = new StringBuilder(
+            $"{waiting} AI-suggested {(waiting == 1 ? "reply is" : "replies are")} waiting for a person to approve or reject. " +
+            $"The oldest has waited {(hours < 1 ? "under an hour" : AlertRules.Hours(hours))} " +
+            $"(alert above {s.QueueMaxItems} waiting or after {AlertRules.Hours(s.QueueMaxHours)}).\n\n");
+        foreach (var r in rows)
+            body.AppendLine($"- {r.Workspace}: {r.Waiting} waiting, oldest since {r.Oldest:yyyy-MM-dd HH:mm} UTC");
+        body.AppendLine($"\nOpen the approval queue: {options.Value.BaseUrl.TrimEnd('/')}/ai");
+        await SendAndRecordAsync(db, mail, "ApprovalQueue", [(key, subject)], subject, body.ToString(), now, ct);
+    }
+
+    private async Task<List<(string Workspace, int Waiting, DateTime Oldest)>> ReadApprovalQueueAsync(CancellationToken ct)
+    {
+        await using var conn = await OpenAsync(ct);
+        await using var cmd = new NpgsqlCommand(
+            """SELECT w."Slug", count(*)::int, min(d."CreatedAt") FROM crm.reply_drafts d JOIN crm.workspaces w ON w."Id" = d."WorkspaceId" WHERE d."Status" = 'Pending' GROUP BY w."Slug" ORDER BY 2 DESC""", conn);
+        var rows = new List<(string, int, DateTime)>();
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+            rows.Add((reader.GetString(0), reader.GetInt32(1), DateTime.SpecifyKind(reader.GetDateTime(2), DateTimeKind.Utc)));
+        return rows;
     }
 
     private async Task ScanErrorsAsync(MessagingDb db, MailSender mail, AlertSettings s, DateTime now, CancellationToken ct)

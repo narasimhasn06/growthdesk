@@ -75,6 +75,12 @@ function SettingsForm({ saved }: { saved: AlertSettings }) {
         <Toggle label="System errors" checked={form.errorAlerts} onChange={v => set('errorAlerts', v)}
           hint="Email when any service logs an error. One email covers every new error type." />
         <div className="pl-7"><NumberField label="At most one email per error type every (minutes)" value={form.throttleMinutes} onChange={v => set('throttleMinutes', v)} /></div>
+        <Toggle label="AI approval queue backing up" checked={form.queueAlerts} onChange={v => set('queueAlerts', v)}
+          hint="Day 8: email when too many AI-suggested replies wait for approval, or one has waited too long. At most one an hour." />
+        <div className="flex flex-wrap gap-4 pl-7">
+          <NumberField label="More than (replies)" value={form.queueMaxItems} onChange={v => set('queueMaxItems', v)} />
+          <NumberField label="Or the oldest waits (hours)" value={form.queueMaxHours} onChange={v => set('queueMaxHours', v)} />
+        </div>
         {error && <ErrorNote message={error.message} details={error.details} />}
         <div className="flex items-center gap-3">
           <Button disabled={!dirty || save.isPending} onClick={() => save.mutate()}>{save.isPending ? 'Saving…' : 'Save changes'}</Button>

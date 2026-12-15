@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using System.Security.Cryptography;
+using GrowthDesk.Crm.Api.Ai;
 using GrowthDesk.Crm.Api.Consent;
 using GrowthDesk.Crm.Api.Data;
 using GrowthDesk.Crm.Api.Inbox;
@@ -12,15 +13,22 @@ namespace GrowthDesk.Crm.Api.Endpoints;
 public sealed record ConversationRow(Guid Id, Guid ContactId, string ContactName, string? Company, string Status,
     string LastChannel, string LastDirection, string LastPreview, DateTime LastMessageAt, DateTime? LastInboundAt, int Unread,
     Guid? AssignedMemberId, string? AssignedTo, string? Temperature, int? Score, bool OptedOut, IReadOnlyList<string> Channels,
-    Guid? LeadId, Guid? StageId, string? StageName, string? StageKind, string Urgency, string UrgencyReason);
+    Guid? LeadId, Guid? StageId, string? StageName, string? StageKind, string Urgency, string UrgencyReason,
+    string? AiUrgency, string? AiCategory, string? AiMood, bool NeedsHuman, string? HumanReason, bool HasDraft);
 public sealed record ConversationList(IReadOnlyList<ConversationRow> Items, int Total, int Unread);
 public sealed record InboxMessageView(Guid Id, string Direction, string Channel, string? Subject, string Body, string Status,
-    string? Detail, DateTime At, DateTime? StatusAt, string By);
+    string? Detail, DateTime At, DateTime? StatusAt, string By,
+    string? AiCategory = null, string? AiUrgency = null, string? AiMood = null, string? AiBy = null);
 public sealed record ReplyOption(string Channel, string Verdict, string Reason, DateTime? NotBefore);
 public sealed record ConversationContact(Guid Id, string Name, string? Email, string? Phone, bool TelegramLinked,
     string? Company, string Source, IReadOnlyList<string> Tags, bool OptedOut);
+public sealed record DraftView(Guid Id, Guid ConversationId, Guid ForMessageId, string Channel, string Body, string Status,
+    string Model, DateTime CreatedAt, string? ReviewedBy, DateTime? ReviewedAt, string? Note);
+/// Day 8: the AI's view of the thread. Enabled: a provider is set; Provider: "Gemini", "Claude" or "".
+public sealed record ConversationAi(bool Enabled, string Provider, string? Summary, DateTime? SummaryAt, string? By, DateTime? At,
+    DraftView? Draft);
 public sealed record ConversationView(ConversationRow Conversation, ConversationContact Contact,
-    IReadOnlyList<InboxMessageView> Messages, IReadOnlyList<ReplyOption> ReplyOptions);
+    IReadOnlyList<InboxMessageView> Messages, IReadOnlyList<ReplyOption> ReplyOptions, ConversationAi Ai);
 public sealed record ReplyBody(string? Channel, string? Body, string? Subject);
 public sealed record ReplyResult(InboxMessageView Message, string Verdict, string Reason, DateTime? NotBefore);
 public sealed record ConversationStatusBody(string? Status);
@@ -51,7 +59,7 @@ public static class InboxEndpoints
     // ---- conversations ----
 
     private static async Task<IResult> List(CrmDb db, TimeProvider clock, string? status, string? channel, bool? unread,
-        string? search, Guid? stageId, string? urgency, int? take, CancellationToken ct)
+        string? search, Guid? stageId, string? urgency, string? review, int? take, CancellationToken ct)
     {
         var now = clock.GetUtcNow().UtcDateTime;
         var q = db.Conversations.AsNoTracking();
@@ -86,6 +94,15 @@ public static class InboxEndpoints
                     && c.Contact!.OptedOutAt == null)),
             };
         }
+        // Day 8: threads with an AI draft waiting for approval, or flagged for a person
+        if (!string.IsNullOrWhiteSpace(review))
+        {
+            if (review.Equals("draft", StringComparison.OrdinalIgnoreCase))
+                q = q.Where(c => db.ReplyDrafts.Any(d => d.ConversationId == c.Id && d.Status == DraftStatus.Pending));
+            else if (review.Equals("human", StringComparison.OrdinalIgnoreCase))
+                q = q.Where(c => c.NeedsHuman);
+            else return CrmResults.Invalid("review", "Use draft or human.");
+        }
         if (!string.IsNullOrWhiteSpace(search))
         {
             var s = $"%{search.Trim().Replace("%", "").Replace("_", "")}%";
@@ -113,6 +130,8 @@ public static class InboxEndpoints
                 .Select(l => new { l.Id, l.Temperature, l.Score, l.StageId, StageName = l.Stage!.Name, l.Stage!.Kind }).FirstOrDefault(),
             OptedOut = c.Contact.OptedOutAt != null,
             Channels = db.InboxMessages.Where(m => m.ConversationId == c.Id).Select(m => m.Channel).Distinct().ToList(),
+            c.AiUrgency, c.AiCategory, c.AiMood, c.NeedsHuman, c.HumanReason,
+            HasDraft = db.ReplyDrafts.Any(d => d.ConversationId == c.Id && d.Status == DraftStatus.Pending),
         }).ToListAsync(ct);
         return raw.OrderByDescending(r => r.LastMessageAt).Select(r =>
         {
@@ -123,29 +142,28 @@ public static class InboxEndpoints
                 r.LastPreview, r.LastMessageAt, r.LastInboundAt, r.Unread, r.AssignedMemberId, r.AssignedTo,
                 open?.Temperature.ToString(), open?.Score, r.OptedOut,
                 r.Channels.OrderBy(c => c).Select(c => c.ToString()).ToList(),
-                r.Top?.Id, r.Top?.StageId, r.Top?.StageName, r.Top?.Kind.ToString(), urgency.ToString(), why);
+                r.Top?.Id, r.Top?.StageId, r.Top?.StageName, r.Top?.Kind.ToString(), urgency.ToString(), why,
+                r.AiUrgency?.ToString(), r.AiCategory?.ToString(), r.AiMood?.ToString(), r.NeedsHuman, r.HumanReason, r.HasDraft);
         }).ToList();
     }
 
-    private static async Task<IResult> Get(Guid id, CrmDb db, InboxService inbox, ConsentService consent, TimeProvider clock,
-        CancellationToken ct)
+    private static async Task<IResult> Get(Guid id, CrmDb db, InboxService inbox, ConsentService consent, MessageAnalyzer analyzer,
+        TimeProvider clock, CancellationToken ct)
     {
-        var view = await ViewAsync(id, db, inbox, consent, clock, ct);
+        var view = await ViewAsync(id, db, inbox, consent, analyzer, clock, ct);
         return view is null ? CrmResults.NotFound("Conversation") : Results.Ok(view);
     }
 
     internal static async Task<ConversationView?> ViewAsync(Guid id, CrmDb db, InboxService inbox, ConsentService consent,
-        TimeProvider clock, CancellationToken ct)
+        MessageAnalyzer analyzer, TimeProvider clock, CancellationToken ct)
     {
         var now = clock.GetUtcNow().UtcDateTime;
         var rows = await RowsAsync(db, [id], now, ct);
         if (rows.Count == 0) return null;
         var c = await db.Contacts.AsNoTracking().FirstAsync(x => x.Id == rows[0].ContactId, ct);
-        var messages = await db.InboxMessages.AsNoTracking().Where(m => m.ConversationId == id)
+        var messages = (await db.InboxMessages.AsNoTracking().Where(m => m.ConversationId == id)
             .OrderByDescending(m => m.At).Take(100)
-            .Select(m => new InboxMessageView(m.Id, m.Direction.ToString(), m.Channel.ToString(), m.Subject, m.Body,
-                m.Status.ToString(), m.Detail, m.At, m.StatusAt, m.By))
-            .ToListAsync(ct);
+            .ToListAsync(ct)).Select(ToView).ToList();
         messages.Reverse();
 
         var options = new List<ReplyOption>();
@@ -159,11 +177,22 @@ public static class InboxEndpoints
         options.Add(new ReplyOption(nameof(MessageChannel.WebChat), chatOpen ? "Allowed" : "Blocked",
             chatOpen ? "Their chat window was open in the last 24 hours." : "They have no web chat open in the last 24 hours.", null));
 
+        var thread = await db.Conversations.AsNoTracking().Where(x => x.Id == id)
+            .Select(x => new { x.Summary, x.SummaryAt, x.AiBy, x.AiAt }).FirstAsync(ct);
+        var draft = await db.ReplyDrafts.AsNoTracking().Where(d => d.ConversationId == id && d.Status == DraftStatus.Pending)
+            .OrderByDescending(d => d.CreatedAt).FirstOrDefaultAsync(ct);
         return new ConversationView(rows[0],
             new ConversationContact(c.Id, $"{c.FirstName} {c.LastName}".Trim(), c.Email, c.Phone, c.TelegramChatId is not null,
                 c.Company, c.Source, c.Tags, c.OptedOutAt is not null),
-            messages, options);
+            messages, options,
+            // Summaries saved before the Day 8 fix can still say "[customer]"
+            new ConversationAi(analyzer.Enabled, analyzer.Provider, PiiMask.UnmaskForTeam(thread.Summary, c.FirstName),
+                thread.SummaryAt, thread.AiBy, thread.AiAt,
+                draft is null ? null : ToDraftView(draft)));
     }
+
+    internal static DraftView ToDraftView(ReplyDraft d) => new(d.Id, d.ConversationId, d.ForMessageId, d.Channel.ToString(), d.Body,
+        d.Status.ToString(), d.Model, d.CreatedAt, d.ReviewedBy, d.ReviewedAt, d.Note);
 
     private static async Task<IResult> Reply(Guid id, ReplyBody req, CrmDb db, WorkspaceAccess access, InboxService inbox,
         IAuditLog audit, ClaimsPrincipal user, CancellationToken ct)
@@ -184,19 +213,24 @@ public static class InboxEndpoints
         if (channel == MessageChannel.Email)
         {
             subject = req.Subject?.Trim();
-            if (string.IsNullOrEmpty(subject))
-            {
-                var last = await db.InboxMessages.AsNoTracking()
-                    .Where(m => m.ConversationId == id && m.Channel == MessageChannel.Email && m.Subject != null)
-                    .OrderByDescending(m => m.At).Select(m => m.Subject).FirstOrDefaultAsync(ct);
-                subject = last is null ? null : last.StartsWith("Re:", StringComparison.OrdinalIgnoreCase) ? last : "Re: " + last;
-            }
+            if (string.IsNullOrEmpty(subject)) subject = await ReplySubjectAsync(db, id, ct);
             if (subject is { Length: > 200 }) return CrmResults.Invalid("subject", "Use up to 200 characters.");
         }
 
         var (message, decision) = await inbox.ReplyAsync(conversation, contact, channel, body, subject, Who(user), ct);
         await audit.WriteAsync("Reply", "Conversation", id.ToString(), $"{access.AuditTag} {channel} {message.Status}");
         return Results.Ok(new ReplyResult(ToView(message), decision.Verdict.ToString(), decision.Reason, decision.NotBeforeUtc));
+    }
+
+    /// "Re: " and the subject of the thread's latest email, or null when no email in it had a subject.
+    internal static async Task<string?> ReplySubjectAsync(CrmDb db, Guid conversationId, CancellationToken ct)
+    {
+        var last = await db.InboxMessages.AsNoTracking()
+            .Where(m => m.ConversationId == conversationId && m.Channel == MessageChannel.Email && m.Subject != null)
+            .OrderByDescending(m => m.At).Select(m => m.Subject).FirstOrDefaultAsync(ct);
+        if (last is null) return null;
+        var subject = last.StartsWith("Re:", StringComparison.OrdinalIgnoreCase) ? last : "Re: " + last;
+        return subject.Length <= 200 ? subject : subject[..200];
     }
 
     private static async Task<IResult> MarkRead(Guid id, CrmDb db, WorkspaceAccess access, CancellationToken ct)
@@ -351,7 +385,8 @@ public static class InboxEndpoints
     }
 
     internal static InboxMessageView ToView(InboxMessage m) => new(m.Id, m.Direction.ToString(), m.Channel.ToString(), m.Subject,
-        m.Body, m.Status.ToString(), m.Detail, m.At, m.StatusAt, m.By);
+        m.Body, m.Status.ToString(), m.Detail, m.At, m.StatusAt, m.By,
+        m.AiCategory?.ToString(), m.AiUrgency?.ToString(), m.AiMood?.ToString(), m.AiBy);
 
     private static string Who(ClaimsPrincipal user) => user.FindFirstValue("name") ?? user.FindFirstValue("email") ?? "system";
 }

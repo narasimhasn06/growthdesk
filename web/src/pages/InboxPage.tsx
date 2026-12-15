@@ -5,8 +5,9 @@ import { api } from '../lib/api'
 import { ws, type Pipeline, type WorkspaceInfo } from '../lib/crm'
 import {
   channelShort, initials, listQuery, messageChannelLabel, messageChannels, timeAgo, toDate, urgencies, urgencyTone,
-  type ConversationList, type InboxFilters, type InboxRow, type InboxStatus, type MessageChannel, type Urgency,
+  type ConversationList, type InboxFilters, type InboxReview, type InboxRow, type InboxStatus, type MessageChannel, type Urgency,
 } from '../lib/inbox'
+import { categoryLabel } from '../lib/ai'
 import { useWorkspace } from '../lib/workspaceContext'
 import { WorkspaceGate } from '../components/WorkspaceGate'
 import { TemperatureChip } from '../components/Score'
@@ -27,6 +28,7 @@ function readFilters(sp: URLSearchParams): InboxFilters {
   const status = sp.get('status')
   const channel = sp.get('channel')
   const urgency = sp.get('urgency')
+  const review = sp.get('review')
   return {
     status: status === 'closed' || status === 'all' ? status : 'open',
     channel: messageChannels.includes(channel as MessageChannel) ? channel as MessageChannel : '',
@@ -34,6 +36,7 @@ function readFilters(sp: URLSearchParams): InboxFilters {
     urgency: urgencies.includes(urgency as Urgency) ? urgency as Urgency : '',
     unread: sp.get('unread') === '1',
     search: sp.get('q') ?? '',
+    review: review === 'draft' || review === 'human' ? review as InboxReview : '',
   }
 }
 
@@ -96,7 +99,7 @@ function Inbox({ info }: { info: WorkspaceInfo }) {
   const open = (r: InboxRow) => navigate(`/inbox/${r.slug}/${r.id}${keep}`)
   const back = () => navigate(`/inbox${keep}`)
   const openElsewhere = (slug: string, path: string) => { if (slug !== info.slug) select(slug); navigate(path) }
-  const filtered = !!(f.channel || f.stageId || f.urgency || f.unread || f.search || f.status !== 'open')
+  const filtered = !!(f.channel || f.stageId || f.urgency || f.unread || f.search || f.review || f.status !== 'open')
   const threadOpen = !!(openSlug && id)
 
   return (
@@ -140,6 +143,11 @@ function Inbox({ info }: { info: WorkspaceInfo }) {
               <option value="">Any urgency</option>
               {urgencies.map(u => <option key={u} value={u}>{u} urgency</option>)}
             </select>
+            <select aria-label="AI review" className={fieldClass} value={f.review} onChange={e => set({ review: e.target.value || null })}>
+              <option value="">Any AI state</option>
+              <option value="draft">AI draft waiting</option>
+              <option value="human">Needs a person</option>
+            </select>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <div role="group" aria-label="Status" className="inline-flex overflow-hidden rounded-lg border border-line">
@@ -160,7 +168,7 @@ function Inbox({ info }: { info: WorkspaceInfo }) {
           </div>
           {filtered && (
             <button type="button" className="text-label font-medium text-brand hover:underline"
-              onClick={() => set({ channel: null, stage: null, urgency: null, unread: null, q: null, status: null })}>Clear filters</button>
+              onClick={() => set({ channel: null, stage: null, urgency: null, unread: null, q: null, status: null, review: null })}>Clear filters</button>
           )}
         </div>
         <div className="flex-1 md:min-h-0 md:overflow-y-auto">
@@ -199,7 +207,7 @@ function RowItem({ r, active, showWorkspace, onOpen }: { r: InboxRow; active: bo
         className={`flex w-full gap-3 px-3 py-3 text-left ${active ? 'bg-brand-soft' : 'hover:bg-sunken'}`}>
         <span aria-hidden className="relative mt-0.5 grid size-9 shrink-0 place-items-center rounded-full bg-sunken text-xs font-semibold text-muted">
           {initials(r.contactName)}
-          {r.urgency === 'High' && <span className="absolute -right-0.5 -top-0.5 size-2.5 rounded-full border-2 border-surface bg-bad" />}
+          {(r.urgency === 'High' || (r.needsHuman && r.status === 'Open')) && <span className="absolute -right-0.5 -top-0.5 size-2.5 rounded-full border-2 border-surface bg-bad" />}
         </span>
         <span className="min-w-0 flex-1">
           <span className="flex items-baseline justify-between gap-2">
@@ -212,6 +220,10 @@ function RowItem({ r, active, showWorkspace, onOpen }: { r: InboxRow; active: bo
           <span className="mt-1.5 flex flex-wrap items-center gap-1">
             {r.unread > 0 && <span className="rounded-full bg-brand px-1.5 text-[11px] font-semibold text-on-brand" aria-label={`${r.unread} unread`}>{r.unread}</span>}
             {r.urgency !== 'Low' && <span title={r.urgencyReason}><Chip tone={urgencyTone[r.urgency]}>{r.urgency}</Chip></span>}
+            {r.aiUrgency === 'High' && r.urgency !== 'High' && r.lastDirection === 'In' && <span title="The AI rates the latest message as urgent"><Chip tone="bad">AI: High</Chip></span>}
+            {r.needsHuman && r.status === 'Open' && <span title={r.humanReason ?? undefined}><Chip tone="bad">Needs a person</Chip></span>}
+            {r.hasDraft && <Chip tone="info">AI draft</Chip>}
+            {r.aiCategory && r.aiCategory !== 'Other' && <span className="rounded border border-line px-1 text-[10px] text-muted">{categoryLabel[r.aiCategory]}</span>}
             {r.stageName && <Chip>{r.stageName}</Chip>}
             <TemperatureChip temperature={r.temperature} score={r.score ?? undefined} />
             {r.channels.map(c => <span key={c} className="rounded border border-line px-1 text-[10px] text-muted">{channelShort[c]}</span>)}

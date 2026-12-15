@@ -13,6 +13,8 @@
   <ItemGroup>
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.*" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16" PrivateAssets="all" />
+    <!-- Day 8: the IChatClient abstraction (ADR 0001, decision 7); the Gemini and Claude calls are our own HTTP code -->
+    <PackageReference Include="Microsoft.Extensions.AI.Abstractions" Version="10.*" />
   </ItemGroup>
 
   <ItemGroup>

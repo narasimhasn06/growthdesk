@@ -16,6 +16,7 @@ import IntakePage from './pages/IntakePage'
 import ImportPage from './pages/ImportPage'
 import ScoringPage from './pages/ScoringPage'
 import InboxPage from './pages/InboxPage'
+import AiPage from './pages/AiPage'
 import './index.css'
 
 const router = createBrowserRouter([
@@ -26,6 +27,7 @@ const router = createBrowserRouter([
       { path: '/', element: <HomePage /> },
       { path: '/inbox', element: <InboxPage /> },
       { path: '/inbox/:slug/:id', element: <InboxPage /> },
+      { path: '/ai', element: <AiPage /> },
       { path: '/pipeline', element: <PipelinePage /> },
       { path: '/contacts', element: <ContactsPage /> },
       { path: '/contacts/:id', element: <ContactPage /> },

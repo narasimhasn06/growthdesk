@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using GrowthDesk.Crm.Api.Ai;
 using GrowthDesk.Crm.Api.Consent;
 using GrowthDesk.Crm.Api.Data;
 using GrowthDesk.Crm.Api.Endpoints;
@@ -10,6 +11,7 @@ using GrowthDesk.Shared.Auth;
 using GrowthDesk.Shared.Errors;
 using GrowthDesk.Shared.Logging;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.AI;
 using Serilog;
 
 // CRM service. Day 3: workspaces (tenants), members and roles, pipelines and stages, contacts and leads.
@@ -18,6 +20,8 @@ using Serilog;
 // stops all channels, texting hours in the contact's time zone, and the deferred-send outbox.
 // Day 6: the unified inbox - one conversation per contact across email, SMS, WhatsApp, Telegram and web chat. The
 // Messaging service receives the webhooks and does the sending (ADR 0003); replies still pass the Day 5 send check.
+// Day 8: AI on every inbound message - category, urgency, mood, a thread summary and a suggested reply that waits in an
+// approval queue; personal data masked first, "needs a person" rules, and an evaluation set with a score.
 var builder = WebApplication.CreateBuilder(args);
 builder.AddGrowthDeskLogging<CrmDb>("crm");
 builder.Services.AddScoped<WorkspaceAccess>();
@@ -47,6 +51,14 @@ builder.Services.AddSingleton<OutboxProcessor>();
 builder.Services.AddHostedService<ScoreWorker>();
 builder.Services.AddHostedService<DeferredSendWorker>();
 
+// Day 8: AI on messages, through Microsoft.Extensions.AI's IChatClient (Gemini by default, Claude by config).
+builder.Services.AddSingleton<IChatClient, GrowthDeskChatClient>();
+builder.Services.AddSingleton<AiBudget>();
+builder.Services.AddSingleton<MessageAnalyzer>();
+builder.Services.AddSingleton<MessageAiQueue>();
+builder.Services.AddScoped<MessageAiService>();
+builder.Services.AddHostedService<MessageAiWorker>();
+
 var app = builder.Build();
 
 app.UseCorrelationId();
@@ -73,6 +85,7 @@ workspace.MapIntakeEndpoints();
 workspace.MapScoringEndpoints();
 workspace.MapConsentEndpoints();
 workspace.MapInboxEndpoints();
+workspace.MapAiEndpoints();
 app.MapHookEndpoints();   // public: /api/hooks/{ws}, guarded by the source key
 app.MapConsentHooks();    // public: /api/hooks/{ws}/opt-out, an n8n/API source key
 app.MapInboxHooks();      // Day 6: /internal/inbox/* (Messaging service, shared key) and /api/hooks/{ws}/chat/* (widget)
@@ -83,5 +96,6 @@ await CrmSeeder.RunAsync(app.Services, app.Configuration);
 await CrmSeeder.UpgradeToDay4Async(app.Services);
 await CrmSeeder.UpgradeToDay5Async(app.Services);
 await InboxSeeder.UpgradeToDay6Async(app.Services, app.Configuration);
+await AiSeeder.UpgradeToDay8Async(app.Services);
 
 app.Run();
