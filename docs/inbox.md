@@ -46,7 +46,7 @@ widget. Managers change them with `PUT /api/crm/w/{ws}/inbox/channels/{channel}`
 
 | Method | Path | What |
 | --- | --- | --- |
-| GET | `/inbox/conversations?status=open\|closed\|all&channel=&unread=true&search=` | List, newest first, with unread counts |
+| GET | `/inbox/conversations?status=open\|closed\|all&channel=&unread=true&search=&stageId=&urgency=` | List, newest first, with unread counts, top lead and urgency (stageId and urgency from Day 7) |
 | GET | `/inbox/conversations/{id}` | Thread (last 100 messages), contact, and what each channel would do with a reply now |
 | POST | `/inbox/conversations/{id}/reply` | `{ channel?, body, subject? }`; channel defaults to where they last wrote |
 | POST | `/inbox/conversations/{id}/read` | Unread to 0 |
@@ -71,3 +71,31 @@ Run a tunnel to the gateway (`cloudflared tunnel --url http://localhost:8090`), 
 - **Twilio (Day 10, once a number is bought):** the number's "A message comes in" webhook → `<base>/api/channels/hooks/twilio/sms`.
 - **Real mailbox:** `IMAP_HOST`, `IMAP_PORT=993`, `IMAP_SECURITY=SslOnConnect`, `IMAP_USER`, `IMAP_PASSWORD` (an app
   password), and set Harbourline's Email channel address to that mailbox.
+
+## Inbox screen (Day 7)
+
+`/inbox` in the web app (`web/src/pages/InboxPage.tsx`, `web/src/components/inbox/`). Three parts:
+
+- **Thread list** with filters kept in the address bar, so a link or Back restores them: workspace (one, or "All my
+  workspaces", which asks each workspace and merges the lists), channel, stage (one workspace only), urgency, status
+  (open, closed, all), unread, and a search that waits for a pause in typing. Sort by newest or most urgent (most
+  urgent first; inside a level, whoever has waited longest first). Lists refresh every 10 seconds, an open thread every 5.
+- **Conversation** with the messages, each outbound one showing its status (Queued, Deferred, Sent, Delivered, Read,
+  Blocked, Failed) and why. Opening it marks it read. Managers assign it; managers and seats close or reopen it.
+- **Reply box** listing each channel with what the Day 5 send check would do right now (Allowed, Deferred, Blocked and
+  the reason). It starts on the channel they last wrote on unless that one is blocked. Email has an optional subject.
+  Ctrl+Enter sends. Viewers read only.
+- **Contact panel** (beside the thread on wide screens, behind "Details" on smaller ones): contact details, urgency and
+  why, the top lead's stage (movable), score and reason, and consent per channel with their local time.
+
+**Urgency (rule-based, `Inbox/InboxUrgency.cs`).** High: they wrote last and are waiting, and they are a hot lead or
+have waited an hour or more. Normal: they wrote last and are waiting. Low: the team answered last, the thread is
+closed, or they opted out. The list API filters by it with `?urgency=High|Normal|Low` and returns `urgency` and
+`urgencyReason` on each row. Day 8 adds an AI urgency per message beside it.
+
+Other list parameters added on Day 7: `stageId` (conversations whose contact has a lead in that stage). Each row now
+also carries the contact's top lead (`leadId`, `stageId`, `stageName`, `stageKind`): the hottest open lead, else the latest.
+
+Layout: one column on phones (list, then the thread with a Back button and the reply box above the bottom bar), list
+plus thread from 768 px, and the contact panel as a third column from 1280 px. Colours come from the theme tokens, so
+light, dark and system all work without extra code.

@@ -224,6 +224,50 @@ public sealed class InboxTests(CrmFactory factory)
         Assert.Contains(all.GetProperty("items").EnumerateArray(), r => r.GetProperty("contactName").GetString() == "Olivia Grant");
     }
 
+    [Fact]
+    public async Task The_list_filters_by_stage_and_urgency_and_says_why()
+    {
+        var phone = Phone();
+        var contactId = await NewContact("harbourline", phone);
+        var created = await AsAdmin.PostAsJsonAsync("/api/crm/w/harbourline/leads", new { contactId, title = "Day 7 filter test" });
+        Assert.True(created.IsSuccessStatusCode, await created.Content.ReadAsStringAsync());
+        var lead = await created.Content.ReadFromJsonAsync<JsonElement>();   // the new LeadRow
+        var stageId = lead.GetProperty("stageId").GetString()!;
+        var hot = lead.GetProperty("temperature").GetString() == "Hot";
+
+        var result = await Inbound(new
+        {
+            channel = "Sms", account = await Address("harbourline", "Sms"), from = phone, body = "Can I view it on Saturday?",
+            externalId = $"SM{Guid.NewGuid():N}",
+        });
+        var conversationId = result.GetProperty("conversationId").GetString();
+
+        var byStage = await Json(AsAdmin, $"/api/crm/w/harbourline/inbox/conversations?stageId={stageId}&search={Uri.EscapeDataString(phone)}");
+        var row = Assert.Single(byStage.GetProperty("items").EnumerateArray().ToList());
+        Assert.Equal(conversationId, row.GetProperty("id").GetString());
+        Assert.Equal(stageId, row.GetProperty("stageId").GetString());
+        Assert.Equal(lead.GetProperty("stageName").GetString(), row.GetProperty("stageName").GetString());
+
+        // Just written and waiting: Normal, or High at once for a hot lead. Never Low.
+        var expected = hot ? "High" : "Normal";
+        Assert.Equal(expected, row.GetProperty("urgency").GetString());
+        Assert.Contains("min", row.GetProperty("urgencyReason").GetString());
+        var inBucket = await Json(AsAdmin, $"/api/crm/w/harbourline/inbox/conversations?urgency={expected}&search={Uri.EscapeDataString(phone)}");
+        Assert.Equal(1, inBucket.GetProperty("total").GetInt32());
+        var low = await Json(AsAdmin, $"/api/crm/w/harbourline/inbox/conversations?urgency=low&search={Uri.EscapeDataString(phone)}");
+        Assert.Equal(0, low.GetProperty("total").GetInt32());
+
+        // A reply from the team makes it Low (answered).
+        var reply = await AsAdmin.PostAsJsonAsync($"/api/crm/w/harbourline/inbox/conversations/{conversationId}/reply",
+            new { channel = "Sms", body = "Yes, 11am works." });
+        Assert.True(reply.IsSuccessStatusCode, await reply.Content.ReadAsStringAsync());
+        var after = await Json(AsAdmin, $"/api/crm/w/harbourline/inbox/conversations?urgency=low&search={Uri.EscapeDataString(phone)}");
+        Assert.Equal("Answered", Assert.Single(after.GetProperty("items").EnumerateArray().ToList()).GetProperty("urgencyReason").GetString());
+
+        var bad = await AsAdmin.GetAsync("/api/crm/w/harbourline/inbox/conversations?urgency=urgent");
+        Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
+    }
+
     // ---- helpers ----
 
     private HttpClient Internal()

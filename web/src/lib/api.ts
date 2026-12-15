@@ -79,3 +79,12 @@ export async function apiAction(path: string, body?: unknown): Promise<void> {
 export async function apiDelete(path: string): Promise<void> {
   await request(path, { method: 'DELETE' })
 }
+
+/** For PUT endpoints that answer 204 No Content. */
+export async function apiPutAction(path: string, body?: unknown): Promise<void> {
+  await request(path, {
+    method: 'PUT',
+    headers: body ? { 'Content-Type': 'application/json' } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+  })
+}

@@ -11,7 +11,8 @@ namespace GrowthDesk.Crm.Api.Endpoints;
 
 public sealed record ConversationRow(Guid Id, Guid ContactId, string ContactName, string? Company, string Status,
     string LastChannel, string LastDirection, string LastPreview, DateTime LastMessageAt, DateTime? LastInboundAt, int Unread,
-    Guid? AssignedMemberId, string? AssignedTo, string? Temperature, int? Score, bool OptedOut, IReadOnlyList<string> Channels);
+    Guid? AssignedMemberId, string? AssignedTo, string? Temperature, int? Score, bool OptedOut, IReadOnlyList<string> Channels,
+    Guid? LeadId, Guid? StageId, string? StageName, string? StageKind, string Urgency, string UrgencyReason);
 public sealed record ConversationList(IReadOnlyList<ConversationRow> Items, int Total, int Unread);
 public sealed record InboxMessageView(Guid Id, string Direction, string Channel, string? Subject, string Body, string Status,
     string? Detail, DateTime At, DateTime? StatusAt, string By);
@@ -49,9 +50,10 @@ public static class InboxEndpoints
 
     // ---- conversations ----
 
-    private static async Task<IResult> List(CrmDb db, string? status, string? channel, bool? unread, string? search, int? take,
-        CancellationToken ct)
+    private static async Task<IResult> List(CrmDb db, TimeProvider clock, string? status, string? channel, bool? unread,
+        string? search, Guid? stageId, string? urgency, int? take, CancellationToken ct)
     {
+        var now = clock.GetUtcNow().UtcDateTime;
         var q = db.Conversations.AsNoTracking();
         if (string.IsNullOrWhiteSpace(status) || status.Equals("open", StringComparison.OrdinalIgnoreCase))
             q = q.Where(c => c.Status == ConversationStatus.Open);
@@ -65,6 +67,25 @@ public static class InboxEndpoints
             q = q.Where(c => db.InboxMessages.Any(m => m.ConversationId == c.Id && m.Channel == ch));
         }
         if (unread == true) q = q.Where(c => c.Unread > 0);
+        if (stageId is { } sid) q = q.Where(c => c.Contact!.Leads.Any(l => l.StageId == sid));
+        if (!string.IsNullOrWhiteSpace(urgency))
+        {
+            if (!Enum.TryParse<InboxUrgency>(urgency, true, out var u) || !Enum.IsDefined(u))
+                return CrmResults.Invalid("urgency", "Use High, Normal or Low.");
+            // The same rule as UrgencyRules.Of, written so the database can filter by it.
+            var cutoff = now.AddMinutes(-UrgencyRules.HighAfterMinutes);
+            q = u switch
+            {
+                InboxUrgency.High => q.Where(c => c.Status == ConversationStatus.Open && c.LastDirection == MessageDirection.In
+                    && c.Contact!.OptedOutAt == null && (c.LastMessageAt <= cutoff
+                        || c.Contact.Leads.Any(l => l.Stage!.Kind == StageKind.Open && l.Temperature == Temperature.Hot))),
+                InboxUrgency.Normal => q.Where(c => c.Status == ConversationStatus.Open && c.LastDirection == MessageDirection.In
+                    && c.Contact!.OptedOutAt == null && c.LastMessageAt > cutoff
+                    && !c.Contact.Leads.Any(l => l.Stage!.Kind == StageKind.Open && l.Temperature == Temperature.Hot)),
+                _ => q.Where(c => !(c.Status == ConversationStatus.Open && c.LastDirection == MessageDirection.In
+                    && c.Contact!.OptedOutAt == null)),
+            };
+        }
         if (!string.IsNullOrWhiteSpace(search))
         {
             var s = $"%{search.Trim().Replace("%", "").Replace("_", "")}%";
@@ -75,27 +96,35 @@ public static class InboxEndpoints
         var total = await q.CountAsync(ct);
         var unreadCount = await q.CountAsync(c => c.Unread > 0, ct);
         var ids = await q.OrderByDescending(c => c.LastMessageAt).Take(Math.Clamp(take ?? 50, 1, 200)).Select(c => c.Id).ToListAsync(ct);
-        return Results.Ok(new ConversationList(await RowsAsync(db, ids, ct), total, unreadCount));
+        return Results.Ok(new ConversationList(await RowsAsync(db, ids, now, ct), total, unreadCount));
     }
 
-    /// The list rows, newest first, with each contact's hottest open lead and the channels used in the thread.
-    internal static async Task<List<ConversationRow>> RowsAsync(CrmDb db, List<Guid> ids, CancellationToken ct)
+    /// The list rows, newest first, with each contact's top lead (the hottest open one, else the latest), its stage,
+    /// the channels used in the thread and the Day 7 urgency.
+    internal static async Task<List<ConversationRow>> RowsAsync(CrmDb db, List<Guid> ids, DateTime nowUtc, CancellationToken ct)
     {
         var raw = await db.Conversations.AsNoTracking().Where(c => ids.Contains(c.Id)).Select(c => new
         {
             c.Id, c.ContactId, c.Contact!.FirstName, c.Contact.LastName, c.Contact.Company, c.Status, c.LastChannel,
             c.LastDirection, c.LastPreview, c.LastMessageAt, c.LastInboundAt, c.Unread, c.AssignedMemberId,
             AssignedTo = db.Members.Where(m => m.Id == c.AssignedMemberId).Select(m => m.DisplayName).FirstOrDefault(),
-            Hottest = c.Contact.Leads.Where(l => l.Stage!.Kind == StageKind.Open).OrderByDescending(l => l.Score)
-                .Select(l => new { l.Temperature, l.Score }).FirstOrDefault(),
+            Top = c.Contact.Leads.OrderBy(l => l.Stage!.Kind == StageKind.Open ? 0 : 1).ThenByDescending(l => l.Score)
+                .ThenByDescending(l => l.UpdatedAt)
+                .Select(l => new { l.Id, l.Temperature, l.Score, l.StageId, StageName = l.Stage!.Name, l.Stage!.Kind }).FirstOrDefault(),
             OptedOut = c.Contact.OptedOutAt != null,
             Channels = db.InboxMessages.Where(m => m.ConversationId == c.Id).Select(m => m.Channel).Distinct().ToList(),
         }).ToListAsync(ct);
-        return raw.OrderByDescending(r => r.LastMessageAt).Select(r => new ConversationRow(r.Id, r.ContactId,
-            $"{r.FirstName} {r.LastName}".Trim(), r.Company, r.Status.ToString(), r.LastChannel.ToString(), r.LastDirection.ToString(),
-            r.LastPreview, r.LastMessageAt, r.LastInboundAt, r.Unread, r.AssignedMemberId, r.AssignedTo,
-            r.Hottest?.Temperature.ToString(), r.Hottest?.Score, r.OptedOut,
-            r.Channels.OrderBy(c => c).Select(c => c.ToString()).ToList())).ToList();
+        return raw.OrderByDescending(r => r.LastMessageAt).Select(r =>
+        {
+            var open = r.Top is { Kind: StageKind.Open } ? r.Top : null;
+            var (urgency, why) = UrgencyRules.Of(r.Status, r.LastDirection, r.LastMessageAt, open?.Temperature, r.OptedOut, nowUtc);
+            return new ConversationRow(r.Id, r.ContactId,
+                $"{r.FirstName} {r.LastName}".Trim(), r.Company, r.Status.ToString(), r.LastChannel.ToString(), r.LastDirection.ToString(),
+                r.LastPreview, r.LastMessageAt, r.LastInboundAt, r.Unread, r.AssignedMemberId, r.AssignedTo,
+                open?.Temperature.ToString(), open?.Score, r.OptedOut,
+                r.Channels.OrderBy(c => c).Select(c => c.ToString()).ToList(),
+                r.Top?.Id, r.Top?.StageId, r.Top?.StageName, r.Top?.Kind.ToString(), urgency.ToString(), why);
+        }).ToList();
     }
 
     private static async Task<IResult> Get(Guid id, CrmDb db, InboxService inbox, ConsentService consent, TimeProvider clock,
@@ -108,7 +137,8 @@ public static class InboxEndpoints
     internal static async Task<ConversationView?> ViewAsync(Guid id, CrmDb db, InboxService inbox, ConsentService consent,
         TimeProvider clock, CancellationToken ct)
     {
-        var rows = await RowsAsync(db, [id], ct);
+        var now = clock.GetUtcNow().UtcDateTime;
+        var rows = await RowsAsync(db, [id], now, ct);
         if (rows.Count == 0) return null;
         var c = await db.Contacts.AsNoTracking().FirstAsync(x => x.Id == rows[0].ContactId, ct);
         var messages = await db.InboxMessages.AsNoTracking().Where(m => m.ConversationId == id)
@@ -118,7 +148,6 @@ public static class InboxEndpoints
             .ToListAsync(ct);
         messages.Reverse();
 
-        var now = clock.GetUtcNow().UtcDateTime;
         var options = new List<ReplyOption>();
         foreach (var ch in new[] { MessageChannel.Email, MessageChannel.Sms, MessageChannel.WhatsApp, MessageChannel.Telegram })
         {
