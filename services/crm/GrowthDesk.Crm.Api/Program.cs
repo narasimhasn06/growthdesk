@@ -5,6 +5,7 @@ using GrowthDesk.Crm.Api.Data;
 using GrowthDesk.Crm.Api.Endpoints;
 using GrowthDesk.Crm.Api.Inbox;
 using GrowthDesk.Crm.Api.Intake;
+using GrowthDesk.Crm.Api.Journeys;
 using GrowthDesk.Crm.Api.Scoring;
 using GrowthDesk.Shared.Audit;
 using GrowthDesk.Shared.Auth;
@@ -22,6 +23,8 @@ using Serilog;
 // Messaging service receives the webhooks and does the sending (ADR 0003); replies still pass the Day 5 send check.
 // Day 8: AI on every inbound message - category, urgency, mood, a thread summary and a suggested reply that waits in an
 // approval queue; personal data masked first, "needs a person" rules, and an evaluation set with a score.
+// Day 9: journeys - timed messages started by a new lead (speed-to-lead), a stage move or a birthday, sent through the
+// same send check, with "tell the team" steps posted to n8n (ADR 0005); WhatsApp templates; dashboard v1.
 var builder = WebApplication.CreateBuilder(args);
 builder.AddGrowthDeskLogging<CrmDb>("crm");
 builder.Services.AddScoped<WorkspaceAccess>();
@@ -59,6 +62,12 @@ builder.Services.AddSingleton<MessageAiQueue>();
 builder.Services.AddScoped<MessageAiService>();
 builder.Services.AddHostedService<MessageAiWorker>();
 
+// Day 9: journeys and the dashboard
+builder.Services.AddHttpClient(N8nJourneyNotifier.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(10));
+builder.Services.AddScoped<IJourneyNotifier, N8nJourneyNotifier>();
+builder.Services.AddSingleton<JourneyEngine>();
+builder.Services.AddHostedService<JourneyWorker>();
+
 var app = builder.Build();
 
 app.UseCorrelationId();
@@ -86,6 +95,8 @@ workspace.MapScoringEndpoints();
 workspace.MapConsentEndpoints();
 workspace.MapInboxEndpoints();
 workspace.MapAiEndpoints();
+workspace.MapJourneyEndpoints();
+workspace.MapDashboardEndpoints();
 app.MapHookEndpoints();   // public: /api/hooks/{ws}, guarded by the source key
 app.MapConsentHooks();    // public: /api/hooks/{ws}/opt-out, an n8n/API source key
 app.MapInboxHooks();      // Day 6: /internal/inbox/* (Messaging service, shared key) and /api/hooks/{ws}/chat/* (widget)
@@ -97,5 +108,6 @@ await CrmSeeder.UpgradeToDay4Async(app.Services);
 await CrmSeeder.UpgradeToDay5Async(app.Services);
 await InboxSeeder.UpgradeToDay6Async(app.Services, app.Configuration);
 await AiSeeder.UpgradeToDay8Async(app.Services);
+await JourneySeeder.UpgradeToDay9Async(app.Services);
 
 app.Run();

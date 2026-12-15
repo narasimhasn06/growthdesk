@@ -36,6 +36,10 @@ services:
       Messaging__BaseUrl: http://messaging-api:8080
       Inbox__Seed__SmsNumber: ${TWILIO_FROM_NUMBER:-}
       Inbox__Seed__WhatsAppPhoneNumberId: ${WHATSAPP_PHONE_NUMBER_ID:-}
+      # Day 9: journeys. "Tell the team" steps post to the n8n journey workflow with this key (empty = skipped).
+      Journeys__N8nWebhookUrl: ${N8N_JOURNEY_WEBHOOK_URL:-http://n8n:5678/webhook/growthdesk-journey}
+      Journeys__N8nWebhookKey: ${N8N_JOURNEY_WEBHOOK_KEY:-}
+      Journeys__AppBaseUrl: ${APP_BASE_URL:-http://localhost:5174}
     depends_on: { postgres: { condition: service_healthy } }
 
   messaging-api:

@@ -35,10 +35,11 @@ export type ContactRow = {
 export type ContactDetail = {
   id: string; firstName: string; lastName: string; email: string | null; phone: string | null; company: string | null
   source: string; tags: string[]; ownerMemberId: string | null; createdAt: string; updatedAt: string; leads: LeadRow[]
-  timeZone: string | null; optedOut: boolean
+  timeZone: string | null; optedOut: boolean; birthday: string | null
 }
+/** Day 9: birthday is yyyy-mm-dd, or empty for none. */
 export type ContactBody = {
-  firstName: string; lastName: string; email: string; phone: string; company: string; source: string; tags: string[]
+  firstName: string; lastName: string; email: string; phone: string; company: string; source: string; tags: string[]; birthday?: string | null
 }
 export type Page<T> = { items: T[]; total: number; pageNumber: number; pageSize: number }
 export type TagCount = { tag: string; contacts: number }

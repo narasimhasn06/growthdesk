@@ -32,7 +32,7 @@ public sealed class ChannelDispatcher(IHttpClientFactory http, IOptions<Channels
             {
                 "email" => await EmailAsync(r, to, body, ct),
                 "sms" => await SmsAsync(to, body, ct),
-                "whatsapp" => await WhatsAppAsync(to, body, ct),
+                "whatsapp" => await WhatsAppAsync(to, body, r, ct),
                 "telegram" => await TelegramAsync(to, body, ct),
                 _ => SendResult.Failed($"Unknown channel \"{r.Channel}\"."),
             };
@@ -136,21 +136,16 @@ public sealed class ChannelDispatcher(IHttpClientFactory http, IOptions<Channels
 
     // ---- WhatsApp (Meta Cloud API) ----
 
-    private async Task<SendResult> WhatsAppAsync(string to, string body, CancellationToken ct)
+    private async Task<SendResult> WhatsAppAsync(string to, string body, SendRequest r, CancellationToken ct)
     {
         // One WhatsApp number per deployment for now (Meta's test number): the workspace's address routes inbound.
         var o = whatsApp.Value;
         var phoneNumberId = o.PhoneNumberId.Trim();
         if (o.AccessToken.Length == 0 || phoneNumberId.Length == 0)
             return SendResult.DryRun("WhatsApp is not set up (WHATSAPP_ACCESS_TOKEN, WHATSAPP_PHONE_NUMBER_ID).");
-        if (!Live(to)) return SendResult.DryRun(LiveOffNote(to));
+        if (!Live(to)) return SendResult.DryRun(LiveOffNote(to) + (string.IsNullOrWhiteSpace(r.TemplateName) ? "" : $" (template {r.TemplateName})"));
 
-        var digits = new string(to.Where(char.IsAsciiDigit).ToArray());
-        var payload = new
-        {
-            messaging_product = "whatsapp", recipient_type = "individual", to = digits, type = "text",
-            text = new { preview_url = false, body },
-        };
+        var payload = WhatsAppPayload(to, body, r.TemplateName, r.TemplateLanguage, r.TemplateParams);
         using var req = new HttpRequestMessage(HttpMethod.Post,
             $"https://graph.facebook.com/{o.GraphApiVersion}/{phoneNumberId}/messages") { Content = JsonContent.Create(payload) };
         req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", o.AccessToken);
@@ -159,7 +154,37 @@ public sealed class ChannelDispatcher(IHttpClientFactory http, IOptions<Channels
         if (!res.IsSuccessStatusCode) return SendResult.Failed(MetaError(json, (int)res.StatusCode));
         var id = json is { } j && j.TryGetProperty("messages", out var ms) && ms.ValueKind == JsonValueKind.Array && ms.GetArrayLength() > 0
             ? Str(ms[0], "id") : null;
-        return SendResult.Sent(id, "Sent by WhatsApp.");
+        return SendResult.Sent(id, string.IsNullOrWhiteSpace(r.TemplateName) ? "Sent by WhatsApp." : $"Sent by WhatsApp (template {r.TemplateName}).");
+    }
+
+    /// The Cloud API body: a text message, or (Day 9) an approved template with its body values in order ({{1}}, {{2}}, ...).
+    public static Dictionary<string, object> WhatsAppPayload(string to, string body, string? template, string? language,
+        IReadOnlyList<string>? values)
+    {
+        var digits = new string(to.Where(char.IsAsciiDigit).ToArray());
+        var payload = new Dictionary<string, object>
+        {
+            ["messaging_product"] = "whatsapp", ["recipient_type"] = "individual", ["to"] = digits,
+        };
+        if (string.IsNullOrWhiteSpace(template))
+        {
+            payload["type"] = "text";
+            payload["text"] = new { preview_url = false, body };
+            return payload;
+        }
+        var t = new Dictionary<string, object>
+        {
+            ["name"] = template.Trim(),
+            ["language"] = new { code = string.IsNullOrWhiteSpace(language) ? "en_GB" : language.Trim() },
+        };
+        if (values is { Count: > 0 })
+            t["components"] = new object[]
+            {
+                new { type = "body", parameters = values.Select(v => new { type = "text", text = v }).ToArray() },
+            };
+        payload["type"] = "template";
+        payload["template"] = t;
+        return payload;
     }
 
     /// Meta's error, in words the team can act on.
@@ -170,7 +195,10 @@ public sealed class ChannelDispatcher(IHttpClientFactory http, IOptions<Channels
         var message = e is { } y ? Str(y, "message") : null;
         return code switch
         {
-            "131047" => "More than 24 hours since they last wrote: WhatsApp now only allows an approved template (templates come on Day 9).",
+            "131047" => "More than 24 hours since they last wrote: WhatsApp only allows an approved template, and this message has none.",
+            "132000" => "The template's number of values does not match its {{n}} placeholders in WhatsApp Manager.",
+            "132001" => "WhatsApp has no approved template with this name and language: create it in WhatsApp Manager first.",
+            "132015" or "132016" => "This WhatsApp template is paused or disabled by Meta.",
             "131030" => "On Meta's test number, add this number to the allowed recipients first (WhatsApp > API Setup > To).",
             "190" => "The WhatsApp access token has expired or is wrong: make a new one (WHATSAPP_ACCESS_TOKEN).",
             "131026" => "This number can't receive WhatsApp messages.",

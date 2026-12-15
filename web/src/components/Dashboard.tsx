@@ -1,0 +1,139 @@
+import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { Link } from 'react-router'
+import { api } from '../lib/api'
+import { money, ws, type WorkspaceInfo } from '../lib/crm'
+import { duration, pct, type Dashboard as Data } from '../lib/journeys'
+import { Card, Chip, ErrorNote, SkeletonRows } from './ui'
+
+const periods = [7, 30, 90] as const
+
+/** Day 9: dashboard v1 for the chosen workspace. A seat's numbers cover only its own leads and contacts. */
+export function Dashboard({ info }: { info: WorkspaceInfo }) {
+  const [days, setDays] = useState<number>(30)
+  const q = useQuery({
+    queryKey: ['dashboard', info.slug, days], queryFn: () => api<Data>(ws(info.slug, `/dashboard?days=${days}`)), refetchInterval: 60_000,
+  })
+  return (
+    <section className="space-y-4" aria-labelledby="dash-title">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 id="dash-title" className="text-lg font-semibold tracking-tight">{info.name}: last {days} days</h2>
+          <p className="text-sm text-muted">{info.myRole === 'Seat' ? 'Your own leads and contacts.' : 'Everything in this workspace.'}</p>
+        </div>
+        <div role="group" aria-label="Period" className="inline-flex rounded-lg border border-line p-0.5">
+          {periods.map(p => (
+            <button key={p} onClick={() => setDays(p)} aria-pressed={days === p}
+              className={`rounded-md px-3 py-1 text-sm ${days === p ? 'bg-brand text-on-brand' : 'text-muted hover:bg-sunken'}`}>{p} days</button>
+          ))}
+        </div>
+      </div>
+      {q.error && <ErrorNote message={(q.error as Error).message} />}
+      {q.isLoading && <SkeletonRows rows={4} />}
+      {q.data && <Body d={q.data} />}
+    </section>
+  )
+}
+
+function Tile({ label, value, note }: { label: string; value: string; note?: string }) {
+  return (
+    <div className="rounded-card border border-line bg-surface p-4 shadow-sm">
+      <p className="text-label text-muted">{label}</p>
+      <p className="mt-1 text-2xl font-semibold tabular-nums tracking-tight">{value}</p>
+      {note && <p className="mt-1 text-label text-muted">{note}</p>}
+    </div>
+  )
+}
+
+/** A labelled horizontal bar; the bars in one list share a scale. */
+function Bar({ label, value, max, right }: { label: string; value: number; max: number; right: string }) {
+  return (
+    <li className="grid grid-cols-[minmax(6rem,10rem)_1fr_auto] items-center gap-3 text-sm">
+      <span className="truncate" title={label}>{label}</span>
+      <span className="h-2.5 rounded-full bg-sunken" aria-hidden>
+        <span className="block h-2.5 rounded-full bg-brand" style={{ width: `${max === 0 ? 0 : Math.max(2, (100 * value) / max)}%` }} />
+      </span>
+      <span className="tabular-nums text-muted">{right}</span>
+    </li>
+  )
+}
+
+function Body({ d }: { d: Data }) {
+  const s = d.speed
+  const peak = Math.max(1, ...d.leads.byDay.map(x => x.count))
+  const sourceMax = Math.max(0, ...d.leads.bySource.map(x => x.count))
+  return (
+    <>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Tile label="New leads" value={String(d.leads.new)} note={`${d.leads.hot} hot · ${d.leads.warm} warm · ${d.leads.cool} cool open now`} />
+        <Tile label="Speed to lead (median)" value={duration(s.medianSeconds)}
+          note={s.measured === 0 ? 'No new lead has had a message yet' : `${pct(s.within5Min, s.measured)} within 5 minutes · ${pct(s.automatic, s.measured)} by a journey`} />
+        <Tile label="Won" value={String(d.outcomes.won)} note={`${money(d.outcomes.wonValue, d.currency)} · ${d.outcomes.lost} lost`} />
+        <Tile label="Win rate" value={d.outcomes.winRate == null ? '—' : `${d.outcomes.winRate}%`} note="Of leads closed in this period" />
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card title="New leads per day">
+          <div className="flex h-28 items-end gap-px" role="img"
+            aria-label={`New leads per day, ${d.leads.byDay.length} days, highest ${peak}`}>
+            {d.leads.byDay.map(x => (
+              <div key={x.date} className="flex-1 rounded-t-sm bg-brand/80" title={`${x.date}: ${x.count}`}
+                style={{ height: `${x.count === 0 ? 2 : (100 * x.count) / peak}%`, opacity: x.count === 0 ? 0.25 : 1 }} />
+            ))}
+          </div>
+          <p className="mt-2 flex justify-between text-label text-muted">
+            <span>{d.leads.byDay[0]?.date}</span><span>{d.leads.byDay.at(-1)?.date}</span>
+          </p>
+        </Card>
+        <Card title="Where new leads came from">
+          {d.leads.bySource.length === 0 ? <p className="text-sm text-muted">No new leads in this period.</p> : (
+            <ul className="space-y-2">
+              {d.leads.bySource.slice(0, 8).map(r => <Bar key={r.label} label={r.label} value={r.count} max={sourceMax} right={String(r.count)} />)}
+            </ul>
+          )}
+        </Card>
+      </div>
+
+      <Card title="Open leads by stage">
+        <div className="grid gap-5 md:grid-cols-2">
+          {d.pipelines.map(p => {
+            const open = p.stages.filter(st => st.kind === 'Open')
+            const max = Math.max(0, ...open.map(st => st.count))
+            return (
+              <div key={p.pipelineId}>
+                <p className="mb-2 text-sm font-medium">{p.pipeline}</p>
+                <ul className="space-y-2">
+                  {open.map(st => <Bar key={st.stageId} label={st.stage} value={st.count} max={max}
+                    right={`${st.count}${st.value > 0 ? ` · ${money(st.value, d.currency)}` : ''}`} />)}
+                </ul>
+              </div>
+            )
+          })}
+        </div>
+      </Card>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card title="Inbox">
+          <div className="flex flex-wrap gap-2">
+            <Chip tone="info">{d.inbox.open} open threads</Chip>
+            <Chip tone={d.inbox.unread > 0 ? 'warn' : 'neutral'}>{d.inbox.unread} unread</Chip>
+            <Chip tone={d.inbox.needsHuman > 0 ? 'bad' : 'neutral'}>{d.inbox.needsHuman} need a person</Chip>
+            <Chip tone={d.inbox.pendingDrafts > 0 ? 'info' : 'neutral'}>{d.inbox.pendingDrafts} AI drafts waiting</Chip>
+          </div>
+          <p className="mt-3 text-sm text-muted">{d.inbox.inbound} messages in, {d.inbox.outbound} out in this period. <Link to="/inbox" className="font-medium text-brand hover:underline">Open the inbox</Link></p>
+        </Card>
+        <Card title="Journeys">
+          <div className="flex flex-wrap gap-2">
+            <Chip tone="info">{d.journeys.activeJourneys} switched on</Chip>
+            <Chip>{d.journeys.inProgress} people in progress</Chip>
+            <Chip tone="ok">{d.journeys.queued} messages queued</Chip>
+            <Chip tone="warn">{d.journeys.deferred} waiting for texting hours</Chip>
+            <Chip tone={d.journeys.blocked > 0 ? 'bad' : 'neutral'}>{d.journeys.blocked} blocked by consent</Chip>
+            <Chip>{d.journeys.notified} team alerts</Chip>
+          </div>
+          <p className="mt-3 text-sm"><Link to="/journeys" className="font-medium text-brand hover:underline">Open journeys</Link></p>
+        </Card>
+      </div>
+    </>
+  )
+}

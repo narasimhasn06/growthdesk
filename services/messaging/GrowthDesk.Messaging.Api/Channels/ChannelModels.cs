@@ -2,8 +2,11 @@ namespace GrowthDesk.Messaging.Api.Channels;
 
 /// The CRM's request to send one message (POST /internal/channels/send). From is the workspace's address on that
 /// channel (mailbox, Twilio number, WhatsApp phone number id); empty means the configured default.
+/// Day 9: TemplateName (with its language and body values) sends a WhatsApp message as an approved template, which
+/// WhatsApp needs outside the 24-hour window. The CRM decides when; Body stays the text the inbox shows.
 public sealed record SendRequest(string? Channel, string? To, string? From, string? Subject, string? Body,
-    string? WorkspaceName, Guid? Reference);
+    string? WorkspaceName, Guid? Reference, string? TemplateName = null, string? TemplateLanguage = null,
+    IReadOnlyList<string>? TemplateParams = null);
 
 /// Sent: the provider accepted it (ProviderId is its message id). DryRun: not sent, and Detail says why.
 /// Failed: the provider refused it, and Detail says why.

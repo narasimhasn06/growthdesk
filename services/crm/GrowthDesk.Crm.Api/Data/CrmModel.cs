@@ -44,6 +44,10 @@ public sealed class Workspace
     public string AiTone { get; set; } = "";
     public bool AiSuggestReplies { get; set; } = true;
     public DateTime? AiSetUpAt { get; set; }
+    // Day 9: journeys. ReviewUrl fills {review_link} in review-request messages; JourneysSetUpAt is set once the
+    // start-up step has given the demo workspaces their journeys.
+    public string ReviewUrl { get; set; } = "";
+    public DateTime? JourneysSetUpAt { get; set; }
 }
 
 public sealed class WorkspaceMember : IWorkspaceOwned
@@ -94,6 +98,7 @@ public sealed class Contact : IWorkspaceOwned
     public string? TimeZone { get; set; }           // Day 5: IANA id when set by hand; else guessed from the phone, else the workspace's
     public DateTime? OptedOutAt { get; set; }       // Day 5: last opt-out, cleared when the person gives consent again
     public string? TelegramChatId { get; set; }     // Day 6: linked when they message the workspace's Telegram bot
+    public DateOnly? Birthday { get; set; }         // Day 9: birthday journeys; the year may be a placeholder
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
     public List<Lead> Leads { get; set; } = [];
@@ -243,6 +248,12 @@ public sealed class OutboundMessage : IWorkspaceOwned
     public string? Subject { get; set; }
     public string? ExternalId { get; set; }
     public Guid? InboxMessageId { get; set; }
+    // Day 9: a WhatsApp message sent outside the 24-hour reply window must be an approved template. Journeys name one;
+    // TemplateParams holds the body values ({{1}}, {{2}}, ...) as a JSON array, filled when the message was queued.
+    public string? TemplateName { get; set; }
+    public string? TemplateLanguage { get; set; }
+    public string? TemplateParams { get; set; }
+    public Guid? JourneyEnrollmentId { get; set; }  // Day 9: the journey that queued it, for the dashboard
 }
 
 // ---- Day 6: inbox ----
@@ -383,4 +394,92 @@ public sealed class AiEvalRun : IWorkspaceOwned
     public int UnsafeDrafts { get; set; }           // drafts offered where a person should have answered
     public int Score { get; set; }                  // 0 to 100, see EvalScoring
     public string Details { get; set; } = "";       // JSON: one row per case
+}
+
+// ---- Day 9: journeys ----
+
+/// What starts a journey. LeadCreated: a new lead (the speed-to-lead message). StageEntered: a lead moves into StageId.
+/// Birthday: a contact's birthday, in the workspace's time zone, for contacts with TagFilter.
+public enum JourneyTrigger { LeadCreated, StageEntered, Birthday }
+
+/// Best: WhatsApp if they gave WhatsApp consent, else SMS, else email (see JourneyRules.PickChannel).
+public enum JourneyChannel { Best, Email, Sms, WhatsApp }
+
+/// Message: queue a message through the send check. NotifyTeam: post the step to the n8n journey webhook, which tells
+/// the lead's owner (ADR 0005).
+public enum JourneyAction { Message, NotifyTeam }
+
+public enum EnrollmentStatus { Active, Completed, Stopped }
+
+/// A set of timed steps started by a trigger. Only events after ActiveSince enrol anyone, so switching a journey on
+/// never messages the backlog.
+public sealed class Journey : IWorkspaceOwned
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid WorkspaceId { get; set; }
+    public string Key { get; set; } = "";           // the start-up step's own name for a seeded journey; "" for one made by hand
+    public string Name { get; set; } = "";
+    public string Description { get; set; } = "";
+    public JourneyTrigger Trigger { get; set; }
+    public Guid? PipelineId { get; set; }           // LeadCreated: only leads in this pipeline (null: any)
+    public Guid? StageId { get; set; }              // StageEntered: the stage that starts it
+    public string? TagFilter { get; set; }          // Birthday (and optional for the others): only contacts with this tag
+    public bool StopOnReply { get; set; } = true;   // a message from them ends it: a person takes over
+    public bool StopOnStageChange { get; set; } = true;   // the lead moving on ends it (StageEntered)
+    public bool SkipImported { get; set; } = true;  // leads from a CSV import never start it
+    public bool Active { get; set; }
+    public DateTime ActiveSince { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
+    public List<JourneyStep> Steps { get; set; } = [];
+}
+
+public sealed class JourneyStep : IWorkspaceOwned
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid WorkspaceId { get; set; }
+    public Guid JourneyId { get; set; }
+    public int Position { get; set; }
+    public int DelayMinutes { get; set; }           // the wait after the step before (or after the trigger, for the first)
+    public JourneyAction Action { get; set; }
+    public JourneyChannel Channel { get; set; }
+    public string? Subject { get; set; }            // email only
+    public string Body { get; set; } = "";          // placeholders: see JourneyRules.Placeholders
+    public string? WhatsAppTemplate { get; set; }   // approved template used outside the 24-hour window
+    public string? TemplateLanguage { get; set; }   // en_GB, en_US, ar
+    public string? TemplateParams { get; set; }     // placeholder names for {{1}}, {{2}}, ...: "first_name,workspace"
+}
+
+/// One contact going through one journey. TriggerKey makes enrolment happen once per event: "change:123" for a
+/// stage move, "birthday:2026" for a birthday.
+public sealed class JourneyEnrollment : IWorkspaceOwned
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid WorkspaceId { get; set; }
+    public Guid JourneyId { get; set; }
+    public Guid ContactId { get; set; }
+    public Guid? LeadId { get; set; }
+    public Guid? StageIdAtStart { get; set; }
+    public string TriggerKey { get; set; } = "";
+    public EnrollmentStatus Status { get; set; }
+    public int NextStep { get; set; }
+    public DateTime NextAt { get; set; }
+    public DateTime StartedAt { get; set; }
+    public DateTime? EndedAt { get; set; }
+    public string? EndReason { get; set; }
+}
+
+/// What each journey step did: Queued, Deferred, Blocked (by the send check), Notified, Skipped or Failed.
+public sealed class JourneyEvent : IWorkspaceOwned
+{
+    public long Id { get; set; }
+    public Guid WorkspaceId { get; set; }
+    public Guid JourneyId { get; set; }
+    public Guid EnrollmentId { get; set; }
+    public Guid ContactId { get; set; }
+    public int Step { get; set; }
+    public DateTime At { get; set; }
+    public string Outcome { get; set; } = "";
+    public string Detail { get; set; } = "";
+    public Guid? OutboundId { get; set; }
 }

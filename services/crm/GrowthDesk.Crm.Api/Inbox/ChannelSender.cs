@@ -8,8 +8,10 @@ using Microsoft.EntityFrameworkCore;
 namespace GrowthDesk.Crm.Api.Inbox;
 
 /// What the Messaging service is asked to send, and what it answers (Day 6, ADR 0003).
+/// Day 9: a WhatsApp message outside the 24-hour reply window carries an approved template (name, language, body values).
 public sealed record ChannelSendRequest(string Channel, string To, string? From, string? Subject, string Body,
-    string WorkspaceName, Guid Reference);
+    string WorkspaceName, Guid Reference, string? TemplateName = null, string? TemplateLanguage = null,
+    IReadOnlyList<string>? TemplateParams = null);
 public sealed record ChannelSendResult(string Result, string? ProviderId, string? Detail);
 
 /// The real sender behind the Day 5 outbox: hands each message to the Messaging service, which owns the provider
@@ -39,6 +41,19 @@ public sealed class ChannelSender(IHttpClientFactory http, IConfiguration config
 
         var request = new ChannelSendRequest(channel.ToString(), to, from, message.Subject ?? $"A message from {workspace}",
             message.Body, workspace, message.Id);
+        // Day 9: inside the 24-hour window WhatsApp takes the message as written; outside it only an approved template.
+        if (channel == MessageChannel.WhatsApp && !string.IsNullOrWhiteSpace(message.TemplateName))
+        {
+            var lastIn = await db.InboxMessages.AsNoTracking()
+                .Where(m => m.ContactId == contact.Id && m.Channel == MessageChannel.WhatsApp && m.Direction == MessageDirection.In)
+                .MaxAsync(m => (DateTime?)m.At, ct);
+            if (UseTemplate(lastIn, DateTime.UtcNow))
+                request = request with
+                {
+                    TemplateName = message.TemplateName, TemplateLanguage = message.TemplateLanguage ?? "en_GB",
+                    TemplateParams = ReadParams(message.TemplateParams),
+                };
+        }
         ChannelSendResult? result;
         try
         {
@@ -73,5 +88,16 @@ public sealed class ChannelSender(IHttpClientFactory http, IConfiguration config
             default:
                 throw new ChannelRefusedException(result.Detail ?? "The provider refused it.");
         }
+    }
+
+    /// Outside the reply window (or with no message from them at all) only a template gets through.
+    internal static bool UseTemplate(DateTime? lastInboundUtc, DateTime nowUtc) =>
+        lastInboundUtc is not { } last || nowUtc - last > SendPolicy.ReplyWindow;
+
+    internal static IReadOnlyList<string>? ReadParams(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return null;
+        try { return JsonSerializer.Deserialize<List<string>>(json); }
+        catch (JsonException) { return null; }
     }
 }

@@ -4,6 +4,7 @@ import { api } from '../lib/api'
 import { useAuth } from '../lib/session'
 import { useWorkspace } from '../lib/workspaceContext'
 import { Button, Card, Chip, EmptyState, ErrorNote, PageHeader, SkeletonRows } from '../components/ui'
+import { Dashboard } from '../components/Dashboard'
 
 type Ping = { service: string; user: string; roles: string[] }
 
@@ -15,7 +16,7 @@ const roleHint: Record<string, string> = {
 
 export default function HomePage() {
   const { user } = useAuth()
-  const { workspaces, loading, error, slug, select } = useWorkspace()
+  const { workspaces, loading, error, slug, select, info } = useWorkspace()
   const navigate = useNavigate()
   const ping = useQuery({ queryKey: ['crm-ping'], queryFn: () => api<Ping>('/api/crm/ping') })
   const open = (s: string, to: string) => { select(s); navigate(to) }
@@ -43,6 +44,7 @@ export default function HomePage() {
           </Card>
         ))}
       </div>
+      {info && <Dashboard key={info.slug} info={info} />}
       <Card title="Service check">
         {ping.isLoading && <SkeletonRows rows={1} />}
         {ping.error && <ErrorNote message={(ping.error as Error).message} />}

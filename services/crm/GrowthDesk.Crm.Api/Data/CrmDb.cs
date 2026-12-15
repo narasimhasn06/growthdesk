@@ -26,6 +26,10 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
     public DbSet<ChatSession> ChatSessions => Set<ChatSession>();
     public DbSet<ReplyDraft> ReplyDrafts => Set<ReplyDraft>();
     public DbSet<AiEvalRun> AiEvalRuns => Set<AiEvalRun>();
+    public DbSet<Journey> Journeys => Set<Journey>();
+    public DbSet<JourneyStep> JourneySteps => Set<JourneyStep>();
+    public DbSet<JourneyEnrollment> JourneyEnrollments => Set<JourneyEnrollment>();
+    public DbSet<JourneyEvent> JourneyEvents => Set<JourneyEvent>();
 
     // Read by the query filters at query time (EF parameterises DbContext properties).
     public Guid CurrentWorkspaceId => access.WorkspaceId;
@@ -55,6 +59,7 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
             // Day 8: AiSuggestReplies has no database default on purpose (EF would treat false as "unset");
             // the Day 8 start-up step switches it on for the workspaces that existed before.
             e.Property(x => x.AiTone).HasMaxLength(500);
+            e.Property(x => x.ReviewUrl).HasMaxLength(300).HasDefaultValue("");   // Day 9
         });
 
         b.Entity<WorkspaceMember>(e =>
@@ -104,6 +109,7 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
             e.Property(x => x.TimeZone).HasMaxLength(64);
             e.Property(x => x.TelegramChatId).HasMaxLength(32);
             e.HasIndex(x => new { x.WorkspaceId, x.TelegramChatId });   // Day 6: inbound Telegram finds its contact
+            e.HasIndex(x => new { x.WorkspaceId, x.Birthday });         // Day 9: birthday journeys
             e.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
             e.HasMany(x => x.Leads).WithOne(l => l.Contact).HasForeignKey(l => l.ContactId).OnDelete(DeleteBehavior.Restrict);
             e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId
@@ -206,6 +212,10 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
             e.Property(x => x.Outcome).HasMaxLength(200);
             e.Property(x => x.Subject).HasMaxLength(200);
             e.Property(x => x.ExternalId).HasMaxLength(120);
+            e.Property(x => x.TemplateName).HasMaxLength(120);         // Day 9
+            e.Property(x => x.TemplateLanguage).HasMaxLength(10);
+            e.Property(x => x.TemplateParams).HasMaxLength(1000);
+            e.HasIndex(x => x.JourneyEnrollmentId);
             e.HasOne<Contact>().WithMany().HasForeignKey(x => x.ContactId).OnDelete(DeleteBehavior.Cascade);
             e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
         });
@@ -309,6 +319,63 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
             e.Property(x => x.By).HasMaxLength(256);
             e.Property(x => x.Engine).HasMaxLength(80);
             e.Property(x => x.Details).HasMaxLength(20000);
+            e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
+        });
+
+        // ---- Day 9: journeys ----
+
+        b.Entity<Journey>(e =>
+        {
+            e.ToTable("journeys");
+            e.HasIndex(x => new { x.WorkspaceId, x.Active });
+            e.Property(x => x.Key).HasMaxLength(40);
+            e.Property(x => x.Name).HasMaxLength(80);
+            e.Property(x => x.Description).HasMaxLength(300);
+            e.Property(x => x.Trigger).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.TagFilter).HasMaxLength(60);
+            e.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Pipeline>().WithMany().HasForeignKey(x => x.PipelineId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne<Stage>().WithMany().HasForeignKey(x => x.StageId).OnDelete(DeleteBehavior.SetNull);
+            e.HasMany(x => x.Steps).WithOne().HasForeignKey(s => s.JourneyId).OnDelete(DeleteBehavior.Cascade);
+            e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
+        });
+
+        b.Entity<JourneyStep>(e =>
+        {
+            e.ToTable("journey_steps");
+            e.HasIndex(x => new { x.JourneyId, x.Position });
+            e.Property(x => x.Action).HasConversion<string>().HasMaxLength(12);
+            e.Property(x => x.Channel).HasConversion<string>().HasMaxLength(10);
+            e.Property(x => x.Subject).HasMaxLength(200);
+            e.Property(x => x.Body).HasMaxLength(1000);
+            e.Property(x => x.WhatsAppTemplate).HasMaxLength(120);
+            e.Property(x => x.TemplateLanguage).HasMaxLength(10);
+            e.Property(x => x.TemplateParams).HasMaxLength(200);
+            e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
+        });
+
+        b.Entity<JourneyEnrollment>(e =>
+        {
+            e.ToTable("journey_enrollments");
+            e.HasIndex(x => new { x.JourneyId, x.TriggerKey }).IsUnique();   // one enrolment per event
+            e.HasIndex(x => new { x.Status, x.NextAt });                     // the worker's query, across workspaces
+            e.HasIndex(x => new { x.ContactId, x.Status });
+            e.Property(x => x.TriggerKey).HasMaxLength(80);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(10);
+            e.Property(x => x.EndReason).HasMaxLength(200);
+            e.HasOne<Journey>().WithMany().HasForeignKey(x => x.JourneyId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Contact>().WithMany().HasForeignKey(x => x.ContactId).OnDelete(DeleteBehavior.Cascade);
+            e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
+        });
+
+        b.Entity<JourneyEvent>(e =>
+        {
+            e.ToTable("journey_events");
+            e.HasIndex(x => new { x.WorkspaceId, x.At });
+            e.HasIndex(x => x.JourneyId);
+            e.Property(x => x.Outcome).HasMaxLength(12);
+            e.Property(x => x.Detail).HasMaxLength(300);
+            e.HasOne<JourneyEnrollment>().WithMany().HasForeignKey(x => x.EnrollmentId).OnDelete(DeleteBehavior.Cascade);
             e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
         });
     }

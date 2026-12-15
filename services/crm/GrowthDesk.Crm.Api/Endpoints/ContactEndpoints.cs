@@ -10,9 +10,10 @@ public sealed record ContactRow(Guid Id, string Name, string? Email, string? Pho
     IReadOnlyList<string> Tags, int OpenLeads, DateTime CreatedAt, string? Temperature, bool OptedOut);
 public sealed record ContactDetail(Guid Id, string FirstName, string LastName, string? Email, string? Phone, string? Company,
     string Source, IReadOnlyList<string> Tags, Guid? OwnerMemberId, DateTime CreatedAt, DateTime UpdatedAt,
-    IReadOnlyList<LeadRow> Leads, string? TimeZone, bool OptedOut);
+    IReadOnlyList<LeadRow> Leads, string? TimeZone, bool OptedOut, DateOnly? Birthday = null);
+/// Day 9: Birthday is optional (yyyy-mm-dd) and feeds the birthday journey.
 public sealed record ContactBody(string? FirstName, string? LastName, string? Email, string? Phone, string? Company,
-    string? Source, List<string>? Tags);
+    string? Source, List<string>? Tags, DateOnly? Birthday = null);
 public sealed record Page<T>(IReadOnlyList<T> Items, int Total, int PageNumber, int PageSize);
 public sealed record TagCount(string Tag, int Contacts);
 
@@ -120,7 +121,7 @@ public static class ContactEndpoints
 
     private static ContactDetail ToDetail(Contact c, IReadOnlyList<LeadRow> leads) =>
         new(c.Id, c.FirstName, c.LastName, c.Email, c.Phone, c.Company, c.Source, c.Tags, c.OwnerMemberId,
-            c.CreatedAt, c.UpdatedAt, leads, c.TimeZone, c.OptedOutAt is not null);
+            c.CreatedAt, c.UpdatedAt, leads, c.TimeZone, c.OptedOutAt is not null, c.Birthday);
 
     private static IResult? Validate(ContactBody req, string country)
     {
@@ -137,6 +138,8 @@ public static class ContactEndpoints
         if (email is null && string.IsNullOrEmpty(phone)) problems["email"] = ["Give an email or a phone number."];
         if ((req.Company?.Trim().Length ?? 0) > 120) problems["company"] = ["Use up to 120 characters."];
         if ((req.Source?.Trim().Length ?? 0) > 40) problems["source"] = ["Use up to 40 characters."];
+        if (req.Birthday is { } b && (b.Year < 1900 || b > DateOnly.FromDateTime(DateTime.UtcNow)))
+            problems["birthday"] = ["Enter a birthday in the past, after 1900."];
         if (req.Tags is { } tags && (tags.Count > TagList.Max || tags.Any(t => TagList.Clean(t) is null || t.Trim().Length > 60)))
             problems["tags"] = [$"Up to {TagList.Max} tags of letters and numbers, up to 30 characters each."];
         return problems.Count > 0 ? Results.ValidationProblem(problems) : null;
@@ -151,6 +154,7 @@ public static class ContactEndpoints
         c.Company = string.IsNullOrWhiteSpace(req.Company) ? null : req.Company.Trim();
         c.Source = string.IsNullOrWhiteSpace(req.Source) ? "Manual" : req.Source.Trim();
         c.Tags = TagList.Merge(req.Tags);
+        c.Birthday = req.Birthday;
         c.UpdatedAt = now;
     }
 

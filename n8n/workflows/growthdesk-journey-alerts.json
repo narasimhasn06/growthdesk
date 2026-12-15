@@ -1,0 +1,57 @@
+{
+  "name": "GrowthDesk journey alerts",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "growthdesk-journey",
+        "authentication": "headerAuth",
+        "options": {}
+      },
+      "id": "e567cd99-fd22-44e6-8a51-b5afed9d67d5",
+      "name": "Journey step webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "534e3b68-0c64-440c-b3f4-8ca7826ecaf9"
+    },
+    {
+      "parameters": {
+        "fromEmail": "journeys@growthdesk.local",
+        "toEmail": "={{ $json.body.ownerEmail || 'team@growthdesk.local' }}",
+        "subject": "={{ $json.body.workspaceName }}: {{ $json.body.note }}",
+        "emailFormat": "text",
+        "text": "=Hi {{ $json.body.ownerName || 'team' }},\n\n{{ $json.body.note }}\n\nJourney: {{ $json.body.journey }} (step {{ $json.body.step }})\nContact: {{ $json.body.contactFirstName }}\nLead: {{ $json.body.leadTitle || '-' }}\nStage: {{ $json.body.stage || '-' }}\nOpen the contact: {{ $json.body.link }}\n\nSent by the GrowthDesk journey alerts workflow in n8n.",
+        "options": {}
+      },
+      "id": "69fc733c-8421-4644-83b6-62953d73c15a",
+      "name": "Email the owner",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        260,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Journey step webhook": {
+      "main": [
+        [
+          {
+            "node": "Email the owner",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}
