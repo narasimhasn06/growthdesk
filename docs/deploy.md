@@ -1,12 +1,12 @@
 # Deploying GrowthDesk (Day 9 Part B)
 
-Live site: https://growthdesk.narasimhasn.com (Vercel) · API: https://api.growthdesk.narasimhasn.com (Render)
+Live site: https://growthdesk.narasimhasn.com (Vercel) · API: https://growthdesk-ubvh.onrender.com (Render)
 
 ```
 visitor ──► Vercel (web, growthdesk.narasimhasn.com)
               │  /api/* rewrite (vercel.json)
               ▼
-            Render free web service "growthdesk-api", Oregon (api.growthdesk.narasimhasn.com)
+            Render free web service "growthdesk", Oregon (growthdesk-ubvh.onrender.com)
               └─ one container (deploy/render): gateway on $PORT ─► CRM :8081, Messaging :8082
                                    │
                                    ▼
@@ -29,7 +29,7 @@ visitor ──► Vercel (web, growthdesk.narasimhasn.com)
 - **Proxy:Hops=2.** Vercel then Render's Cloudflare edge. The rate limits key on `X-Vercel-Forwarded-For`
   (see gateway/Auth/ClientAddress.cs).
 
-## Render environment variables (service growthdesk-api)
+## Render environment variables (service growthdesk)
 
 | Variable | Value |
 |---|---|
@@ -50,7 +50,7 @@ visitor ──► Vercel (web, growthdesk.narasimhasn.com)
 | `Journeys__AppBaseUrl` | `https://growthdesk.narasimhasn.com` |
 | `Channels__LiveSend` | `false` |
 | `Channels__TestRecipients` | your own email and phone, comma-separated, phone as +E.164 |
-| `Channels__PublicBaseUrl` | `https://api.growthdesk.narasimhasn.com` |
+| `Channels__PublicBaseUrl` | `https://growthdesk-ubvh.onrender.com` |
 | `Support__Email` | `narasimha.automation@outlook.com` |
 
 Optional, only once the account is ready: `Twilio__*`, `WhatsApp__*`, `Telegram__*`, `ElevenLabs__*`
@@ -76,16 +76,19 @@ sets the security headers.
 | Type | Name | Target | Proxy |
 |---|---|---|---|
 | CNAME | `growthdesk` | the value Vercel shows (e.g. `cname.vercel-dns.com`) | DNS only (grey) |
-| CNAME | `api.growthdesk` | `growthdesk-api.onrender.com` | DNS only (grey) |
 
-Grey cloud, so Vercel and Render can issue their own certificates.
+Grey cloud, so Vercel can issue its certificate. The API has no custom domain: Render's free Hobby plan allows two
+and ServiceDesk and ClaimsDesk use them. Visitors never see the Render address, because Vercel rewrites `/api/*` to it;
+only provider webhooks and the chat widget call it directly. To add `api.growthdesk.narasimhasn.com` later (a card on
+Render, $0.25 a month), add the domain in Render, a grey CNAME to `growthdesk-ubvh.onrender.com`, and point
+`web/vercel.json` and `Channels__PublicBaseUrl` at it.
 
 ## Deploys
 
 - **API:** CI's `deploy` job calls the Render deploy hook (`RENDER_DEPLOY_HOOK` secret) after api, web, stack and
   secrets pass on main. Render's auto-deploy is off so a red build never goes live.
 - **Web:** Vercel builds every push to main from its Git connection.
-- **Keep-awake:** cron-job.org calls `https://api.growthdesk.narasimhasn.com/health` every 10 minutes.
+- **Keep-awake:** cron-job.org calls `https://growthdesk-ubvh.onrender.com/health` every 10 minutes.
 
 ## Known limits on the live site
 
