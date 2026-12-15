@@ -10,6 +10,7 @@ const nav = [
   { to: '/pipeline', label: 'Pipeline' },
   { to: '/contacts', label: 'Contacts' },
   { to: '/intake', label: 'Intake' },
+  { to: '/scoring', label: 'Scoring' },
   { to: '/workspace', label: 'Workspace' },
   { to: '/settings', label: 'Settings' },
 ]
@@ -43,7 +44,7 @@ function Shell() {
   const side = ({ isActive }: { isActive: boolean }) =>
     `rounded-lg px-3 py-2 text-sm font-medium ${isActive ? 'bg-brand text-on-brand' : 'text-muted hover:bg-sunken hover:text-ink'}`
   const bottom = ({ isActive }: { isActive: boolean }) =>
-    `py-3 text-center text-xs ${isActive ? 'font-semibold text-brand' : 'text-muted'}`
+    `truncate px-0.5 py-3 text-center text-[11px] leading-tight ${isActive ? 'font-semibold text-brand' : 'text-muted'}`
 
   return (
     <div className="min-h-dvh md:grid md:grid-cols-[14rem_1fr]">

@@ -10,7 +10,8 @@ using Microsoft.EntityFrameworkCore;
 using Serilog;
 
 // Messaging service. Day 1: error-alert emails, alert recipients and report-a-problem.
-// Day 5-6 add consent, quiet hours and the channels (email, SMS, WhatsApp, Telegram, web chat).
+// Day 6 adds the channels (email, SMS, WhatsApp, Telegram, web chat). Consent and texting hours live in the CRM
+// service (Day 5, ADR 0002); messages are sent only after the CRM's send check allows them.
 var builder = WebApplication.CreateBuilder(args);
 builder.AddGrowthDeskLogging<MessagingDb>("messaging");
 builder.Services.AddDbContext<MessagingDb>(o => o.UseNpgsql(

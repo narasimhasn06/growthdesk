@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using GrowthDesk.Crm.Api.Data;
+using GrowthDesk.Crm.Api.Scoring;
 using GrowthDesk.Shared.Audit;
 using Microsoft.EntityFrameworkCore;
 
@@ -7,7 +8,8 @@ namespace GrowthDesk.Crm.Api.Endpoints;
 
 public sealed record LeadRow(Guid Id, string Title, decimal? Value, Guid ContactId, string ContactName,
     Guid PipelineId, Guid StageId, string StageName, string StageKind, Guid? AssignedMemberId, string? AssignedName,
-    string Source, DateTime CreatedAt, DateTime UpdatedAt, DateTime StageChangedAt);
+    string Source, DateTime CreatedAt, DateTime UpdatedAt, DateTime StageChangedAt,
+    int Score, string Temperature, string? ScoreReason);
 public sealed record StageChangeRow(DateTime At, string? FromStage, string ToStage, string By);
 public sealed record LeadDetail(LeadRow Lead, string? Notes, IReadOnlyList<StageChangeRow> History);
 public sealed record NewLead(Guid ContactId, Guid? PipelineId, Guid? StageId, string? Title, decimal? Value,
@@ -33,13 +35,17 @@ public static class LeadEndpoints
         q.Select(l => new LeadRow(l.Id, l.Title, l.Value, l.ContactId, l.Contact!.FirstName + " " + l.Contact.LastName,
             l.PipelineId, l.StageId, l.Stage!.Name, l.Stage.Kind.ToString(), l.AssignedMemberId,
             l.AssignedMember == null ? null : l.AssignedMember.DisplayName,
-            l.Source, l.CreatedAt, l.UpdatedAt, l.StageChangedAt));
+            l.Source, l.CreatedAt, l.UpdatedAt, l.StageChangedAt,
+            l.Score, l.Temperature.ToString(), l.ScoreReason));
 
-    /// assigned: "me", "unassigned", or a member id. Seats only ever see their own leads (query filter).
+    /// assigned: "me", "unassigned", or a member id. temperature: Hot, Warm or Cool.
+    /// Seats only ever see their own leads (query filter).
     private static async Task<IResult> List(CrmDb db, WorkspaceAccess access, TimeProvider clock, Guid? pipelineId,
-        string? assigned, string? search, CancellationToken ct)
+        string? assigned, string? search, string? temperature, CancellationToken ct)
     {
         var q = db.Leads.AsNoTracking();
+        if (Enum.TryParse<Temperature>(temperature, true, out var band) && Enum.IsDefined(band))
+            q = q.Where(l => l.Temperature == band);
         if (pipelineId is { } pid) q = q.Where(l => l.PipelineId == pid);
         if (assigned == "me") q = q.Where(l => l.AssignedMemberId == access.MemberId);
         else if (assigned == "unassigned") q = q.Where(l => l.AssignedMemberId == null);
@@ -66,7 +72,7 @@ public static class LeadEndpoints
     }
 
     private static async Task<IResult> Create(NewLead req, CrmDb db, WorkspaceAccess access, IAuditLog audit,
-        ClaimsPrincipal user, TimeProvider clock, CancellationToken ct)
+        ClaimsPrincipal user, TimeProvider clock, ScoringService scoring, CancellationToken ct)
     {
         if (!access.CanEdit) return CrmResults.Forbidden("Your role in this workspace is read-only.");
         var title = req.Title?.Trim() ?? "";
@@ -102,12 +108,13 @@ public static class LeadEndpoints
         db.StageChanges.Add(new LeadStageChange { LeadId = lead.Id, ToStageId = stage.Id, At = now, By = Who(user) });
         await db.SaveChangesAsync(ct);
         await audit.WriteAsync("Create", "Lead", lead.Id.ToString(), $"{access.AuditTag} {pipeline.Name} / {stage.Name}");
+        await scoring.RescoreLeadAsync(lead.Id, askAi: true, ct);
         var row = await Rows(db.Leads.AsNoTracking().Where(l => l.Id == lead.Id)).SingleAsync(ct);
         return Results.Created($"/api/crm/w/{access.Slug}/leads/{lead.Id}", row);
     }
 
     private static async Task<IResult> Update(Guid id, LeadUpdate req, CrmDb db, WorkspaceAccess access, IAuditLog audit,
-        TimeProvider clock, CancellationToken ct)
+        TimeProvider clock, ScoringService scoring, CancellationToken ct)
     {
         if (!access.CanEdit) return CrmResults.Forbidden("Your role in this workspace is read-only.");
         var title = req.Title?.Trim() ?? "";
@@ -121,6 +128,7 @@ public static class LeadEndpoints
         lead.UpdatedAt = clock.GetUtcNow().UtcDateTime;
         await db.SaveChangesAsync(ct);
         await audit.WriteAsync("Update", "Lead", id.ToString(), access.AuditTag);
+        await scoring.RescoreLeadAsync(id, askAi: true, ct);   // the value or title may move it between bands
         return await Get(id, db, ct);
     }
 

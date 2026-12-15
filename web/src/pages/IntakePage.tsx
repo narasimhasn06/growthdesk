@@ -9,6 +9,7 @@ import {
 import { formatDateTime } from '../lib/format'
 import { Field, WorkspaceGate } from '../components/WorkspaceGate'
 import { Button, Card, Chip, EmptyState, ErrorNote, LinkButton, PageHeader, SkeletonRows, fieldClass } from '../components/ui'
+import { TemperatureChip } from '../components/Score'
 
 export default function IntakePage() {
   return <WorkspaceGate>{info => <Intake key={info.slug} info={info} />}</WorkspaceGate>
@@ -123,6 +124,7 @@ function Sources({ info }: { info: WorkspaceInfo }) {
           {sample.results.map((r, i) => (
             <p key={i} className="mt-1 flex flex-wrap items-center gap-2">
               <Chip tone={outcomeTone[r.outcome]}>{r.outcome}</Chip>
+              <TemperatureChip temperature={r.temperature} />
               {r.leadId && <Link to={`/leads/${r.leadId}`} className="text-brand hover:underline">Open the lead</Link>}
               {r.assignedTo && <span className="text-muted">to {r.assignedTo}</span>}
               {r.reason && <span className="text-muted">{r.reason}</span>}

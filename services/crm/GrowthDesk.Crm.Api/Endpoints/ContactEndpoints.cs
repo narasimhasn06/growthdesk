@@ -1,15 +1,16 @@
 using GrowthDesk.Crm.Api.Data;
 using GrowthDesk.Crm.Api.Intake;
+using GrowthDesk.Crm.Api.Scoring;
 using GrowthDesk.Shared.Audit;
 using Microsoft.EntityFrameworkCore;
 
 namespace GrowthDesk.Crm.Api.Endpoints;
 
 public sealed record ContactRow(Guid Id, string Name, string? Email, string? Phone, string? Company, string Source,
-    IReadOnlyList<string> Tags, int OpenLeads, DateTime CreatedAt);
+    IReadOnlyList<string> Tags, int OpenLeads, DateTime CreatedAt, string? Temperature, bool OptedOut);
 public sealed record ContactDetail(Guid Id, string FirstName, string LastName, string? Email, string? Phone, string? Company,
     string Source, IReadOnlyList<string> Tags, Guid? OwnerMemberId, DateTime CreatedAt, DateTime UpdatedAt,
-    IReadOnlyList<LeadRow> Leads);
+    IReadOnlyList<LeadRow> Leads, string? TimeZone, bool OptedOut);
 public sealed record ContactBody(string? FirstName, string? LastName, string? Email, string? Phone, string? Company,
     string? Source, List<string>? Tags);
 public sealed record Page<T>(IReadOnlyList<T> Items, int Total, int PageNumber, int PageSize);
@@ -26,7 +27,9 @@ public static class ContactEndpoints
         w.MapGet("/tags", Tags);
     }
 
-    private static async Task<IResult> List(CrmDb db, string? search, string? tag, int? page, int? pageSize, CancellationToken ct)
+    /// temperature: Hot, Warm or Cool (the contact's hottest open lead). optedOut=true: only people who opted out.
+    private static async Task<IResult> List(CrmDb db, string? search, string? tag, string? temperature, bool? optedOut,
+        int? page, int? pageSize, CancellationToken ct)
     {
         var size = Math.Clamp(pageSize ?? 25, 1, 100);
         var number = Math.Max(page ?? 1, 1);
@@ -44,12 +47,29 @@ public static class ContactEndpoints
             var t = TagList.Clean(tag) ?? "";
             q = q.Where(c => c.Tags.Contains(t));
         }
+        if (Enum.TryParse<Temperature>(temperature, true, out var band) && Enum.IsDefined(band))
+        {
+            // the contact's hottest open lead decides its band
+            q = band switch
+            {
+                Temperature.Hot => q.Where(c => c.Leads.Any(l => l.Stage!.Kind == StageKind.Open && l.Temperature == Temperature.Hot)),
+                Temperature.Warm => q.Where(c => c.Leads.Any(l => l.Stage!.Kind == StageKind.Open && l.Temperature == Temperature.Warm)
+                    && !c.Leads.Any(l => l.Stage!.Kind == StageKind.Open && l.Temperature == Temperature.Hot)),
+                _ => q.Where(c => c.Leads.Any(l => l.Stage!.Kind == StageKind.Open)
+                    && c.Leads.Where(l => l.Stage!.Kind == StageKind.Open).All(l => l.Temperature == Temperature.Cool)),
+            };
+        }
+        if (optedOut is { } o) q = q.Where(c => (c.OptedOutAt != null) == o);
 
         var total = await q.CountAsync(ct);
         var items = await q.OrderBy(c => c.LastName).ThenBy(c => c.FirstName).ThenBy(c => c.Id)
             .Skip((number - 1) * size).Take(size)
             .Select(c => new ContactRow(c.Id, c.FirstName + " " + c.LastName, c.Email, c.Phone, c.Company, c.Source, c.Tags,
-                c.Leads.Count(l => l.Stage!.Kind == StageKind.Open), c.CreatedAt))
+                c.Leads.Count(l => l.Stage!.Kind == StageKind.Open), c.CreatedAt,
+                c.Leads.Any(l => l.Stage!.Kind == StageKind.Open && l.Temperature == Temperature.Hot) ? "Hot"
+                    : c.Leads.Any(l => l.Stage!.Kind == StageKind.Open && l.Temperature == Temperature.Warm) ? "Warm"
+                    : c.Leads.Any(l => l.Stage!.Kind == StageKind.Open) ? "Cool" : null,
+                c.OptedOutAt != null))
             .ToListAsync(ct);
         return Results.Ok(new Page<ContactRow>(items, total, number, size));
     }
@@ -81,7 +101,7 @@ public static class ContactEndpoints
     }
 
     private static async Task<IResult> Update(Guid id, ContactBody req, CrmDb db, WorkspaceAccess access, IAuditLog audit,
-        TimeProvider clock, CancellationToken ct)
+        TimeProvider clock, ScoringService scoring, CancellationToken ct)
     {
         if (!access.CanEdit) return CrmResults.Forbidden("Your role in this workspace is read-only.");
         if (Validate(req, access.DefaultCountry) is { } problem) return problem;
@@ -92,6 +112,7 @@ public static class ContactEndpoints
         Apply(c, req, access.DefaultCountry, clock.GetUtcNow().UtcDateTime);
         await db.SaveChangesAsync(ct);
         await audit.WriteAsync("Update", "Contact", c.Id.ToString(), access.AuditTag);
+        await scoring.RescoreContactAsync(id, ct);   // tags, email and phone feed the score
         var leads = await LeadEndpoints.Rows(db.Leads.AsNoTracking().Where(l => l.ContactId == id)
             .OrderByDescending(l => l.UpdatedAt)).ToListAsync(ct);
         return Results.Ok(ToDetail(c, leads));
@@ -99,7 +120,7 @@ public static class ContactEndpoints
 
     private static ContactDetail ToDetail(Contact c, IReadOnlyList<LeadRow> leads) =>
         new(c.Id, c.FirstName, c.LastName, c.Email, c.Phone, c.Company, c.Source, c.Tags, c.OwnerMemberId,
-            c.CreatedAt, c.UpdatedAt, leads);
+            c.CreatedAt, c.UpdatedAt, leads, c.TimeZone, c.OptedOutAt is not null);
 
     private static IResult? Validate(ContactBody req, string country)
     {

@@ -15,4 +15,9 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16" PrivateAssets="all" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Day 5: the tests check the scoring, send-check and AI guard-rail helpers directly -->
+    <InternalsVisibleTo Include="GrowthDesk.Crm.Tests" />
+  </ItemGroup>
+
 </Project>

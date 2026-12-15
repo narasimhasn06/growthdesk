@@ -1,5 +1,7 @@
+using GrowthDesk.Crm.Api.Consent;
 using GrowthDesk.Crm.Api.Data;
 using GrowthDesk.Crm.Api.Endpoints;
+using GrowthDesk.Crm.Api.Scoring;
 using GrowthDesk.Shared.Audit;
 using Microsoft.EntityFrameworkCore;
 
@@ -15,8 +17,11 @@ namespace GrowthDesk.Crm.Api.Intake;
 /// 6. a new lead goes to the member named in the payload, else the contact's existing owner,
 ///    else the next seat in round-robin order, else nobody;
 /// 7. every lead, kept or rejected, leaves one row in the intake log.
+/// Day 5: consent boxes ticked on the form are recorded with their source and time (step 4), and the lead is
+/// scored once it is saved (after step 7).
 /// Steps 3 to 7 run under a per-workspace lock, so two deliveries of one lead can't create two contacts.
-public sealed class IntakeService(CrmDb db, WorkspaceAccess access, IAuditLog audit, TimeProvider clock)
+public sealed class IntakeService(CrmDb db, WorkspaceAccess access, IAuditLog audit, TimeProvider clock,
+    ConsentService consent, ScoringService scoring)
 {
     public async Task<IntakeResult> ProcessAsync(IntakeLead input, IntakeChannel channel, IntakeSource? source, CancellationToken ct,
         bool auditEach = true)
@@ -87,6 +92,7 @@ public sealed class IntakeService(CrmDb db, WorkspaceAccess access, IAuditLog au
             contact.UpdatedAt = now;
             notes.Add(matches.Count > 1 ? $"Matched {matches.Count} contacts; used the email match." : "Matched an existing contact.");
         }
+        if (await RecordConsentAsync(contact, input, channel, source, externalId, now, ct) is { } consentNote) notes.Add(consentNote);
 
         // 5. pipeline and stage
         var pipelines = await db.Pipelines.Include(p => p.Stages).OrderByDescending(p => p.IsDefault).ThenBy(p => p.Position).ToListAsync(ct);
@@ -160,11 +166,39 @@ public sealed class IntakeService(CrmDb db, WorkspaceAccess access, IAuditLog au
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
 
+        // Rules score straight away; an AI reason (single leads only, not imports) follows in the background.
+        var scored = await scoring.RescoreLeadAsync(lead.Id, askAi: auditEach, ct);
+
         if (auditEach)
             await audit.WriteAsync("Intake", "Lead", lead.Id.ToString(),
                 $"{access.AuditTag} {channel.Channel} {outcome} -> {assignee?.DisplayName ?? "unassigned"}",
                 userId: source is null ? null : "intake", userEmail: source is null ? null : $"intake: {source.Name}");
-        return new IntakeResult(ev.Id, outcome.ToString(), ev.Reason, contact.Id, lead.Id, assignee?.DisplayName);
+        return new IntakeResult(ev.Id, outcome.ToString(), ev.Reason, contact.Id, lead.Id, assignee?.DisplayName,
+            scored?.Temperature.ToString());
+    }
+
+    /// Records the consent boxes ticked on this submission, on the channels the person gave an address for,
+    /// skipping channels already granted. A person who opted out and ticks the box again has opted back in.
+    private async Task<string?> RecordConsentAsync(Contact contact, IntakeLead input, IntakeChannel channel, IntakeSource? source,
+        string? externalId, DateTime now, CancellationToken ct)
+    {
+        var wanted = new List<ConsentChannel>();
+        if (input.ConsentAll) wanted.AddRange(ConsentService.BroadConsent(contact));
+        foreach (var name in input.ConsentChannels)
+            if (Enum.TryParse<ConsentChannel>(name, true, out var ch) && Enum.IsDefined(ch) && ConsentService.HasAddress(contact, ch))
+                wanted.Add(ch);
+        if (wanted.Count == 0) return null;
+
+        var latest = await consent.LatestAsync(contact.Id, ct);
+        var fresh = wanted.Distinct()
+            .Where(ch => !(latest.TryGetValue(ch, out var r) && r.Status == ConsentStatus.Granted))
+            .ToList();
+        if (fresh.Count == 0) return null;
+        var evidence = input.ConsentText is { } text
+            ? $"Agreed to: \"{Cut(text, 240)}\""
+            : "Consent box ticked on the submission" + (externalId is null ? "." : $" {Cut(externalId, 60)}.");
+        consent.Grant(contact, fresh, $"{source?.Name ?? channel.DefaultSource}: consent box", evidence, $"Intake ({channel.Channel})", now);
+        return $"Consent recorded: {string.Join(", ", fresh.Select(SendPolicy.Name))}.";
     }
 
     /// What an import would do, without saving: New, Merge (with a contact already here or an earlier row) or Skip.

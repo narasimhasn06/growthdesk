@@ -6,6 +6,7 @@ import { money, ws, type ContactRow, type LeadRow, type Page, type Pipeline, typ
 import { formatDate } from '../lib/format'
 import { WorkspaceGate, Field } from '../components/WorkspaceGate'
 import { Button, Card, Chip, EmptyState, ErrorNote, PageHeader, SkeletonRows, fieldClass } from '../components/ui'
+import { TemperatureChip } from '../components/Score'
 
 export default function PipelinePage() {
   return <WorkspaceGate>{info => <Board key={info.slug} info={info} />}</WorkspaceGate>
@@ -17,14 +18,16 @@ function Board({ info }: { info: WorkspaceInfo }) {
   const pipelines = useQuery({ queryKey: ['pipelines', info.slug], queryFn: () => api<Pipeline[]>(ws(info.slug, '/pipelines')) })
   const [pipelineId, setPipelineId] = useState<string | null>(null)
   const [assigned, setAssigned] = useState('')
+  const [temperature, setTemperature] = useState('')
   const [adding, setAdding] = useState(false)
   const pipeline = pipelines.data?.find(p => p.id === pipelineId) ?? pipelines.data?.[0]
 
   const params = new URLSearchParams()
   if (pipeline) params.set('pipelineId', pipeline.id)
   if (assigned) params.set('assigned', assigned)
+  if (temperature) params.set('temperature', temperature)
   const leads = useQuery({
-    queryKey: ['leads', info.slug, pipeline?.id, assigned],
+    queryKey: ['leads', info.slug, pipeline?.id, assigned, temperature],
     queryFn: () => api<LeadRow[]>(ws(info.slug, `/leads?${params}`)),
     enabled: !!pipeline,
   })
@@ -56,6 +59,13 @@ function Board({ info }: { info: WorkspaceInfo }) {
               <option value="unassigned">Unassigned</option>
             </select>
           )}
+          <select aria-label="Temperature" value={temperature} onChange={e => setTemperature(e.target.value)}
+            className="rounded-lg border border-line bg-surface px-2 py-1.5 text-sm">
+            <option value="">Hot, warm and cool</option>
+            <option value="Hot">Hot only</option>
+            <option value="Warm">Warm only</option>
+            <option value="Cool">Cool only</option>
+          </select>
         </div>
       )}
 
@@ -105,7 +115,9 @@ function LeadCard({ lead, pipeline, info }: { lead: LeadRow; pipeline: Pipeline;
     <li className="rounded-lg border border-line bg-surface p-3 shadow-sm">
       <Link to={`/leads/${lead.id}`} className="block text-sm font-medium hover:text-brand">{lead.title}</Link>
       <Link to={`/contacts/${lead.contactId}`} className="block text-label text-muted hover:text-brand">{lead.contactName}</Link>
+      {lead.stageKind === 'Open' && lead.scoreReason && <p className="mt-1 line-clamp-2 text-label text-muted" title={lead.scoreReason}>{lead.scoreReason}</p>}
       <div className="mt-2 flex flex-wrap items-center gap-2 text-label">
+        {lead.stageKind === 'Open' && <TemperatureChip temperature={lead.temperature} score={lead.score} />}
         {lead.value != null && <span className="font-medium">{money(lead.value, info.currency)}</span>}
         <span className="text-muted">{lead.assignedName ?? 'Unassigned'}</span>
         <span className="text-muted">· {formatDate(lead.stageChangedAt)}</span>

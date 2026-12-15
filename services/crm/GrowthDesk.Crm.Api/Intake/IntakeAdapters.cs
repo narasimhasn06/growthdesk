@@ -56,8 +56,28 @@ public static class IntakeAdapters
             Source = Str(b, "source", "lead_source", "leadSource"),
             // Honeypot: a field hidden from people that only bots fill in. "_gotcha" is the Formspree name.
             Spam = !trusted && (Str(b, "hp", "_gotcha", "honeypot") is not null),
+            ConsentAll = Yes(Str(b, "consent", "marketing_consent", "marketingConsent", "opt_in", "optIn", "subscribe")),
+            ConsentChannels = ChannelConsent(name => Str(b, name)),
+            ConsentText = Str(b, "consent_text", "consentText", "consent_wording"),
         };
     }
+
+    // ---- consent boxes (Day 5) ----
+
+    private static readonly (string Channel, string[] Names)[] ChannelBoxes =
+    [
+        ("Email", ["email_consent", "emailConsent", "email_opt_in"]),
+        ("Sms", ["sms_consent", "smsConsent", "text_consent", "sms_opt_in"]),
+        ("WhatsApp", ["whatsapp_consent", "whatsappConsent", "whatsapp_opt_in"]),
+        ("Call", ["call_consent", "callConsent", "phone_consent"]),
+    ];
+
+    private static List<string> ChannelConsent(Func<string, string?> read) =>
+        ChannelBoxes.Where(box => box.Names.Any(n => Yes(read(n)))).Select(box => box.Channel).ToList();
+
+    /// A ticked box arrives as true, "true", "yes", "on" (HTML checkbox), "1" or "agree".
+    internal static bool Yes(string? value) =>
+        value is not null && value.Trim().ToLowerInvariant() is "true" or "yes" or "y" or "on" or "1" or "checked" or "agree" or "agreed" or "i agree";
 
     // ---- quiz or calculator (e.g. "What's my home worth?") ----
 
@@ -151,8 +171,12 @@ public static class IntakeAdapters
             return null;
         }
 
+        var consentAll = Yes(Take("consent", "marketing_consent"));
+        var consentChannels = ChannelConsent(name => Take(name));
         var lead = new IntakeLead
         {
+            ConsentAll = consentAll,
+            ConsentChannels = consentChannels,
             FullName = Take("full_name"),
             FirstName = Take("first_name"),
             LastName = Take("last_name"),

@@ -1,4 +1,6 @@
+using GrowthDesk.Crm.Api.Consent;
 using GrowthDesk.Crm.Api.Intake;
+using GrowthDesk.Crm.Api.Scoring;
 using Microsoft.EntityFrameworkCore;
 
 namespace GrowthDesk.Crm.Api.Data;
@@ -76,6 +78,112 @@ public static class CrmSeeder
                 ws.Slug, ws.DefaultCountry, ws.RoutingMode, changed, unread);
         }
     }
+
+    /// Day 5, once for each workspace (its ScoringSetUpAt is still empty): starting scoring rules, the demo
+    /// consent history (grants with their source, and one opt-out per workspace), Falcon's families set to
+    /// Dubai's time zone (they live there but keep UK mobiles), then a first score for every open lead.
+    /// Safe on every start: a workspace that already has a ScoringSetUpAt is skipped.
+    public static async Task UpgradeToDay5Async(IServiceProvider services)
+    {
+        List<Guid> pending;
+        using (var scope = services.CreateScope())
+            pending = await scope.ServiceProvider.GetRequiredService<CrmDb>().Workspaces.AsNoTracking()
+                .Where(w => w.ScoringSetUpAt == null).Select(w => w.Id).ToListAsync();
+
+        foreach (var id in pending)
+        {
+            using var scope = services.CreateScope();
+            var sp = scope.ServiceProvider;
+            var db = sp.GetRequiredService<CrmDb>();
+            var access = sp.GetRequiredService<WorkspaceAccess>();
+            var consent = sp.GetRequiredService<ConsentService>();
+            var log = sp.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(CrmSeeder));
+            var now = sp.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime;
+            var ws = await db.Workspaces.SingleAsync(w => w.Id == id);
+            access.Set(ws, null, MemberRole.Manager);
+
+            var rules = 0;
+            if (!await db.ScoringRules.AnyAsync())
+            {
+                var defaults = DefaultRules.For(ws.Slug);
+                db.ScoringRules.AddRange(defaults);
+                rules = defaults.Count;
+            }
+
+            int people = 0, optOuts = 0, zones = 0;
+            if (DemoConsent.TryGetValue(ws.Slug, out var seeds) && !await db.Consents.AnyAsync())
+            {
+                var emails = seeds.Select(s => s.Email).ToList();
+                var contacts = await db.Contacts.Where(c => c.Email != null && emails.Contains(c.Email)).ToListAsync();
+                foreach (var s in seeds)
+                {
+                    var c = contacts.FirstOrDefault(x => x.Email == s.Email);
+                    if (c is null) continue;
+                    var at = now.AddDays(-s.DaysAgo);
+                    consent.Grant(c, s.Channels, s.Source, s.Evidence, "Demo seed", at);
+                    people++;
+                    if (s.OptOutOn is { } on)
+                    {
+                        consent.OptOut(c, on, s.OptOutSource!, null, "Demo seed", at.AddDays(s.OptOutAfterDays));
+                        optOuts++;
+                    }
+                }
+            }
+            if (ws.Slug == "falcon")
+                foreach (var c in await db.Contacts.Where(c => c.TimeZone == null && c.Phone != null && c.Phone.StartsWith("+44")).ToListAsync())
+                {
+                    c.TimeZone = "Asia/Dubai";
+                    zones++;
+                }
+
+            ws.ScoringSetUpAt = now;
+            await db.SaveChangesAsync();
+            db.ChangeTracker.Clear();
+            var scored = await sp.GetRequiredService<ScoringService>().RescoreOpenAsync(CancellationToken.None);
+            log.LogInformation("Day 5 upgrade of {Workspace}: {Rules} scoring rules, consent for {People} people ({OptOuts} opted out), {Zones} time zones set, {Scored} open leads scored",
+                ws.Slug, rules, people, optOuts, zones, scored);
+        }
+    }
+
+    private sealed record ConsentSeed(string Email, ConsentChannel[] Channels, string Source, string Evidence, int DaysAgo,
+        ConsentChannel? OptOutOn = null, string? OptOutSource = null, int OptOutAfterDays = 0);
+
+    private const string BoxText = "Ticked: \"Keep me updated about my enquiry by email and text. Reply STOP to opt out.\"";
+
+    // Invented consent history for the demo contacts above, matched by email.
+    private static readonly Dictionary<string, ConsentSeed[]> DemoConsent = new()
+    {
+        ["harbourline"] =
+        [
+            new("olivia.grant@example.com", [ConsentChannel.Email, ConsentChannel.Sms], "Homepage form consent box", BoxText, 38),
+            new("priya.shah@example.org", [ConsentChannel.Email, ConsentChannel.Sms, ConsentChannel.WhatsApp], "Meta lead ad consent question",
+                "Answered yes to \"May we contact you by email, text or WhatsApp?\"", 30),
+            new("aisha.rahman@example.org", [ConsentChannel.Email, ConsentChannel.Sms], "Valuation quiz consent box", BoxText, 3),
+            new("sophie.b@example.net", [ConsentChannel.Email, ConsentChannel.Sms], "Homepage form consent box", BoxText, 34,
+                ConsentChannel.Sms, "Replied STOP by SMS", 20),
+            new("hannah.cole@example.net", [ConsentChannel.Email], "Mortgage enquiry form", "Ticked: \"Email me about my mortgage enquiry.\"", 25),
+            new("emily.turner@example.org", [ConsentChannel.Email, ConsentChannel.Sms, ConsentChannel.Call], "Past client: signed form at completion",
+                "Paper consent form scanned to the client file", 39),
+        ],
+        ["northpaw"] =
+        [
+            new("jenna@pawsandco.example.com", [ConsentChannel.Email], "Wholesale enquiry form", "Ticked: \"Send me wholesale news and offers.\"", 33),
+            new("kevin.park@example.net", [ConsentChannel.Email, ConsentChannel.Sms], "Trade show sign-up sheet", "Signed sheet, Pet Expo stand 14", 30),
+            new("megan.doyle@example.net", [ConsentChannel.Email], "Shopify checkout opt-in", "Checked \"Email me with news and offers\" at checkout", 36,
+                ConsentChannel.Email, "Unsubscribe link in newsletter", 10),
+            new("luis.h@example.com", [ConsentChannel.Email, ConsentChannel.Sms], "Referral call, verbal", "Agreed on a call with Cara", 20),
+        ],
+        ["falcon"] =
+        [
+            new("omar.alfarsi@example.com", [ConsentChannel.WhatsApp, ConsentChannel.Sms], "WhatsApp chat: said yes to updates",
+                "Answered \"نعم\" (yes) to \"May we send you class updates?\"", 20),
+            new("layla.haddad@example.org", [ConsentChannel.WhatsApp], "WhatsApp chat: said yes to updates", "Answered yes to \"May we send you class updates?\"", 5),
+            new("james.carter@example.net", [ConsentChannel.Email, ConsentChannel.WhatsApp], "Website form consent box", BoxText, 15),
+            new("yousef.nasser@example.net", [ConsentChannel.WhatsApp], "WhatsApp chat: said yes to updates", "Answered yes to \"May we send you class updates?\"", 30,
+                ConsentChannel.WhatsApp, "Replied إيقاف (stop) on WhatsApp", 25),
+            new("grace.lim@example.com", [ConsentChannel.Email, ConsentChannel.Sms], "Paper form at the front desk", "Signed registration form, page 2", 10),
+        ],
+    };
 
     private static async Task SeedAsync(CrmDb db, WorkspaceAccess access, DateTime now, WorkspaceSeed seed)
     {

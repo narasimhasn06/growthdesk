@@ -243,9 +243,9 @@ public static class IntakeEndpoints
         return Results.Text(q["hub.challenge"].ToString(), "text/plain");
     }
 
-    private sealed record Found(Workspace? Workspace, IntakeSource? Source, IResult? Error);
+    internal sealed record Found(Workspace? Workspace, IntakeSource? Source, IResult? Error);
 
-    private static async Task<Found> FindSourceAsync(string slug, string? key, CrmDb db, CancellationToken ct)
+    internal static async Task<Found> FindSourceAsync(string slug, string? key, CrmDb db, CancellationToken ct)
     {
         var ws = await db.Workspaces.AsNoTracking().FirstOrDefaultAsync(w => w.Slug == slug.ToLowerInvariant(), ct);
         if (ws is null) return new(null, null, Results.Problem("Workspace not found.", statusCode: StatusCodes.Status404NotFound));

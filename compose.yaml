@@ -24,6 +24,11 @@ services:
       <<: *api-env
       ConnectionStrings__Crm: Host=postgres;Database=growthdesk;Username=growthdesk;Password=${POSTGRES_PASSWORD};SSL Mode=Disable
       Seed__DemoData: "true"                 # Day 3: seeds the three fictional workspaces once
+      # Day 5: optional AI one-line reasons for lead scores. Empty provider = rules-written reasons only.
+      Ai__Provider: ${AI_PROVIDER:-}
+      Ai__GeminiApiKey: ${GEMINI_API_KEY:-}
+      Ai__AnthropicApiKey: ${ANTHROPIC_API_KEY:-}
+      Ai__Model: ${AI_MODEL:-}
     depends_on: { postgres: { condition: service_healthy } }
 
   messaging-api:

@@ -23,8 +23,8 @@ Needs Docker Desktop, .NET 10 SDK and Node 22.
 | Folder | What it is |
 | --- | --- |
 | gateway/ | Sign-in, MFA, roles, rate limits, routing to the services |
-| services/crm/ | Workspaces, contacts, leads, pipelines (Day 3); lead intake, de-duplication, routing, CSV import (Day 4, [docs/intake.md](docs/intake.md)) |
-| services/messaging/ | Alert emails, problem reports; channels and consent from Day 5 |
+| services/crm/ | Workspaces, contacts, leads, pipelines (Day 3); lead intake, de-duplication, routing, CSV import (Day 4, [docs/intake.md](docs/intake.md)); lead scoring, consent, texting hours and the send outbox (Day 5, [docs/scoring-and-consent.md](docs/scoring-and-consent.md)) |
+| services/messaging/ | Alert emails, problem reports; the channels (email, SMS, WhatsApp, Telegram) from Day 6 |
 | shared/ | Audit log, auth, errors, logging, field encryption |
 | web/ | React + Vite + Tailwind app |
 | n8n/workflows/ | n8n lead-intake and error-handler workflows to import |
@@ -37,4 +37,4 @@ CI runs the .NET tests, the web lint and build, a Docker smoke test through the 
 
 ## Architecture
 
-See [ADR 0001](docs/adr/0001-architecture.md).
+See [ADR 0001](docs/adr/0001-architecture.md) and [ADR 0002](docs/adr/0002-consent-in-crm.md) (why consent lives in the CRM service).

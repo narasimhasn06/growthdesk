@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, apiPost, apiSend, type ApiError } from '../lib/api'
-import { money, ws, type LeadDetail, type Member, type Pipeline, type WorkspaceInfo } from '../lib/crm'
+import { money, ws, type LeadDetail, type LeadScore, type Member, type Pipeline, type WorkspaceInfo } from '../lib/crm'
+import { TemperatureChip } from '../components/Score'
 import { formatDateTime } from '../lib/format'
 import { Field, WorkspaceGate } from '../components/WorkspaceGate'
 import { Button, Card, Chip, EmptyState, ErrorNote, LinkButton, PageHeader, SkeletonRows, fieldClass } from '../components/ui'
@@ -75,6 +76,7 @@ function Lead({ info }: { info: WorkspaceInfo }) {
           ? <EditLead info={info} id={id} title={l.title} value={l.value} onSaved={done} />
           : <Card title="Details"><p className="text-sm text-muted">Your role here is read-only.</p></Card>}
       </div>
+      <ScoreCard info={info} id={id} stageKind={l.stageKind} />
       {notes && (
         <Card title="Notes">
           <p className="whitespace-pre-wrap text-sm">{notes}</p>
@@ -92,6 +94,51 @@ function Lead({ info }: { info: WorkspaceInfo }) {
         </ol>
       </Card>
     </section>
+  )
+}
+
+function ScoreCard({ info, id, stageKind }: { info: WorkspaceInfo; id: string; stageKind: string }) {
+  const qc = useQueryClient()
+  const key = ['lead-score', info.slug, id]
+  const score = useQuery({ queryKey: key, queryFn: () => api<LeadScore>(ws(info.slug, `/leads/${id}/score`)) })
+  const rescore = useMutation({
+    mutationFn: () => apiPost<LeadScore>(ws(info.slug, `/leads/${id}/rescore`)),
+    onSuccess: data => {
+      qc.setQueryData(key, data)
+      qc.invalidateQueries({ queryKey: ['lead', info.slug, id] })
+      qc.invalidateQueries({ queryKey: ['leads', info.slug] })
+      // an AI reason, when AI is on, arrives a few seconds later
+      setTimeout(() => qc.invalidateQueries({ queryKey: key }), 6000)
+    },
+  })
+  if (score.isLoading) return <Card title="Score"><SkeletonRows rows={2} /></Card>
+  if (score.error) return <Card title="Score"><ErrorNote message={(score.error as Error).message} /></Card>
+  const s = score.data!
+  const stale = s.liveScore !== s.score
+  return (
+    <Card title="Score">
+      <div className="space-y-3 text-sm">
+        <p className="flex flex-wrap items-center gap-2">
+          <TemperatureChip temperature={s.temperature} score={s.score} />
+          <span className="text-muted">Hot from {s.hotAt}, Warm from {s.warmAt}{stageKind !== 'Open' && ' · closed leads keep their last score'}</span>
+        </p>
+        {s.reason && (
+          <p>{s.reason}{' '}
+            <span className="text-label text-muted">({s.reasonBy === 'ai' ? 'written by AI from the rules below' : 'from the rules'}{s.scoredAt && `, ${formatDateTime(s.scoredAt)}`})</span>
+          </p>
+        )}
+        <div>
+          <p className="text-label text-muted">Rules matching now{stale && ` (would score ${s.liveScore}: press Rescore)`}</p>
+          {s.hits.length === 0 ? <p className="text-muted">None.</p> : (
+            <ul className="mt-1 flex flex-wrap gap-1">
+              {s.hits.map(h => <li key={h.label}><Chip tone={h.points >= 0 ? 'ok' : 'bad'}>{h.label} {h.points >= 0 ? '+' : ''}{h.points}</Chip></li>)}
+            </ul>
+          )}
+        </div>
+        {info.canEdit && <Button variant="quiet" disabled={rescore.isPending} onClick={() => rescore.mutate()}>{rescore.isPending ? 'Rescoring…' : 'Rescore'}</Button>}
+        {rescore.error && <ErrorNote message={(rescore.error as Error).message} />}
+      </div>
+    </Card>
   )
 }
 

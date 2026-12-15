@@ -17,6 +17,9 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
     public DbSet<LeadStageChange> StageChanges => Set<LeadStageChange>();
     public DbSet<IntakeSource> IntakeSources => Set<IntakeSource>();
     public DbSet<IntakeEvent> IntakeEvents => Set<IntakeEvent>();
+    public DbSet<ScoringRule> ScoringRules => Set<ScoringRule>();
+    public DbSet<ConsentRecord> Consents => Set<ConsentRecord>();
+    public DbSet<OutboundMessage> Outbound => Set<OutboundMessage>();
 
     // Read by the query filters at query time (EF parameterises DbContext properties).
     public Guid CurrentWorkspaceId => access.WorkspaceId;
@@ -38,6 +41,11 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
             e.Property(x => x.Currency).HasMaxLength(3);
             e.Property(x => x.DefaultCountry).HasMaxLength(2).HasDefaultValue("");
             e.Property(x => x.RoutingMode).HasConversion<string>().HasMaxLength(20).HasDefaultValue(RoutingMode.Manual);
+            // Day 5: defaults in the database too, so the migration fills the existing workspaces
+            e.Property(x => x.HotAt).HasDefaultValue(60);
+            e.Property(x => x.WarmAt).HasDefaultValue(30);
+            e.Property(x => x.TextingStartHour).HasDefaultValue(8);
+            e.Property(x => x.TextingEndHour).HasDefaultValue(20);
         });
 
         b.Entity<WorkspaceMember>(e =>
@@ -84,6 +92,7 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
             e.Property(x => x.Phone).HasMaxLength(32);
             e.Property(x => x.Company).HasMaxLength(120);
             e.Property(x => x.Source).HasMaxLength(40);
+            e.Property(x => x.TimeZone).HasMaxLength(64);
             e.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
             e.HasMany(x => x.Leads).WithOne(l => l.Contact).HasForeignKey(l => l.ContactId).OnDelete(DeleteBehavior.Restrict);
             e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId
@@ -101,6 +110,10 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
             e.Property(x => x.Source).HasMaxLength(40);
             e.Property(x => x.Notes).HasMaxLength(2000);
             e.Property(x => x.Value).HasPrecision(14, 2);
+            e.Property(x => x.Temperature).HasConversion<string>().HasMaxLength(10).HasDefaultValue(Temperature.Cool);
+            e.Property(x => x.ScoreReason).HasMaxLength(200);
+            e.Property(x => x.ScoreReasonBy).HasMaxLength(10);
+            e.HasIndex(x => new { x.WorkspaceId, x.Temperature });
             e.HasOne(x => x.Stage).WithMany().HasForeignKey(x => x.StageId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<Pipeline>().WithMany().HasForeignKey(x => x.PipelineId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.AssignedMember).WithMany().HasForeignKey(x => x.AssignedMemberId).OnDelete(DeleteBehavior.SetNull);
@@ -143,6 +156,44 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
             e.Property(x => x.Reason).HasMaxLength(200);
             e.Property(x => x.Summary).HasMaxLength(300);
             e.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
+        });
+
+        b.Entity<ScoringRule>(e =>
+        {
+            e.ToTable("scoring_rules");
+            e.HasIndex(x => new { x.WorkspaceId, x.Position });
+            e.Property(x => x.Kind).HasConversion<string>().HasMaxLength(30);
+            e.Property(x => x.Value).HasMaxLength(100);
+            e.Property(x => x.Label).HasMaxLength(60);
+            e.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
+        });
+
+        b.Entity<ConsentRecord>(e =>
+        {
+            e.ToTable("consent_records");
+            e.HasIndex(x => new { x.ContactId, x.Channel, x.At });
+            e.Property(x => x.Channel).HasConversion<string>().HasMaxLength(10);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(10);
+            e.Property(x => x.Source).HasMaxLength(80);
+            e.Property(x => x.Evidence).HasMaxLength(300);
+            e.Property(x => x.By).HasMaxLength(256);
+            e.HasOne<Contact>().WithMany().HasForeignKey(x => x.ContactId).OnDelete(DeleteBehavior.Cascade);
+            e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
+        });
+
+        b.Entity<OutboundMessage>(e =>
+        {
+            e.ToTable("outbound_messages");
+            e.HasIndex(x => new { x.Status, x.NotBefore });           // the send worker's query, across workspaces
+            e.HasIndex(x => new { x.ContactId, x.CreatedAt });
+            e.Property(x => x.Channel).HasConversion<string>().HasMaxLength(10);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(10);
+            e.Property(x => x.Body).HasMaxLength(1000);
+            e.Property(x => x.CreatedBy).HasMaxLength(256);
+            e.Property(x => x.Outcome).HasMaxLength(200);
+            e.HasOne<Contact>().WithMany().HasForeignKey(x => x.ContactId).OnDelete(DeleteBehavior.Cascade);
             e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
         });
     }

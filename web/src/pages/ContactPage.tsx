@@ -6,6 +6,8 @@ import { money, ws, type ContactBody, type ContactDetail, type WorkspaceInfo } f
 import { formatDate, formatPhone } from '../lib/format'
 import { WorkspaceGate } from '../components/WorkspaceGate'
 import { ContactForm } from '../components/ContactForm'
+import { ConsentCard } from '../components/ConsentCard'
+import { TemperatureChip } from '../components/Score'
 import { Button, Card, Chip, EmptyState, ErrorNote, LinkButton, PageHeader, SkeletonRows } from '../components/ui'
 
 export default function ContactPage() {
@@ -40,6 +42,7 @@ function Contact({ info }: { info: WorkspaceInfo }) {
     <section className="max-w-4xl space-y-4">
       <PageHeader title={`${c.firstName} ${c.lastName}`.trim()} subtitle={c.company ?? `Source: ${c.source}`}
         actions={info.canEdit && !editing && <Button variant="quiet" onClick={() => setEditing(true)}>Edit</Button>} />
+      {c.optedOut && <Chip tone="bad">Opted out: no messages on any channel</Chip>}
       <Card title="Details">
         {editing ? (
           <ContactForm
@@ -65,6 +68,7 @@ function Contact({ info }: { info: WorkspaceInfo }) {
               <li key={l.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
                 <Link to={`/leads/${l.id}`} className="font-medium hover:text-brand">{l.title}</Link>
                 <span className="flex flex-wrap items-center gap-2">
+                  {l.stageKind === 'Open' && <TemperatureChip temperature={l.temperature} score={l.score} />}
                   <Chip tone={kindTone[l.stageKind]}>{l.stageName}</Chip>
                   <span className="text-muted">{money(l.value, info.currency)}</span>
                   <span className="text-muted">{l.assignedName ?? 'Unassigned'}</span>
@@ -74,6 +78,7 @@ function Contact({ info }: { info: WorkspaceInfo }) {
           </ul>
         )}
       </Card>
+      <ConsentCard info={info} contactId={c.id} hasEmail={!!c.email} hasPhone={!!c.phone} />
     </section>
   )
 }

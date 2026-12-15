@@ -12,8 +12,10 @@ namespace GrowthDesk.Crm.Api.Endpoints;
 public sealed record WorkspaceCard(string Slug, string Name, string Industry, string TimeZone, string Currency,
     string MyRole, int Contacts, int OpenLeads);
 public sealed record WorkspaceInfo(string Slug, string Name, string Industry, string TimeZone, string Currency,
-    string MyRole, Guid? MemberId, bool CanEdit, bool CanManage, string DefaultCountry, string RoutingMode);
-public sealed record WorkspaceSettings(string? DefaultCountry, string? RoutingMode);
+    string MyRole, Guid? MemberId, bool CanEdit, bool CanManage, string DefaultCountry, string RoutingMode,
+    int TextingStartHour, int TextingEndHour);
+/// Day 5: texting hours are optional, so a Day 4 client that sends only country and routing keeps them as they are.
+public sealed record WorkspaceSettings(string? DefaultCountry, string? RoutingMode, int? TextingStartHour = null, int? TextingEndHour = null);
 public sealed record MemberDto(Guid Id, string Email, string DisplayName, string Role, bool Active, bool SignedIn);
 public sealed record NewMember(string? Email, string? DisplayName, string? Role);
 public sealed record MemberUpdate(string? Role, bool Active);
@@ -69,9 +71,10 @@ public static class WorkspaceEndpoints
 
     private static WorkspaceInfo ToInfo(Workspace ws, WorkspaceAccess access) =>
         new(ws.Slug, ws.Name, ws.Industry, ws.TimeZone, ws.Currency, access.Role.ToString(), access.MemberId,
-            access.CanEdit, access.CanManage, ws.DefaultCountry, ws.RoutingMode.ToString());
+            access.CanEdit, access.CanManage, ws.DefaultCountry, ws.RoutingMode.ToString(),
+            ws.TextingStartHour, ws.TextingEndHour);
 
-    /// Day 4: the country phones are read in, and how intake assigns new leads.
+    /// Day 4: the country phones are read in, and how intake assigns new leads. Day 5: texting hours.
     private static async Task<IResult> UpdateSettings(WorkspaceSettings req, CrmDb db, WorkspaceAccess access, IAuditLog audit,
         CancellationToken ct)
     {
@@ -83,11 +86,18 @@ public static class WorkspaceEndpoints
             return CrmResults.Invalid("routingMode", "Choose Manual or RoundRobin.");
 
         var ws = await db.Workspaces.SingleAsync(w => w.Id == access.WorkspaceId, ct);
-        var before = $"{ws.DefaultCountry}/{ws.RoutingMode}";
+        var start = req.TextingStartHour ?? ws.TextingStartHour;
+        var end = req.TextingEndHour ?? ws.TextingEndHour;
+        if (start is < 0 or > 23 || end is < 1 or > 24 || end - start < 4)
+            return CrmResults.Invalid("textingStartHour", "Texting hours need a start from 0 to 23 and an end at least 4 hours later, up to 24.");
+        var before = $"{ws.DefaultCountry}/{ws.RoutingMode}/{ws.TextingStartHour}-{ws.TextingEndHour}";
         ws.DefaultCountry = country;
         ws.RoutingMode = routing;
+        ws.TextingStartHour = start;
+        ws.TextingEndHour = end;
         await db.SaveChangesAsync(ct);
-        await audit.WriteAsync("Update", "Workspace", ws.Id.ToString(), $"{access.AuditTag} settings {before} -> {country}/{routing}");
+        await audit.WriteAsync("Update", "Workspace", ws.Id.ToString(),
+            $"{access.AuditTag} settings {before} -> {country}/{routing}/{start}-{end}");
         return Results.Ok(ToInfo(ws, access));
     }
 

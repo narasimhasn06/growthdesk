@@ -7,6 +7,7 @@ import { formatPhone } from '../lib/format'
 import { WorkspaceGate } from '../components/WorkspaceGate'
 import { ContactForm } from '../components/ContactForm'
 import { Button, Card, Chip, EmptyState, ErrorNote, LinkButton, PageHeader, SkeletonRows, fieldClass } from '../components/ui'
+import { TemperatureChip } from '../components/Score'
 
 const PAGE_SIZE = 25
 
@@ -17,14 +18,18 @@ export default function ContactsPage() {
 function Contacts({ info }: { info: WorkspaceInfo }) {
   const [search, setSearch] = useState('')
   const [tag, setTag] = useState('')
+  const [temperature, setTemperature] = useState('')
+  const [optedOut, setOptedOut] = useState('')
   const [page, setPage] = useState(1)
   const [adding, setAdding] = useState(false)
   const q = new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE) })
   if (search.trim()) q.set('search', search.trim())
   if (tag) q.set('tag', tag)
+  if (temperature) q.set('temperature', temperature)
+  if (optedOut) q.set('optedOut', optedOut)
   const tags = useQuery({ queryKey: ['tags', info.slug], queryFn: () => api<TagCount[]>(ws(info.slug, '/tags')) })
   const list = useQuery({
-    queryKey: ['contacts', info.slug, search.trim(), tag, page, PAGE_SIZE],
+    queryKey: ['contacts', info.slug, search.trim(), tag, temperature, optedOut, page, PAGE_SIZE],
     queryFn: () => api<Page<ContactRow>>(ws(info.slug, `/contacts?${q}`)),
     placeholderData: prev => prev,
   })
@@ -47,11 +52,23 @@ function Contacts({ info }: { info: WorkspaceInfo }) {
           <option value="">All tags</option>
           {tags.data?.map(t => <option key={t.tag} value={t.tag}>{t.tag} ({t.contacts})</option>)}
         </select>
+        <select aria-label="Filter by temperature" className={`${fieldClass} !w-auto`} value={temperature} onChange={e => { setTemperature(e.target.value); setPage(1) }}>
+          <option value="">Any temperature</option>
+          <option value="Hot">Hot</option>
+          <option value="Warm">Warm</option>
+          <option value="Cool">Cool</option>
+        </select>
+        <select aria-label="Filter by opt-out" className={`${fieldClass} !w-auto`} value={optedOut} onChange={e => { setOptedOut(e.target.value); setPage(1) }}>
+          <option value="">Opted out or not</option>
+          <option value="true">Opted out</option>
+          <option value="false">Not opted out</option>
+        </select>
       </div>
       {list.error && <ErrorNote message={(list.error as Error).message} />}
       {list.isLoading && <SkeletonRows rows={5} />}
       {list.data && list.data.total === 0 && (
-        <EmptyState title={search || tag ? 'No contacts match' : 'No contacts yet'} hint={search || tag ? 'Try part of a name, the email domain or another tag.' : undefined} />
+        <EmptyState title={search || tag || temperature || optedOut ? 'No contacts match' : 'No contacts yet'}
+          hint={search || tag || temperature || optedOut ? 'Try part of a name, the email domain or another filter.' : undefined} />
       )}
       {list.data && list.data.total > 0 && (
         <Card>
@@ -59,7 +76,7 @@ function Contacts({ info }: { info: WorkspaceInfo }) {
             <table className="w-full text-sm">
               <thead className="text-left text-label text-muted">
                 <tr><th className="py-2 pr-3">Name</th><th className="py-2 pr-3">Email</th><th className="py-2 pr-3">Phone</th>
-                  <th className="py-2 pr-3">Tags</th><th className="py-2 pr-3 text-right">Open leads</th></tr>
+                  <th className="py-2 pr-3">Tags</th><th className="py-2 pr-3">Lead</th><th className="py-2 pr-3 text-right">Open leads</th></tr>
               </thead>
               <tbody>
                 {list.data.items.map(c => (
@@ -71,6 +88,10 @@ function Contacts({ info }: { info: WorkspaceInfo }) {
                     <td className="py-2 pr-3"><span className="flex flex-wrap gap-1">{c.tags.map(t => (
                       <button key={t} type="button" onClick={() => { setTag(t); setPage(1) }} aria-label={`Show contacts tagged ${t}`}><Chip>{t}</Chip></button>
                     ))}</span></td>
+                    <td className="py-2 pr-3"><span className="flex flex-wrap gap-1">
+                      <TemperatureChip temperature={c.temperature} />
+                      {c.optedOut && <Chip tone="bad">Opted out</Chip>}
+                    </span></td>
                     <td className="py-2 pr-3 text-right">{c.openLeads}</td>
                   </tr>
                 ))}

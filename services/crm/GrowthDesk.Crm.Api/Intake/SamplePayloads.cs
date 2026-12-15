@@ -6,6 +6,7 @@ namespace GrowthDesk.Crm.Api.Intake;
 /// Fixed on purpose: the first send creates a contact, a second send shows de-duplication
 /// (a merge for forms and quizzes, a Duplicate for Zillow and Meta, which carry their own lead ids).
 /// Phones are in the UK and US drama ranges, written with +country so every workspace reads them the same.
+/// Day 5: the form sample ticks the general consent box (with its wording) and the quiz sample the SMS box.
 public static class SamplePayloads
 {
     public static string For(IntakeKind kind) => kind switch
@@ -18,7 +19,8 @@ public static class SamplePayloads
               "name": "Oscar Lane",
               "email": "oscar.lane@example.net",
               "phone": "+44 7700 900151",
-              "answers": { "Property type": "Semi-detached", "Bedrooms": "3", "Timeline": "0-3 months" }
+              "answers": { "Property type": "Semi-detached", "Bedrooms": "3", "Timeline": "0-3 months" },
+              "sms_consent": true
             }
             """,
         IntakeKind.Zillow => """
@@ -73,7 +75,9 @@ public static class SamplePayloads
               "phone": "+44 7700 900150",
               "message": "Hi, I'd like a valuation for my 2-bed flat near the station.",
               "tags": ["website"],
-              "utm_source": "google"
+              "utm_source": "google",
+              "consent": "yes",
+              "consent_text": "Keep me updated about my enquiry by email and text. Reply STOP to opt out."
             }
             """,
     };

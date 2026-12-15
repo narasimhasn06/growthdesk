@@ -20,6 +20,11 @@ public sealed record IntakeLead
     public string? ExternalId { get; init; }        // the sender's id, for retries
     public string? Source { get; init; }            // label shown on the contact and lead; else the channel's
     public bool Spam { get; init; }                 // honeypot field filled in
+    // Day 5: consent given on the form. ConsentAll is a general "keep me updated" box (email, SMS and WhatsApp
+    // for the addresses they gave); ConsentChannels are channel boxes; ConsentText is the wording they agreed to.
+    public bool ConsentAll { get; init; }
+    public IReadOnlyList<string> ConsentChannels { get; init; } = [];
+    public string? ConsentText { get; init; }
 }
 
 /// Who sent it. Channel is the short name in the intake log; DefaultSource is the label on the contact.
@@ -38,4 +43,5 @@ public sealed record IntakeChannel(string Channel, string DefaultSource, string 
 }
 
 /// The answer for one lead. Ids are null when nothing was saved.
-public sealed record IntakeResult(long? EventId, string Outcome, string? Reason, Guid? ContactId, Guid? LeadId, string? AssignedTo);
+public sealed record IntakeResult(long? EventId, string Outcome, string? Reason, Guid? ContactId, Guid? LeadId, string? AssignedTo,
+    string? Temperature = null);

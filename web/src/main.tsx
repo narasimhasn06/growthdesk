@@ -14,6 +14,7 @@ import LeadPage from './pages/LeadPage'
 import WorkspacePage from './pages/WorkspacePage'
 import IntakePage from './pages/IntakePage'
 import ImportPage from './pages/ImportPage'
+import ScoringPage from './pages/ScoringPage'
 import './index.css'
 
 const router = createBrowserRouter([
@@ -29,6 +30,7 @@ const router = createBrowserRouter([
       { path: '/workspace', element: <WorkspacePage /> },
       { path: '/intake', element: <IntakePage /> },
       { path: '/import', element: <ImportPage /> },
+      { path: '/scoring', element: <ScoringPage /> },
       { path: '/settings', element: <SettingsPage /> },
     ],
   },

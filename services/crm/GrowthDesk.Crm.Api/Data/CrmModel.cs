@@ -28,6 +28,13 @@ public sealed class Workspace
     public string DefaultCountry { get; set; } = "";   // ISO 3166 code; phones typed without +country use it (Day 4)
     public RoutingMode RoutingMode { get; set; } = RoutingMode.Manual;
     public DateTime CreatedAt { get; set; }
+    // Day 5: a lead scoring at least HotAt is Hot, at least WarmAt is Warm, else Cool.
+    public int HotAt { get; set; } = 60;
+    public int WarmAt { get; set; } = 30;
+    // Day 5: texts, WhatsApp, Telegram and calls only between these hours in the contact's own time zone.
+    public int TextingStartHour { get; set; } = 8;
+    public int TextingEndHour { get; set; } = 20;
+    public DateTime? ScoringSetUpAt { get; set; }   // set once the Day 5 start-up step has given it rules and consent
 }
 
 public sealed class WorkspaceMember : IWorkspaceOwned
@@ -75,6 +82,8 @@ public sealed class Contact : IWorkspaceOwned
     public string Source { get; set; } = "Manual";
     public List<string> Tags { get; set; } = [];
     public Guid? OwnerMemberId { get; set; }        // a seat sees contacts it owns or has a lead for
+    public string? TimeZone { get; set; }           // Day 5: IANA id when set by hand; else guessed from the phone, else the workspace's
+    public DateTime? OptedOutAt { get; set; }       // Day 5: last opt-out, cleared when the person gives consent again
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
     public List<Lead> Leads { get; set; } = [];
@@ -98,6 +107,12 @@ public sealed class Lead : IWorkspaceOwned
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
     public DateTime StageChangedAt { get; set; }
+    // Day 5 scoring: 0 to 100 from the workspace's rules, the band it falls in, and one line saying why.
+    public int Score { get; set; }
+    public Temperature Temperature { get; set; } = Temperature.Cool;
+    public string? ScoreReason { get; set; }
+    public string? ScoreReasonBy { get; set; }      // "rules" or "ai"
+    public DateTime? ScoredAt { get; set; }
 }
 
 /// Where outside leads come from. Each source has its own secret key; the webhook finds the source by the
@@ -152,4 +167,65 @@ public sealed class LeadStageChange : IWorkspaceOwned
     public Guid ToStageId { get; set; }
     public DateTime At { get; set; }
     public string By { get; set; } = "";
+}
+
+// ---- Day 5: scoring ----
+
+public enum Temperature { Cool, Warm, Hot }
+
+/// What a scoring rule looks at. Text values are compared without regard to case;
+/// NotesContain and SourceContains accept alternatives separated by | ("asap|this month|urgent").
+public enum ScoreRuleKind { SourceContains, HasTag, NotesContain, ValueAtLeast, HasEmail, HasPhone, CreatedWithinDays }
+
+public sealed class ScoringRule : IWorkspaceOwned
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid WorkspaceId { get; set; }
+    public ScoreRuleKind Kind { get; set; }
+    public string Value { get; set; } = "";         // tag, words, amount or days; empty for HasEmail and HasPhone
+    public int Points { get; set; }                 // -50 to +50
+    public string Label { get; set; } = "";         // how the rule reads in a lead's reason: "Wants to sell"
+    public bool Active { get; set; } = true;
+    public int Position { get; set; }
+}
+
+// ---- Day 5: consent and quiet hours ----
+
+public enum ConsentChannel { Email, Sms, WhatsApp, Telegram, Call }
+public enum ConsentStatus { Granted, Withdrawn }
+
+/// Append-only consent history. The latest row per channel is that channel's status; no row means no consent.
+/// An opt-out on any channel writes a Withdrawn row for every channel, so one STOP stops everything.
+public sealed class ConsentRecord : IWorkspaceOwned
+{
+    public long Id { get; set; }
+    public Guid WorkspaceId { get; set; }
+    public Guid ContactId { get; set; }
+    public ConsentChannel Channel { get; set; }
+    public ConsentStatus Status { get; set; }
+    public string Source { get; set; } = "";        // where it came from: "Homepage form checkbox", "Replied STOP by SMS"
+    public string? Evidence { get; set; }           // what proves it: the form's wording, a message id, who heard it
+    public DateTime At { get; set; }
+    public string By { get; set; } = "";            // the person who recorded it, or "Intake (form)", "Keyword"
+}
+
+/// Queued: waiting for the send worker. Deferred: outside texting hours, waits for NotBefore.
+/// Sent: handed to the channel (a dry run until the senders arrive on Day 6). Blocked: no consent, opted out
+/// or no address, checked again just before sending. Failed: the channel refused it.
+public enum OutboundStatus { Queued, Deferred, Sent, Blocked, Failed }
+
+public sealed class OutboundMessage : IWorkspaceOwned
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid WorkspaceId { get; set; }
+    public Guid ContactId { get; set; }
+    public ConsentChannel Channel { get; set; }
+    public string Body { get; set; } = "";
+    public OutboundStatus Status { get; set; }
+    public DateTime NotBefore { get; set; }         // UTC; the worker leaves it alone until then
+    public DateTime CreatedAt { get; set; }
+    public string CreatedBy { get; set; } = "";
+    public DateTime? DoneAt { get; set; }
+    public string? Outcome { get; set; }            // why it was deferred, blocked or failed, or how it was sent
+    public int Attempts { get; set; }
 }

@@ -24,6 +24,54 @@ namespace GrowthDesk.Crm.Api.Data.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("GrowthDesk.Crm.Api.Data.ConsentRecord", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("At")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("By")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<string>("Channel")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<Guid>("ContactId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Evidence")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ContactId", "Channel", "At");
+
+                    b.ToTable("consent_records", "crm");
+                });
+
             modelBuilder.Entity("GrowthDesk.Crm.Api.Data.Contact", b =>
                 {
                     b.Property<Guid>("Id")
@@ -51,6 +99,9 @@ namespace GrowthDesk.Crm.Api.Data.Migrations
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)");
 
+                    b.Property<DateTime?>("OptedOutAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<Guid?>("OwnerMemberId")
                         .HasColumnType("uuid");
 
@@ -66,6 +117,10 @@ namespace GrowthDesk.Crm.Api.Data.Migrations
                     b.PrimitiveCollection<List<string>>("Tags")
                         .IsRequired()
                         .HasColumnType("text[]");
+
+                    b.Property<string>("TimeZone")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -226,6 +281,20 @@ namespace GrowthDesk.Crm.Api.Data.Migrations
                     b.Property<Guid>("PipelineId")
                         .HasColumnType("uuid");
 
+                    b.Property<int>("Score")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ScoreReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("ScoreReasonBy")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<DateTime?>("ScoredAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Source")
                         .IsRequired()
                         .HasMaxLength(40)
@@ -236,6 +305,13 @@ namespace GrowthDesk.Crm.Api.Data.Migrations
 
                     b.Property<Guid>("StageId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("Temperature")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasDefaultValue("Cool");
 
                     b.Property<string>("Title")
                         .IsRequired()
@@ -265,6 +341,8 @@ namespace GrowthDesk.Crm.Api.Data.Migrations
                     b.HasIndex("WorkspaceId", "AssignedMemberId");
 
                     b.HasIndex("WorkspaceId", "StageId");
+
+                    b.HasIndex("WorkspaceId", "Temperature");
 
                     b.ToTable("leads", "crm");
                 });
@@ -304,6 +382,63 @@ namespace GrowthDesk.Crm.Api.Data.Migrations
                     b.ToTable("lead_stage_changes", "crm");
                 });
 
+            modelBuilder.Entity("GrowthDesk.Crm.Api.Data.OutboundMessage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<string>("Channel")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<Guid>("ContactId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<DateTime?>("DoneAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("NotBefore")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Outcome")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ContactId", "CreatedAt");
+
+                    b.HasIndex("Status", "NotBefore");
+
+                    b.ToTable("outbound_messages", "crm");
+                });
+
             modelBuilder.Entity("GrowthDesk.Crm.Api.Data.Pipeline", b =>
                 {
                     b.Property<Guid>("Id")
@@ -329,6 +464,46 @@ namespace GrowthDesk.Crm.Api.Data.Migrations
                     b.HasIndex("WorkspaceId");
 
                     b.ToTable("pipelines", "crm");
+                });
+
+            modelBuilder.Entity("GrowthDesk.Crm.Api.Data.ScoringRule", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<int>("Points")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Value")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("WorkspaceId", "Position");
+
+                    b.ToTable("scoring_rules", "crm");
                 });
 
             modelBuilder.Entity("GrowthDesk.Crm.Api.Data.Stage", b =>
@@ -384,6 +559,11 @@ namespace GrowthDesk.Crm.Api.Data.Migrations
                         .HasColumnType("character varying(2)")
                         .HasDefaultValue("");
 
+                    b.Property<int>("HotAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(60);
+
                     b.Property<string>("Industry")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -401,15 +581,33 @@ namespace GrowthDesk.Crm.Api.Data.Migrations
                         .HasColumnType("character varying(20)")
                         .HasDefaultValue("Manual");
 
+                    b.Property<DateTime?>("ScoringSetUpAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Slug")
                         .IsRequired()
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)");
 
+                    b.Property<int>("TextingEndHour")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(20);
+
+                    b.Property<int>("TextingStartHour")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(8);
+
                     b.Property<string>("TimeZone")
                         .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
+
+                    b.Property<int>("WarmAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(30);
 
                     b.HasKey("Id");
 
@@ -571,6 +769,15 @@ namespace GrowthDesk.Crm.Api.Data.Migrations
                     b.ToTable("error_log", "crm");
                 });
 
+            modelBuilder.Entity("GrowthDesk.Crm.Api.Data.ConsentRecord", b =>
+                {
+                    b.HasOne("GrowthDesk.Crm.Api.Data.Contact", null)
+                        .WithMany()
+                        .HasForeignKey("ContactId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("GrowthDesk.Crm.Api.Data.Contact", b =>
                 {
                     b.HasOne("GrowthDesk.Crm.Api.Data.Workspace", null)
@@ -644,7 +851,25 @@ namespace GrowthDesk.Crm.Api.Data.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("GrowthDesk.Crm.Api.Data.OutboundMessage", b =>
+                {
+                    b.HasOne("GrowthDesk.Crm.Api.Data.Contact", null)
+                        .WithMany()
+                        .HasForeignKey("ContactId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("GrowthDesk.Crm.Api.Data.Pipeline", b =>
+                {
+                    b.HasOne("GrowthDesk.Crm.Api.Data.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GrowthDesk.Crm.Api.Data.ScoringRule", b =>
                 {
                     b.HasOne("GrowthDesk.Crm.Api.Data.Workspace", null)
                         .WithMany()
