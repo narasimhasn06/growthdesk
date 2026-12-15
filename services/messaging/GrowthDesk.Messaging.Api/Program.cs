@@ -30,6 +30,16 @@ builder.Services.Configure<WhatsAppOptions>(builder.Configuration.GetSection("Wh
 builder.Services.Configure<TelegramOptions>(builder.Configuration.GetSection("Telegram"));
 builder.Services.Configure<ElevenLabsOptions>(builder.Configuration.GetSection("ElevenLabs"));
 builder.Services.AddHttpClient("slack", c => c.Timeout = TimeSpan.FromSeconds(5));
+
+// Day 6: channels. Sends for the CRM's outbox, receives the providers' webhooks and reads the IMAP mailbox.
+builder.Services.Configure<ChannelsOptions>(builder.Configuration.GetSection("Channels"));
+builder.Services.Configure<ImapOptions>(builder.Configuration.GetSection("Imap"));
+builder.Services.Configure<CrmOptions>(builder.Configuration.GetSection("Crm"));
+builder.Services.AddHttpClient(ChannelDispatcher.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(20));
+builder.Services.AddHttpClient(CrmClient.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(15));
+builder.Services.AddScoped<ChannelDispatcher>();
+builder.Services.AddSingleton<CrmClient>();
+builder.Services.AddHostedService<ImapPoller>();
 builder.Services.AddScoped<MailSender>();
 builder.Services.AddHostedService<AlertWorker>();
 
@@ -44,6 +54,7 @@ app.UseAuthorization();
 app.MapGet("/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
 app.MapNotificationEndpoints();
 app.MapSupportEndpoints();
+app.MapChannelEndpoints();
 
 using (var scope = app.Services.CreateScope())
     await scope.ServiceProvider.GetRequiredService<MessagingDb>().Database.MigrateAsync();

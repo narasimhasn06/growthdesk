@@ -13,21 +13,33 @@ public sealed record SendDecision(SendVerdict Verdict, string Reason, DateTime? 
 /// 3. texts, WhatsApp, Telegram and calls only go out between TextingStartHour and TextingEndHour in the
 ///    contact's own time zone; outside them the message is Deferred to the next start, never dropped.
 /// Email has no quiet hours. Pure, so tests can pin the clock and the zone.
+///
+/// Day 6, replies: when the person wrote to us on this channel in the last 24 hours (ReplyWindow), a reply needs
+/// no consent record, because they started the conversation; a Withdrawn record still blocks it. When they wrote
+/// in the last 30 minutes (LiveWindow), they are in the conversation now, so texting hours don't hold the reply back.
 public static class SendPolicy
 {
+    public static readonly TimeSpan ReplyWindow = TimeSpan.FromHours(24);
+    public static readonly TimeSpan LiveWindow = TimeSpan.FromMinutes(30);
+
     public static bool HasQuietHours(ConsentChannel channel) => channel != ConsentChannel.Email;
 
     public static SendDecision Decide(ConsentChannel channel, ConsentStatus? consent, bool hasAddress, TimeZoneInfo zone,
-        int startHour, int endHour, DateTime nowUtc)
+        int startHour, int endHour, DateTime nowUtc, DateTime? lastInboundUtc = null)
     {
         if (!hasAddress) return new(SendVerdict.Blocked, NoAddress(channel), null);
-        if (consent is null) return new(SendVerdict.Blocked, $"No {Name(channel)} consent on record.", null);
         if (consent == ConsentStatus.Withdrawn) return new(SendVerdict.Blocked, $"{Name(channel)} consent withdrawn (opted out).", null);
-        if (!HasQuietHours(channel)) return new(SendVerdict.Allowed, "Consent on record; email has no quiet hours.", null);
+        var since = lastInboundUtc is { } last ? Utc(nowUtc) - Utc(last) : (TimeSpan?)null;
+        var replying = since is { } s && s >= TimeSpan.Zero - TimeSpan.FromMinutes(5) && s <= ReplyWindow;
+        if (consent is null && !replying) return new(SendVerdict.Blocked, $"No {Name(channel)} consent on record.", null);
+        var basis = consent is null ? $"Replying to their {Name(channel)} message from {Ago(since!.Value)}" : "Consent on record";
+        if (!HasQuietHours(channel)) return new(SendVerdict.Allowed, $"{basis}; email has no quiet hours.", null);
+        if (replying && since!.Value <= LiveWindow)
+            return new(SendVerdict.Allowed, $"{basis}; they wrote {Ago(since.Value)}, so texting hours don't apply.", null);
 
         var local = TimeZoneInfo.ConvertTimeFromUtc(Utc(nowUtc), zone);
         if (InWindow(local, startHour, endHour))
-            return new(SendVerdict.Allowed, $"Consent on record; {local:HH:mm} is inside texting hours.", null);
+            return new(SendVerdict.Allowed, $"{basis}; {local:HH:mm} is inside texting hours.", null);
 
         var next = NextWindowStartUtc(nowUtc, zone, startHour, endHour);
         var nextLocal = TimeZoneInfo.ConvertTimeFromUtc(next, zone);
@@ -58,10 +70,15 @@ public static class SendPolicy
         _ => "Email",
     };
 
+    /// "5 minutes ago", "3 hours ago".
+    internal static string Ago(TimeSpan t) => t.TotalMinutes < 1 ? "just now"
+        : t.TotalMinutes < 60 ? $"{(int)t.TotalMinutes} minute{((int)t.TotalMinutes == 1 ? "" : "s")} ago"
+        : $"{(int)t.TotalHours} hour{((int)t.TotalHours == 1 ? "" : "s")} ago";
+
     private static string NoAddress(ConsentChannel c) => c switch
     {
         ConsentChannel.Email => "No email address for this contact.",
-        ConsentChannel.Telegram => "No Telegram chat linked to this contact yet (linking comes with the inbox, Day 6).",
+        ConsentChannel.Telegram => "No Telegram chat linked to this contact yet: it links when they message the bot.",
         _ => "No phone number for this contact.",
     };
 

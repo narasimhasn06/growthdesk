@@ -2,6 +2,7 @@ using System.Security.Claims;
 using System.Text.Json;
 using GrowthDesk.Crm.Api.Consent;
 using GrowthDesk.Crm.Api.Data;
+using GrowthDesk.Crm.Api.Inbox;
 using GrowthDesk.Crm.Api.Intake;
 using GrowthDesk.Shared.Audit;
 using Microsoft.EntityFrameworkCore;
@@ -128,7 +129,7 @@ public static class ConsentEndpoints
 
         consent.OptOut(c, ch, source, req.Evidence, Who(user));
         c.UpdatedAt = clock.GetUtcNow().UtcDateTime;
-        var cancelled = await BlockWaitingAsync(db, c.Id, clock, ct);
+        var cancelled = await consent.BlockWaitingAsync(c.Id, ct);
         await db.SaveChangesAsync(ct);
         await audit.WriteAsync("OptOut", "Contact", c.Id.ToString(), $"{access.AuditTag} on {ch}; every channel withdrawn; {cancelled} waiting messages blocked");
         return Results.Ok(await ViewAsync(c, db, consent, clock, ct));
@@ -166,7 +167,7 @@ public static class ConsentEndpoints
     /// Queues a message through the consent and quiet-hours check. Blocked messages are kept (status Blocked,
     /// with the reason), so the contact's history shows what was refused and why.
     private static async Task<IResult> Queue(Guid id, NewMessage req, CrmDb db, WorkspaceAccess access, ConsentService consent,
-        IAuditLog audit, ClaimsPrincipal user, TimeProvider clock, CancellationToken ct)
+        InboxService inbox, IAuditLog audit, ClaimsPrincipal user, TimeProvider clock, CancellationToken ct)
     {
         if (!access.CanEdit) return CrmResults.Forbidden("Your role in this workspace is read-only.");
         var c = await db.Contacts.FirstOrDefaultAsync(x => x.Id == id, ct);
@@ -177,7 +178,8 @@ public static class ConsentEndpoints
         if (body.Length is < 1 or > 1000) return CrmResults.Invalid("body", "Write a message of up to 1,000 characters.");
 
         var now = clock.GetUtcNow().UtcDateTime;
-        var (decision, _, _) = await consent.CheckAsync(c, ch, now, ct);
+        var lastIn = await consent.LastInboundAsync(c.Id, ch, ct);   // Day 6: a reply to someone who just wrote in
+        var (decision, _, _) = await consent.CheckAsync(c, ch, now, ct, lastIn);
         var m = new OutboundMessage
         {
             ContactId = c.Id, Channel = ch, Body = body, CreatedAt = now, CreatedBy = Who(user),
@@ -192,6 +194,7 @@ public static class ConsentEndpoints
             DoneAt = decision.Verdict == SendVerdict.Blocked ? now : null,
         };
         db.Outbound.Add(m);
+        await inbox.AttachAsync(m, c, ct);   // Day 6: it shows in their conversation too
         await db.SaveChangesAsync(ct);
         await audit.WriteAsync("Queue", "Message", m.Id.ToString(), $"{access.AuditTag} {ch} {m.Status}");
         return Results.Created($"/api/crm/w/{access.Slug}/contacts/{id}/messages",
@@ -244,28 +247,13 @@ public static class ConsentEndpoints
                 IntakeAdapters.Str(body, "messageId", "message_id", "sid") is { } mid ? $"Message id {Cut(mid, 100)}" : null,
                 $"Keyword via {source.Name}");
             c.UpdatedAt = clock.GetUtcNow().UtcDateTime;
-            await BlockWaitingAsync(db, c.Id, clock, ct);
+            await consent.BlockWaitingAsync(c.Id, ct);
         }
         await db.SaveChangesAsync(ct);
         foreach (var c in contacts)
             await audit.WriteAsync("OptOut", "Contact", c.Id.ToString(), $"{access.AuditTag} keyword on {channel}",
                 userId: "intake", userEmail: $"intake: {source.Name}");
         return Results.Ok(new { matched = true, optedOut = contacts.Count });
-    }
-
-    /// Messages still waiting for this contact are blocked straight away (the worker would block them anyway).
-    private static async Task<int> BlockWaitingAsync(CrmDb db, Guid contactId, TimeProvider clock, CancellationToken ct)
-    {
-        var waiting = await db.Outbound.Where(m => m.ContactId == contactId
-            && (m.Status == OutboundStatus.Queued || m.Status == OutboundStatus.Deferred)).ToListAsync(ct);
-        var now = clock.GetUtcNow().UtcDateTime;
-        foreach (var m in waiting)
-        {
-            m.Status = OutboundStatus.Blocked;
-            m.Outcome = "Not sent: the person opted out while it was waiting.";
-            m.DoneAt = now;
-        }
-        return waiting.Count;
     }
 
     private static string Who(ClaimsPrincipal user) => user.FindFirstValue("name") ?? user.FindFirstValue("email") ?? "system";

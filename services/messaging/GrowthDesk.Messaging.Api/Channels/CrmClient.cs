@@ -1,0 +1,41 @@
+using System.Net.Http.Json;
+using System.Text.Json;
+using GrowthDesk.Shared.Security;
+using Microsoft.Extensions.Options;
+
+namespace GrowthDesk.Messaging.Api.Channels;
+
+/// Hands inbound messages and receipts to the CRM service, which files them in the contact's conversation
+/// (ADR 0003). Throws when the CRM can't be reached, so the webhook answers 502 and the provider tries again.
+public sealed class CrmClient(IHttpClientFactory http, IOptions<CrmOptions> crm, IConfiguration config, ILogger<CrmClient> log)
+{
+    public const string HttpClientName = "crm";
+
+    public bool IsConfigured => !string.IsNullOrWhiteSpace(crm.Value.BaseUrl) && InternalKey.IsUsable(config[InternalKey.ConfigKey]);
+
+    /// The CRM's answer: Added, Duplicate or Ignored, with a reason.
+    public async Task<string> FileAsync(Inbound message, CancellationToken ct)
+    {
+        var answer = await PostAsync("/internal/inbox/inbound", message, ct);
+        var outcome = answer is { } a && a.TryGetProperty("outcome", out var o) ? o.GetString() ?? "?" : "?";
+        var reason = answer is { } b && b.TryGetProperty("reason", out var r) ? r.GetString() : null;
+        log.LogInformation("{Channel} message {Id} from {From}: {Outcome} ({Reason})",
+            message.Channel, message.ExternalId, ChannelDispatcher.Mask(message.From), outcome, reason);
+        return outcome;
+    }
+
+    public async Task ReceiptAsync(Receipt receipt, CancellationToken ct) =>
+        await PostAsync("/internal/inbox/status", receipt, ct);
+
+    private async Task<JsonElement?> PostAsync<T>(string path, T body, CancellationToken ct)
+    {
+        if (!IsConfigured) throw new InvalidOperationException("Crm:BaseUrl or Internal:Key is not set, so inbound messages can't be filed.");
+        using var req = new HttpRequestMessage(HttpMethod.Post, crm.Value.BaseUrl.TrimEnd('/') + path) { Content = JsonContent.Create(body) };
+        req.Headers.Add(InternalKey.Header, config[InternalKey.ConfigKey]);
+        using var res = await http.CreateClient(HttpClientName).SendAsync(req, ct);
+        if (!res.IsSuccessStatusCode)
+            throw new HttpRequestException($"The CRM service answered {(int)res.StatusCode} for {path}.");
+        var text = await res.Content.ReadAsStringAsync(ct);
+        return string.IsNullOrWhiteSpace(text) ? null : JsonDocument.Parse(text).RootElement.Clone();
+    }
+}

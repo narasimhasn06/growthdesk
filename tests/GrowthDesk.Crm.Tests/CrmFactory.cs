@@ -12,12 +12,14 @@ namespace GrowthDesk.Crm.Tests;
 public sealed class CrmFactory : WebApplicationFactory<Program>
 {
     private const string SigningKey = "test-only-signing-key-at-least-32-bytes-long!";
+    public const string InternalKey = "test-only-internal-key-0123456789";   // Day 6: the Messaging service's calls
 
     public CrmFactory()
     {
         // environment variables are read when the service builds its configuration
         Environment.SetEnvironmentVariable("Jwt__SigningKey", SigningKey);
         Environment.SetEnvironmentVariable("Seed__DemoData", "true");
+        Environment.SetEnvironmentVariable("Internal__Key", InternalKey);   // no Messaging:BaseUrl, so sends stay dry runs
         Environment.SetEnvironmentVariable("ConnectionStrings__Crm",
             Environment.GetEnvironmentVariable("TEST_DB")
             ?? throw new InvalidOperationException("Set TEST_DB to a Postgres connection string for growthdesk_test."));

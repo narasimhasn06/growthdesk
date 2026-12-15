@@ -1,10 +1,12 @@
 using GrowthDesk.Crm.Api.Data;
+using GrowthDesk.Crm.Api.Inbox;
 using Microsoft.EntityFrameworkCore;
 
 namespace GrowthDesk.Crm.Api.Consent;
 
-/// Hands one message to its channel and says what happened. Day 5 has only the dry run below;
-/// Day 6 adds Brevo (email), Twilio (SMS) and the Meta Cloud API (WhatsApp) behind this same interface.
+/// Hands one message to its channel and says what happened. Day 5's dry run is below; Day 6's ChannelSender
+/// (Inbox/ChannelSender.cs) hands it to the Messaging service: Brevo, Twilio, the Meta Cloud API and Telegram.
+/// It throws ChannelRefusedException when the provider refuses it, ChannelUnavailableException when it can't be reached.
 public interface IOutboundSender
 {
     Task<string> SendAsync(Contact contact, OutboundMessage message, CancellationToken ct);
@@ -16,7 +18,9 @@ public sealed class DryRunSender(ILogger<DryRunSender> log) : IOutboundSender
     {
         var to = message.Channel == ConsentChannel.Email ? MaskEmail(contact.Email) : MaskPhone(contact.Phone);
         log.LogInformation("Dry run: {Channel} message {Id} to {To} not sent", message.Channel, message.Id, to);
-        return Task.FromResult($"Dry run: would have sent by {SendPolicy.Name(message.Channel)} to {to}. Real sending starts on Day 6.");
+        return Task.FromResult(message.Channel == ConsentChannel.Call
+            ? $"Dry run: calls are made by the voice agent (Days 10–16), not the outbox. Would have called {to}."
+            : $"Dry run: would have sent by {SendPolicy.Name(message.Channel)} to {to} (the Messaging service is not connected).");
     }
 
     internal static string MaskEmail(string? email) =>
@@ -56,6 +60,7 @@ public sealed class OutboxProcessor(IServiceScopeFactory scopes, ILogger<OutboxP
             sp.GetRequiredService<WorkspaceAccess>().Set(ws, null, MemberRole.Manager);
             var consent = sp.GetRequiredService<ConsentService>();
             var sender = sp.GetRequiredService<IOutboundSender>();
+            var inbox = sp.GetRequiredService<InboxService>();
 
             foreach (var (_, id) in group)
             {
@@ -70,7 +75,8 @@ public sealed class OutboxProcessor(IServiceScopeFactory scopes, ILogger<OutboxP
                 }
                 else
                 {
-                    var (decision, _, _) = await consent.CheckAsync(contact, msg.Channel, nowUtc, ct);
+                    var lastIn = await consent.LastInboundAsync(contact.Id, msg.Channel, ct);
+                    var (decision, _, _) = await consent.CheckAsync(contact, msg.Channel, nowUtc, ct, lastIn);
                     switch (decision.Verdict)
                     {
                         case SendVerdict.Blocked:
@@ -83,6 +89,14 @@ public sealed class OutboxProcessor(IServiceScopeFactory scopes, ILogger<OutboxP
                             break;
                         default:
                             try { Finish(msg, OutboundStatus.Sent, await sender.SendAsync(contact, msg, ct), nowUtc); }
+                            catch (ChannelUnavailableException ex) when (msg.Attempts < MaxAttempts)
+                            {
+                                // Day 6: the Messaging service is restarting or down; try again in a couple of minutes.
+                                log.LogWarning("Message {Id} not sent yet (attempt {Attempt}): {Reason}", msg.Id, msg.Attempts, ex.Message);
+                                msg.Status = OutboundStatus.Queued;
+                                msg.NotBefore = nowUtc.AddMinutes(2);
+                                msg.Outcome = Cut($"Attempt {msg.Attempts} failed, trying again: {ex.Message}");
+                            }
                             catch (Exception ex) when (ex is not OperationCanceledException)
                             {
                                 log.LogWarning("Message {Id} not sent: {Reason}", msg.Id, ex.Message);
@@ -91,12 +105,15 @@ public sealed class OutboxProcessor(IServiceScopeFactory scopes, ILogger<OutboxP
                             break;
                     }
                 }
+                await inbox.SyncAsync(msg, contact, ct);   // Day 6: the conversation copy follows
                 await db.SaveChangesAsync(ct);
                 done++;
             }
         }
         return done;
     }
+
+    private const int MaxAttempts = 5;
 
     private static void Finish(OutboundMessage m, OutboundStatus status, string outcome, DateTime now)
     {

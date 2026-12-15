@@ -1,0 +1,328 @@
+using System.Security.Claims;
+using System.Security.Cryptography;
+using GrowthDesk.Crm.Api.Consent;
+using GrowthDesk.Crm.Api.Data;
+using GrowthDesk.Crm.Api.Inbox;
+using GrowthDesk.Crm.Api.Intake;
+using GrowthDesk.Shared.Audit;
+using Microsoft.EntityFrameworkCore;
+
+namespace GrowthDesk.Crm.Api.Endpoints;
+
+public sealed record ConversationRow(Guid Id, Guid ContactId, string ContactName, string? Company, string Status,
+    string LastChannel, string LastDirection, string LastPreview, DateTime LastMessageAt, DateTime? LastInboundAt, int Unread,
+    Guid? AssignedMemberId, string? AssignedTo, string? Temperature, int? Score, bool OptedOut, IReadOnlyList<string> Channels);
+public sealed record ConversationList(IReadOnlyList<ConversationRow> Items, int Total, int Unread);
+public sealed record InboxMessageView(Guid Id, string Direction, string Channel, string? Subject, string Body, string Status,
+    string? Detail, DateTime At, DateTime? StatusAt, string By);
+public sealed record ReplyOption(string Channel, string Verdict, string Reason, DateTime? NotBefore);
+public sealed record ConversationContact(Guid Id, string Name, string? Email, string? Phone, bool TelegramLinked,
+    string? Company, string Source, IReadOnlyList<string> Tags, bool OptedOut);
+public sealed record ConversationView(ConversationRow Conversation, ConversationContact Contact,
+    IReadOnlyList<InboxMessageView> Messages, IReadOnlyList<ReplyOption> ReplyOptions);
+public sealed record ReplyBody(string? Channel, string? Body, string? Subject);
+public sealed record ReplyResult(InboxMessageView Message, string Verdict, string Reason, DateTime? NotBefore);
+public sealed record ConversationStatusBody(string? Status);
+public sealed record ConversationAssignBody(Guid? MemberId);
+public sealed record InboxChannelRow(Guid Id, string Channel, string Address, string Label, bool Active, DateTime CreatedAt);
+public sealed record InboxChannelBody(string? Address, string? Label, bool? Active);
+public sealed record SimulateBody(string? Channel, string? From, string? Name, string? Text, string? Subject);
+
+/// Day 6: the unified inbox's API, used by Day 7's inbox screen. One conversation per contact; a seat sees the
+/// conversations of its own contacts and those assigned to it; a viewer reads only.
+public static class InboxEndpoints
+{
+    public static void MapInboxEndpoints(this RouteGroupBuilder w)
+    {
+        w.MapGet("/inbox/conversations", List);
+        w.MapGet("/inbox/conversations/{id:guid}", Get);
+        w.MapPost("/inbox/conversations/{id:guid}/reply", Reply);
+        w.MapPost("/inbox/conversations/{id:guid}/read", MarkRead);
+        w.MapPut("/inbox/conversations/{id:guid}/status", SetStatus);
+        w.MapPut("/inbox/conversations/{id:guid}/assignee", Assign);
+        w.MapGet("/contacts/{id:guid}/conversation", ForContact);
+        w.MapPost("/contacts/{id:guid}/conversation", StartForContact);
+        w.MapGet("/inbox/channels", Channels);
+        w.MapPut("/inbox/channels/{channel}", SaveChannel);
+        w.MapPost("/inbox/simulate", Simulate);
+    }
+
+    // ---- conversations ----
+
+    private static async Task<IResult> List(CrmDb db, string? status, string? channel, bool? unread, string? search, int? take,
+        CancellationToken ct)
+    {
+        var q = db.Conversations.AsNoTracking();
+        if (string.IsNullOrWhiteSpace(status) || status.Equals("open", StringComparison.OrdinalIgnoreCase))
+            q = q.Where(c => c.Status == ConversationStatus.Open);
+        else if (status.Equals("closed", StringComparison.OrdinalIgnoreCase))
+            q = q.Where(c => c.Status == ConversationStatus.Closed);
+        else if (!status.Equals("all", StringComparison.OrdinalIgnoreCase))
+            return CrmResults.Invalid("status", "Use open, closed or all.");
+        if (!string.IsNullOrWhiteSpace(channel))
+        {
+            if (!ChannelMap.TryParse(channel, out var ch)) return CrmResults.Invalid("channel", "Use Email, Sms, WhatsApp, Telegram or WebChat.");
+            q = q.Where(c => db.InboxMessages.Any(m => m.ConversationId == c.Id && m.Channel == ch));
+        }
+        if (unread == true) q = q.Where(c => c.Unread > 0);
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var s = $"%{search.Trim().Replace("%", "").Replace("_", "")}%";
+            q = q.Where(c => EF.Functions.ILike(c.Contact!.FirstName + " " + c.Contact.LastName, s)
+                || EF.Functions.ILike(c.Contact.Email ?? "", s) || EF.Functions.ILike(c.Contact.Phone ?? "", s)
+                || EF.Functions.ILike(c.LastPreview, s));
+        }
+        var total = await q.CountAsync(ct);
+        var unreadCount = await q.CountAsync(c => c.Unread > 0, ct);
+        var ids = await q.OrderByDescending(c => c.LastMessageAt).Take(Math.Clamp(take ?? 50, 1, 200)).Select(c => c.Id).ToListAsync(ct);
+        return Results.Ok(new ConversationList(await RowsAsync(db, ids, ct), total, unreadCount));
+    }
+
+    /// The list rows, newest first, with each contact's hottest open lead and the channels used in the thread.
+    internal static async Task<List<ConversationRow>> RowsAsync(CrmDb db, List<Guid> ids, CancellationToken ct)
+    {
+        var raw = await db.Conversations.AsNoTracking().Where(c => ids.Contains(c.Id)).Select(c => new
+        {
+            c.Id, c.ContactId, c.Contact!.FirstName, c.Contact.LastName, c.Contact.Company, c.Status, c.LastChannel,
+            c.LastDirection, c.LastPreview, c.LastMessageAt, c.LastInboundAt, c.Unread, c.AssignedMemberId,
+            AssignedTo = db.Members.Where(m => m.Id == c.AssignedMemberId).Select(m => m.DisplayName).FirstOrDefault(),
+            Hottest = c.Contact.Leads.Where(l => l.Stage!.Kind == StageKind.Open).OrderByDescending(l => l.Score)
+                .Select(l => new { l.Temperature, l.Score }).FirstOrDefault(),
+            OptedOut = c.Contact.OptedOutAt != null,
+            Channels = db.InboxMessages.Where(m => m.ConversationId == c.Id).Select(m => m.Channel).Distinct().ToList(),
+        }).ToListAsync(ct);
+        return raw.OrderByDescending(r => r.LastMessageAt).Select(r => new ConversationRow(r.Id, r.ContactId,
+            $"{r.FirstName} {r.LastName}".Trim(), r.Company, r.Status.ToString(), r.LastChannel.ToString(), r.LastDirection.ToString(),
+            r.LastPreview, r.LastMessageAt, r.LastInboundAt, r.Unread, r.AssignedMemberId, r.AssignedTo,
+            r.Hottest?.Temperature.ToString(), r.Hottest?.Score, r.OptedOut,
+            r.Channels.OrderBy(c => c).Select(c => c.ToString()).ToList())).ToList();
+    }
+
+    private static async Task<IResult> Get(Guid id, CrmDb db, InboxService inbox, ConsentService consent, TimeProvider clock,
+        CancellationToken ct)
+    {
+        var view = await ViewAsync(id, db, inbox, consent, clock, ct);
+        return view is null ? CrmResults.NotFound("Conversation") : Results.Ok(view);
+    }
+
+    internal static async Task<ConversationView?> ViewAsync(Guid id, CrmDb db, InboxService inbox, ConsentService consent,
+        TimeProvider clock, CancellationToken ct)
+    {
+        var rows = await RowsAsync(db, [id], ct);
+        if (rows.Count == 0) return null;
+        var c = await db.Contacts.AsNoTracking().FirstAsync(x => x.Id == rows[0].ContactId, ct);
+        var messages = await db.InboxMessages.AsNoTracking().Where(m => m.ConversationId == id)
+            .OrderByDescending(m => m.At).Take(100)
+            .Select(m => new InboxMessageView(m.Id, m.Direction.ToString(), m.Channel.ToString(), m.Subject, m.Body,
+                m.Status.ToString(), m.Detail, m.At, m.StatusAt, m.By))
+            .ToListAsync(ct);
+        messages.Reverse();
+
+        var now = clock.GetUtcNow().UtcDateTime;
+        var options = new List<ReplyOption>();
+        foreach (var ch in new[] { MessageChannel.Email, MessageChannel.Sms, MessageChannel.WhatsApp, MessageChannel.Telegram })
+        {
+            var cc = ChannelMap.ToConsent(ch)!.Value;
+            var (d, _, _) = await consent.CheckAsync(c, cc, now, ct, await consent.LastInboundAsync(c.Id, cc, ct));
+            options.Add(new ReplyOption(ch.ToString(), d.Verdict.ToString(), d.Reason, d.NotBeforeUtc));
+        }
+        var chatOpen = await inbox.OpenChatAsync(c.Id, now, ct);
+        options.Add(new ReplyOption(nameof(MessageChannel.WebChat), chatOpen ? "Allowed" : "Blocked",
+            chatOpen ? "Their chat window was open in the last 24 hours." : "They have no web chat open in the last 24 hours.", null));
+
+        return new ConversationView(rows[0],
+            new ConversationContact(c.Id, $"{c.FirstName} {c.LastName}".Trim(), c.Email, c.Phone, c.TelegramChatId is not null,
+                c.Company, c.Source, c.Tags, c.OptedOutAt is not null),
+            messages, options);
+    }
+
+    private static async Task<IResult> Reply(Guid id, ReplyBody req, CrmDb db, WorkspaceAccess access, InboxService inbox,
+        IAuditLog audit, ClaimsPrincipal user, CancellationToken ct)
+    {
+        if (!access.CanEdit) return CrmResults.Forbidden("Your role in this workspace is read-only.");
+        var conversation = await db.Conversations.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (conversation is null) return CrmResults.NotFound("Conversation");
+        var contact = await db.Contacts.FirstAsync(x => x.Id == conversation.ContactId, ct);
+
+        MessageChannel channel;
+        if (string.IsNullOrWhiteSpace(req.Channel)) channel = conversation.LastChannel;   // answer where they last wrote
+        else if (!ChannelMap.TryParse(req.Channel, out channel))
+            return CrmResults.Invalid("channel", "Choose Email, Sms, WhatsApp, Telegram or WebChat.");
+        var body = req.Body?.Trim() ?? "";
+        var max = InboxText.MaxBody(channel);
+        if (body.Length < 1 || body.Length > max) return CrmResults.Invalid("body", $"Write a message of up to {max:N0} characters.");
+        string? subject = null;
+        if (channel == MessageChannel.Email)
+        {
+            subject = req.Subject?.Trim();
+            if (string.IsNullOrEmpty(subject))
+            {
+                var last = await db.InboxMessages.AsNoTracking()
+                    .Where(m => m.ConversationId == id && m.Channel == MessageChannel.Email && m.Subject != null)
+                    .OrderByDescending(m => m.At).Select(m => m.Subject).FirstOrDefaultAsync(ct);
+                subject = last is null ? null : last.StartsWith("Re:", StringComparison.OrdinalIgnoreCase) ? last : "Re: " + last;
+            }
+            if (subject is { Length: > 200 }) return CrmResults.Invalid("subject", "Use up to 200 characters.");
+        }
+
+        var (message, decision) = await inbox.ReplyAsync(conversation, contact, channel, body, subject, Who(user), ct);
+        await audit.WriteAsync("Reply", "Conversation", id.ToString(), $"{access.AuditTag} {channel} {message.Status}");
+        return Results.Ok(new ReplyResult(ToView(message), decision.Verdict.ToString(), decision.Reason, decision.NotBeforeUtc));
+    }
+
+    private static async Task<IResult> MarkRead(Guid id, CrmDb db, WorkspaceAccess access, CancellationToken ct)
+    {
+        if (!access.CanEdit) return CrmResults.Forbidden("Your role in this workspace is read-only.");
+        var conversation = await db.Conversations.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (conversation is null) return CrmResults.NotFound("Conversation");
+        conversation.Unread = 0;
+        await db.SaveChangesAsync(ct);
+        return Results.NoContent();
+    }
+
+    private static async Task<IResult> SetStatus(Guid id, ConversationStatusBody req, CrmDb db, WorkspaceAccess access,
+        IAuditLog audit, CancellationToken ct)
+    {
+        if (!access.CanEdit) return CrmResults.Forbidden("Your role in this workspace is read-only.");
+        if (!Enum.TryParse<ConversationStatus>(req.Status, true, out var status) || !Enum.IsDefined(status))
+            return CrmResults.Invalid("status", "Use Open or Closed.");
+        var conversation = await db.Conversations.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (conversation is null) return CrmResults.NotFound("Conversation");
+        conversation.Status = status;
+        if (status == ConversationStatus.Closed) conversation.Unread = 0;
+        await db.SaveChangesAsync(ct);
+        await audit.WriteAsync("Update", "Conversation", id.ToString(), $"{access.AuditTag} {status}");
+        return Results.NoContent();
+    }
+
+    private static async Task<IResult> Assign(Guid id, ConversationAssignBody req, CrmDb db, WorkspaceAccess access, IAuditLog audit,
+        CancellationToken ct)
+    {
+        if (!access.CanManage) return CrmResults.Forbidden("Only a workspace manager can assign conversations.");
+        var conversation = await db.Conversations.FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (conversation is null) return CrmResults.NotFound("Conversation");
+        if (req.MemberId is { } mid && !await db.Members.AnyAsync(m => m.Id == mid && m.Active && m.Role != MemberRole.Viewer, ct))
+            return CrmResults.Invalid("memberId", "Choose an active manager or seat in this workspace.");
+        conversation.AssignedMemberId = req.MemberId;
+        // A seat only sees contacts it owns or has a lead for, so the thread's contact comes with it.
+        if (req.MemberId is { } owner && await db.Contacts.FirstOrDefaultAsync(c => c.Id == conversation.ContactId, ct) is { } contact)
+            contact.OwnerMemberId = owner;
+        await db.SaveChangesAsync(ct);
+        await audit.WriteAsync("Assign", "Conversation", id.ToString(), $"{access.AuditTag} to {req.MemberId?.ToString() ?? "nobody"}");
+        return Results.NoContent();
+    }
+
+    private static async Task<IResult> ForContact(Guid id, CrmDb db, CancellationToken ct)
+    {
+        if (!await db.Contacts.AnyAsync(c => c.Id == id, ct)) return CrmResults.NotFound("Contact");
+        var cid = await db.Conversations.Where(c => c.ContactId == id).Select(c => (Guid?)c.Id).FirstOrDefaultAsync(ct);
+        return Results.Ok(new { conversationId = cid });
+    }
+
+    /// Opens (or finds) the conversation for a contact, so the team can write first.
+    private static async Task<IResult> StartForContact(Guid id, CrmDb db, WorkspaceAccess access, InboxService inbox, CancellationToken ct)
+    {
+        if (!access.CanEdit) return CrmResults.Forbidden("Your role in this workspace is read-only.");
+        var contact = await db.Contacts.FirstOrDefaultAsync(c => c.Id == id, ct);
+        if (contact is null) return CrmResults.NotFound("Contact");
+        var conversation = await inbox.GetOrCreateConversationAsync(contact, ct);
+        await db.SaveChangesAsync(ct);
+        return Results.Ok(new { conversationId = conversation.Id });
+    }
+
+    // ---- channels ----
+
+    private static async Task<IResult> Channels(CrmDb db, CancellationToken ct) =>
+        Results.Ok(await db.InboxChannels.AsNoTracking().OrderBy(c => c.Channel).ThenBy(c => c.CreatedAt)
+            .Select(c => new InboxChannelRow(c.Id, c.Channel.ToString(), c.Address, c.Label, c.Active, c.CreatedAt))
+            .ToListAsync(ct));
+
+    /// Sets the workspace's identity on one channel: the mailbox address, the Twilio number, the WhatsApp phone number
+    /// id, the Telegram bot ("bot") or a new web chat key ("new"). An address can belong to one workspace only.
+    private static async Task<IResult> SaveChannel(string channel, InboxChannelBody req, CrmDb db, WorkspaceAccess access,
+        IAuditLog audit, TimeProvider clock, CancellationToken ct)
+    {
+        if (!access.CanManage) return CrmResults.Forbidden("Only a workspace manager can change the inbox channels.");
+        if (!ChannelMap.TryParse(channel, out var ch)) return CrmResults.Invalid("channel", "Use Email, Sms, WhatsApp, Telegram or WebChat.");
+        var existing = await db.InboxChannels.Where(c => c.Channel == ch).OrderBy(c => c.CreatedAt).FirstOrDefaultAsync(ct);
+        string? address = existing?.Address;
+        if (req.Address is not null)
+        {
+            address = NormalizeAddress(ch, req.Address, access.DefaultCountry);
+            if (address is null) return CrmResults.Invalid("address", AddressHint(ch));
+        }
+        if (address is null) return CrmResults.Invalid("address", AddressHint(ch));
+        if (await db.InboxChannels.IgnoreQueryFilters()
+                .AnyAsync(c => c.Channel == ch && c.Address == address && c.Id != (existing == null ? Guid.Empty : existing.Id), ct))
+            return CrmResults.Conflict("That address is already used by a channel in another workspace (or this one).");
+        var label = req.Label?.Trim();
+        if (label is { Length: > 80 }) return CrmResults.Invalid("label", "Use up to 80 characters.");
+
+        if (existing is null)
+        {
+            existing = new InboxChannel { Channel = ch, CreatedAt = clock.GetUtcNow().UtcDateTime };
+            db.InboxChannels.Add(existing);
+        }
+        existing.Address = address;
+        existing.Label = string.IsNullOrEmpty(label) ? (existing.Label.Length > 0 ? existing.Label : ChannelMap.Name(ch)) : label;
+        existing.Active = req.Active ?? existing.Active;
+        await db.SaveChangesAsync(ct);
+        await audit.WriteAsync("Update", "InboxChannel", existing.Id.ToString(), $"{access.AuditTag} {ch} {(existing.Active ? "on" : "off")}");
+        return Results.Ok(new InboxChannelRow(existing.Id, ch.ToString(), existing.Address, existing.Label, existing.Active, existing.CreatedAt));
+    }
+
+    internal static string? NormalizeAddress(MessageChannel ch, string raw, string defaultCountry)
+    {
+        var a = raw.Trim();
+        switch (ch)
+        {
+            case MessageChannel.Email:
+                return IntakeService.CleanEmail(a);
+            case MessageChannel.Sms:
+                return PhoneNumbers.Normalize(a, defaultCountry);
+            case MessageChannel.WhatsApp:
+                return a.Length is >= 5 and <= 20 && a.All(char.IsAsciiDigit) ? a : null;   // Meta's phone number id
+            case MessageChannel.Telegram:
+                return a.Equals("bot", StringComparison.OrdinalIgnoreCase) ? "bot" : null;     // one bot per deployment
+            default:
+                if (a.Equals("new", StringComparison.OrdinalIgnoreCase)) return NewWidgetKey();
+                return a.StartsWith("wk_", StringComparison.Ordinal) && a.Length is >= 19 and <= 40
+                    && a[3..].All(c => char.IsAsciiLetterOrDigit(c)) ? a : null;
+        }
+    }
+
+    public static string NewWidgetKey() => "wk_" + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(12));
+
+    private static string AddressHint(MessageChannel ch) => ch switch
+    {
+        MessageChannel.Email => "Give the mailbox's email address.",
+        MessageChannel.Sms => "Give the Twilio number, e.g. +447700900999.",
+        MessageChannel.WhatsApp => "Give the WhatsApp phone number id from Meta's API setup page (digits only).",
+        MessageChannel.Telegram => "Use \"bot\": the one Telegram bot set in TELEGRAM_BOT_TOKEN.",
+        _ => "Use \"new\" for a new widget key.",
+    };
+
+    // ---- demo ----
+
+    /// Files a made-up inbound message exactly as a webhook would, for demos and testing without the providers.
+    private static async Task<IResult> Simulate(SimulateBody req, CrmDb db, WorkspaceAccess access, InboxService inbox,
+        IAuditLog audit, CancellationToken ct)
+    {
+        if (!access.CanManage) return CrmResults.Forbidden("Only a workspace manager can simulate messages.");
+        if (!ChannelMap.TryParse(req.Channel, out var ch) || ch == MessageChannel.WebChat)
+            return CrmResults.Invalid("channel", "Use Email, Sms, WhatsApp or Telegram (web chat has its own demo page).");
+        if (string.IsNullOrWhiteSpace(req.From)) return CrmResults.Invalid("from", "Say who it is from: an email, a phone number or a Telegram chat id.");
+        if (string.IsNullOrWhiteSpace(req.Text) || req.Text.Length > 4000) return CrmResults.Invalid("text", "Write the message, up to 4,000 characters.");
+        var account = await db.InboxChannels.AsNoTracking().Where(c => c.Channel == ch).Select(c => c.Address).FirstOrDefaultAsync(ct);
+        var ws = await db.Workspaces.AsNoTracking().SingleAsync(w => w.Id == access.WorkspaceId, ct);
+        var result = await inbox.ReceiveAsync(ws, new InboundMessage(ch.ToString(), account, req.From, req.Name, req.Subject, req.Text,
+            $"sim-{Guid.NewGuid():N}", null, null), null, ct);
+        await audit.WriteAsync("Simulate", "Conversation", result.ConversationId?.ToString() ?? "-", $"{access.AuditTag} {ch} {result.Outcome}");
+        return Results.Ok(result);
+    }
+
+    internal static InboxMessageView ToView(InboxMessage m) => new(m.Id, m.Direction.ToString(), m.Channel.ToString(), m.Subject,
+        m.Body, m.Status.ToString(), m.Detail, m.At, m.StatusAt, m.By);
+
+    private static string Who(ClaimsPrincipal user) => user.FindFirstValue("name") ?? user.FindFirstValue("email") ?? "system";
+}

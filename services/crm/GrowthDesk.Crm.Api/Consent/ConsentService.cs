@@ -1,4 +1,5 @@
 using GrowthDesk.Crm.Api.Data;
+using GrowthDesk.Crm.Api.Inbox;
 using Microsoft.EntityFrameworkCore;
 
 namespace GrowthDesk.Crm.Api.Consent;
@@ -51,22 +52,57 @@ public sealed class ConsentService(CrmDb db, WorkspaceAccess access, TimeProvide
     }
 
     /// May a message go to this contact on this channel now? Also returns the zone used and where it came from.
+    /// Day 6: <paramref name="lastInboundUtc"/> is when they last wrote to us on this channel (see SendPolicy's reply window).
     public async Task<(SendDecision Decision, string Zone, string ZoneFrom)> CheckAsync(Contact contact, ConsentChannel channel,
-        DateTime nowUtc, CancellationToken ct)
+        DateTime nowUtc, CancellationToken ct, DateTime? lastInboundUtc = null)
     {
         var ws = await db.Workspaces.AsNoTracking().SingleAsync(w => w.Id == access.WorkspaceId, ct);
         var (zone, from) = ContactZones.Resolve(contact.TimeZone, contact.Phone, ws.TimeZone);
         var latest = await LatestAsync(contact.Id, ct);
         ConsentStatus? status = latest.TryGetValue(channel, out var r) ? r.Status : null;
         var decision = SendPolicy.Decide(channel, status, HasAddress(contact, channel), ContactZones.FindOrUtc(zone),
-            ws.TextingStartHour, ws.TextingEndHour, nowUtc);
+            ws.TextingStartHour, ws.TextingEndHour, nowUtc, lastInboundUtc);
         return (decision, zone, from);
+    }
+
+    /// When this contact last wrote to us on this channel (Day 6 inbox), for the reply window.
+    public async Task<DateTime?> LastInboundAsync(Guid contactId, ConsentChannel channel, CancellationToken ct)
+    {
+        if (ChannelMap.ToMessage(channel) is not { } ch) return null;   // calls have no inbox messages
+        return await db.InboxMessages.AsNoTracking()
+            .Where(m => m.ContactId == contactId && m.Channel == ch && m.Direction == MessageDirection.In)
+            .MaxAsync(m => (DateTime?)m.At, ct);
+    }
+
+    /// Messages still waiting for this contact are blocked straight away (the worker would block them anyway),
+    /// and their copies in the conversation say so. Saving is left to the caller.
+    public async Task<int> BlockWaitingAsync(Guid contactId, CancellationToken ct)
+    {
+        var waiting = await db.Outbound.Where(m => m.ContactId == contactId
+            && (m.Status == OutboundStatus.Queued || m.Status == OutboundStatus.Deferred)).ToListAsync(ct);
+        var now = Now();
+        const string why = "Not sent: the person opted out while it was waiting.";
+        foreach (var m in waiting)
+        {
+            m.Status = OutboundStatus.Blocked;
+            m.Outcome = why;
+            m.DoneAt = now;
+        }
+        var ids = waiting.Where(m => m.InboxMessageId != null).Select(m => m.InboxMessageId!.Value).ToList();
+        if (ids.Count > 0)
+            foreach (var im in await db.InboxMessages.Where(x => ids.Contains(x.Id)).ToListAsync(ct))
+            {
+                im.Status = MessageStatus.Blocked;
+                im.Detail = why;
+                im.StatusAt = now;
+            }
+        return waiting.Count;
     }
 
     public static bool HasAddress(Contact c, ConsentChannel channel) => channel switch
     {
         ConsentChannel.Email => c.Email is not null,
-        ConsentChannel.Telegram => false,            // Telegram chats are linked to contacts by the inbox (Day 6)
+        ConsentChannel.Telegram => c.TelegramChatId is not null,   // linked when they message the bot (Day 6 inbox)
         _ => c.Phone is not null,
     };
 

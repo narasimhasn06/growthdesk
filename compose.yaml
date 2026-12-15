@@ -3,6 +3,8 @@ name: growthdesk
 x-api-env: &api-env
   ASPNETCORE_ENVIRONMENT: Development
   Jwt__SigningKey: ${JWT_SIGNING_KEY:?set JWT_SIGNING_KEY in .env}
+  # Day 6: CRM and Messaging call each other's /internal endpoints with this key (no gateway route reaches them)
+  Internal__Key: ${INTERNAL_API_KEY:-local-only-internal-key-change-me}
 
 services:
   postgres:
@@ -29,6 +31,11 @@ services:
       Ai__GeminiApiKey: ${GEMINI_API_KEY:-}
       Ai__AnthropicApiKey: ${ANTHROPIC_API_KEY:-}
       Ai__Model: ${AI_MODEL:-}
+      # Day 6: the outbox sends through the Messaging service; the start-up step gives Harbourline the Twilio
+      # number and Falcon the WhatsApp test number
+      Messaging__BaseUrl: http://messaging-api:8080
+      Inbox__Seed__SmsNumber: ${TWILIO_FROM_NUMBER:-}
+      Inbox__Seed__WhatsAppPhoneNumberId: ${WHATSAPP_PHONE_NUMBER_ID:-}
     depends_on: { postgres: { condition: service_healthy } }
 
   messaging-api:
@@ -47,6 +54,7 @@ services:
       Twilio__ApiKeySid: ${TWILIO_API_KEY_SID:-}
       Twilio__ApiKeySecret: ${TWILIO_API_KEY_SECRET:-}
       Twilio__FromNumber: ${TWILIO_FROM_NUMBER:-}
+      Twilio__AuthToken: ${TWILIO_AUTH_TOKEN:-}
       Brevo__ApiKey: ${BREVO_API_KEY:-}
       WhatsApp__AppId: ${WHATSAPP_APP_ID:-}
       WhatsApp__AppSecret: ${WHATSAPP_APP_SECRET:-}
@@ -56,11 +64,26 @@ services:
       WhatsApp__VerifyToken: ${WHATSAPP_VERIFY_TOKEN:-}
       Telegram__BotToken: ${TELEGRAM_BOT_TOKEN:-}
       Telegram__AlertChatId: ${TELEGRAM_ALERT_CHAT_ID:-}
+      Telegram__WebhookSecret: ${TELEGRAM_WEBHOOK_SECRET:-}
       ElevenLabs__ApiKey: ${ELEVENLABS_API_KEY:-}
       ElevenLabs__HarbourlineAgentId: ${ELEVENLABS_HARBOURLINE_AGENT_ID:-}
+      # Day 6: channels. Live sending is off: SMS/WhatsApp only reach CHANNELS_TEST_RECIPIENTS, other email goes to Mailpit.
+      Channels__LiveSend: ${CHANNELS_LIVE_SEND:-false}
+      Channels__TestRecipients: ${CHANNELS_TEST_RECIPIENTS:-}
+      Channels__PublicBaseUrl: ${PUBLIC_WEBHOOK_BASE_URL:-}
+      Crm__BaseUrl: http://crm-api:8080
+      # Day 6: the mailbox the inbox reads. Locally GreenMail (Harbourline's mailbox); set IMAP_* for a real one.
+      Imap__Host: ${IMAP_HOST:-greenmail}
+      Imap__Port: ${IMAP_PORT:-3143}
+      Imap__Security: ${IMAP_SECURITY:-None}
+      Imap__User: ${IMAP_USER:-harbourline@growthdesk.local}
+      Imap__Password: ${IMAP_PASSWORD:-local-mailbox}
+      Imap__Address: ${IMAP_ADDRESS:-}
+      Imap__PollSeconds: ${IMAP_POLL_SECONDS:-20}
     depends_on:
       postgres: { condition: service_healthy }
       mailpit: { condition: service_started }
+      greenmail: { condition: service_started }
 
   gateway:
     build: { context: ., dockerfile: gateway/GrowthDesk.Gateway/Dockerfile }
@@ -81,6 +104,10 @@ services:
   mailpit:                                 # every email the app sends; read them at http://localhost:8026
     image: axllent/mailpit:latest
     ports: ["127.0.0.1:8026:8025"]
+
+  greenmail:                               # Day 6: a local IMAP mailbox; send test mail to it on localhost:3025
+    image: greenmail/standalone:latest     # any address works; login = the full address, any password
+    ports: ["127.0.0.1:3025:3025"]
 
   n8n:                                     # Day 4: lead-intake workflows; editor at http://localhost:5680
     image: docker.n8n.io/n8nio/n8n:latest

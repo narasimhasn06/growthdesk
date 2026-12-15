@@ -2,6 +2,7 @@ using System.Security.Claims;
 using GrowthDesk.Crm.Api.Consent;
 using GrowthDesk.Crm.Api.Data;
 using GrowthDesk.Crm.Api.Endpoints;
+using GrowthDesk.Crm.Api.Inbox;
 using GrowthDesk.Crm.Api.Intake;
 using GrowthDesk.Crm.Api.Scoring;
 using GrowthDesk.Shared.Audit;
@@ -15,6 +16,8 @@ using Serilog;
 // Day 4: lead intake (webhooks, samples, CSV import), E.164 phones, de-duplication, tags, round-robin routing.
 // Day 5: lead scoring (rules, with an optional AI one-line reason), consent per channel, opt-out on any channel
 // stops all channels, texting hours in the contact's time zone, and the deferred-send outbox.
+// Day 6: the unified inbox - one conversation per contact across email, SMS, WhatsApp, Telegram and web chat. The
+// Messaging service receives the webhooks and does the sending (ADR 0003); replies still pass the Day 5 send check.
 var builder = WebApplication.CreateBuilder(args);
 builder.AddGrowthDeskLogging<CrmDb>("crm");
 builder.Services.AddScoped<WorkspaceAccess>();
@@ -34,7 +37,12 @@ builder.Services.AddSingleton<IScoreExplainer, AiScoreExplainer>();
 builder.Services.AddSingleton<ExplainQueue>();
 builder.Services.AddScoped<ScoringService>();
 builder.Services.AddScoped<ConsentService>();
-builder.Services.AddScoped<IOutboundSender, DryRunSender>();
+builder.Services.AddScoped<DryRunSender>();
+
+// Day 6: inbox. The outbox sends through the Messaging service when Messaging:BaseUrl and Internal:Key are set.
+builder.Services.AddScoped<InboxService>();
+builder.Services.AddScoped<IOutboundSender, ChannelSender>();
+builder.Services.AddHttpClient(ChannelSender.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(20));
 builder.Services.AddSingleton<OutboxProcessor>();
 builder.Services.AddHostedService<ScoreWorker>();
 builder.Services.AddHostedService<DeferredSendWorker>();
@@ -64,13 +72,16 @@ workspace.MapLeadEndpoints();
 workspace.MapIntakeEndpoints();
 workspace.MapScoringEndpoints();
 workspace.MapConsentEndpoints();
+workspace.MapInboxEndpoints();
 app.MapHookEndpoints();   // public: /api/hooks/{ws}, guarded by the source key
 app.MapConsentHooks();    // public: /api/hooks/{ws}/opt-out, an n8n/API source key
+app.MapInboxHooks();      // Day 6: /internal/inbox/* (Messaging service, shared key) and /api/hooks/{ws}/chat/* (widget)
 
 using (var scope = app.Services.CreateScope())
     await scope.ServiceProvider.GetRequiredService<CrmDb>().Database.MigrateAsync();
 await CrmSeeder.RunAsync(app.Services, app.Configuration);
 await CrmSeeder.UpgradeToDay4Async(app.Services);
 await CrmSeeder.UpgradeToDay5Async(app.Services);
+await InboxSeeder.UpgradeToDay6Async(app.Services, app.Configuration);
 
 app.Run();

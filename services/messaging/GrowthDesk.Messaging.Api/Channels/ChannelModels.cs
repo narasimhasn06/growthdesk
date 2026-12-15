@@ -1,0 +1,25 @@
+namespace GrowthDesk.Messaging.Api.Channels;
+
+/// The CRM's request to send one message (POST /internal/channels/send). From is the workspace's address on that
+/// channel (mailbox, Twilio number, WhatsApp phone number id); empty means the configured default.
+public sealed record SendRequest(string? Channel, string? To, string? From, string? Subject, string? Body,
+    string? WorkspaceName, Guid? Reference);
+
+/// Sent: the provider accepted it (ProviderId is its message id). DryRun: not sent, and Detail says why.
+/// Failed: the provider refused it, and Detail says why.
+public sealed record SendResult(string Result, string? ProviderId, string? Detail)
+{
+    public static SendResult Sent(string? providerId, string detail) => new("Sent", providerId, detail);
+    public static SendResult DryRun(string detail) => new("DryRun", null, detail);
+    public static SendResult Failed(string detail) => new("Failed", null, detail.Length <= 200 ? detail : detail[..199] + "…");
+}
+
+/// One message from outside, turned into the shape the CRM files (see the CRM's InboundMessage).
+public sealed record Inbound(string Channel, string Account, string From, string? FromName, string? Subject, string Body,
+    string? ExternalId, DateTime? At, string? SharedPhone = null);
+
+/// A delivery receipt: Sent, Delivered, Read or Failed.
+public sealed record Receipt(string Channel, string ExternalId, string Status, string? Detail);
+
+/// How one provider is set up, for GET /api/channels/status and the run script.
+public sealed record ProviderStatus(string Channel, string Provider, bool Ready, string Note, string? Webhook);

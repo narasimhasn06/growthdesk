@@ -10,6 +10,7 @@ public sealed class TwilioOptions
     public string ApiKeySid { get; set; } = "";      // SK...
     public string ApiKeySecret { get; set; } = "";
     public string FromNumber { get; set; } = "";     // bought on Day 10
+    public string AuthToken { get; set; } = "";      // Day 6: checks the signature on Twilio's webhooks (API keys can't)
 }
 
 public sealed class BrevoOptions
@@ -34,6 +35,7 @@ public sealed class TelegramOptions
 {
     public string BotToken { get; set; } = "";
     public string AlertChatId { get; set; } = "";    // owner alerts: hot leads, failed webhooks
+    public string WebhookSecret { get; set; } = "";  // Day 6: sent back by Telegram on every webhook (setWebhook secret_token)
 }
 
 public sealed class ElevenLabsOptions

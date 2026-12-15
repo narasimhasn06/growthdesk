@@ -20,6 +20,10 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
     public DbSet<ScoringRule> ScoringRules => Set<ScoringRule>();
     public DbSet<ConsentRecord> Consents => Set<ConsentRecord>();
     public DbSet<OutboundMessage> Outbound => Set<OutboundMessage>();
+    public DbSet<InboxChannel> InboxChannels => Set<InboxChannel>();
+    public DbSet<Conversation> Conversations => Set<Conversation>();
+    public DbSet<InboxMessage> InboxMessages => Set<InboxMessage>();
+    public DbSet<ChatSession> ChatSessions => Set<ChatSession>();
 
     // Read by the query filters at query time (EF parameterises DbContext properties).
     public Guid CurrentWorkspaceId => access.WorkspaceId;
@@ -93,6 +97,8 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
             e.Property(x => x.Company).HasMaxLength(120);
             e.Property(x => x.Source).HasMaxLength(40);
             e.Property(x => x.TimeZone).HasMaxLength(64);
+            e.Property(x => x.TelegramChatId).HasMaxLength(32);
+            e.HasIndex(x => new { x.WorkspaceId, x.TelegramChatId });   // Day 6: inbound Telegram finds its contact
             e.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
             e.HasMany(x => x.Leads).WithOne(l => l.Contact).HasForeignKey(l => l.ContactId).OnDelete(DeleteBehavior.Restrict);
             e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId
@@ -190,10 +196,76 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
             e.HasIndex(x => new { x.ContactId, x.CreatedAt });
             e.Property(x => x.Channel).HasConversion<string>().HasMaxLength(10);
             e.Property(x => x.Status).HasConversion<string>().HasMaxLength(10);
-            e.Property(x => x.Body).HasMaxLength(1000);
+            e.Property(x => x.Body).HasMaxLength(4000);                // Day 6: email and WhatsApp replies run longer
             e.Property(x => x.CreatedBy).HasMaxLength(256);
             e.Property(x => x.Outcome).HasMaxLength(200);
+            e.Property(x => x.Subject).HasMaxLength(200);
+            e.Property(x => x.ExternalId).HasMaxLength(120);
             e.HasOne<Contact>().WithMany().HasForeignKey(x => x.ContactId).OnDelete(DeleteBehavior.Cascade);
+            e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
+        });
+
+        // ---- Day 6: inbox ----
+
+        b.Entity<InboxChannel>(e =>
+        {
+            e.ToTable("inbox_channels");
+            e.HasIndex(x => new { x.Channel, x.Address }).IsUnique();   // a webhook finds its workspace by these two
+            e.HasIndex(x => x.WorkspaceId);
+            e.Property(x => x.Channel).HasConversion<string>().HasMaxLength(10);
+            e.Property(x => x.Address).HasMaxLength(160);
+            e.Property(x => x.Label).HasMaxLength(80);
+            e.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
+        });
+
+        b.Entity<Conversation>(e =>
+        {
+            e.ToTable("conversations");
+            e.HasIndex(x => new { x.WorkspaceId, x.ContactId }).IsUnique();   // one thread per contact
+            e.HasIndex(x => new { x.WorkspaceId, x.Status, x.LastMessageAt });
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(10);
+            e.Property(x => x.LastPreview).HasMaxLength(160);
+            e.Property(x => x.LastDirection).HasConversion<string>().HasMaxLength(4);
+            e.Property(x => x.LastChannel).HasConversion<string>().HasMaxLength(10);
+            e.HasOne(x => x.Contact).WithMany().HasForeignKey(x => x.ContactId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<WorkspaceMember>().WithMany().HasForeignKey(x => x.AssignedMemberId).OnDelete(DeleteBehavior.SetNull);
+            // A seat sees the threads assigned to it and those of the contacts it can see.
+            e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId
+                && (CurrentSeatMemberId == null
+                    || x.AssignedMemberId == CurrentSeatMemberId
+                    || x.Contact!.OwnerMemberId == CurrentSeatMemberId
+                    || x.Contact.Leads.Any(l => l.AssignedMemberId == CurrentSeatMemberId)));
+        });
+
+        b.Entity<InboxMessage>(e =>
+        {
+            e.ToTable("inbox_messages");
+            e.HasIndex(x => new { x.ConversationId, x.At });
+            e.HasIndex(x => new { x.ContactId, x.Channel, x.Direction, x.At });
+            // A webhook retry carries the same provider id: the second copy is ignored.
+            e.HasIndex(x => new { x.WorkspaceId, x.Channel, x.ExternalId }).IsUnique().HasFilter("\"ExternalId\" IS NOT NULL");
+            e.Property(x => x.Direction).HasConversion<string>().HasMaxLength(4);
+            e.Property(x => x.Channel).HasConversion<string>().HasMaxLength(10);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(10);
+            e.Property(x => x.Subject).HasMaxLength(200);
+            e.Property(x => x.Body).HasMaxLength(4000);
+            e.Property(x => x.Detail).HasMaxLength(200);
+            e.Property(x => x.ExternalId).HasMaxLength(120);
+            e.Property(x => x.By).HasMaxLength(256);
+            e.HasOne<Conversation>().WithMany().HasForeignKey(x => x.ConversationId).OnDelete(DeleteBehavior.Cascade);
+            e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
+        });
+
+        b.Entity<ChatSession>(e =>
+        {
+            e.ToTable("chat_sessions");
+            e.HasIndex(x => x.TokenHash).IsUnique();
+            e.Property(x => x.TokenHash).HasMaxLength(64);
+            e.Property(x => x.VisitorName).HasMaxLength(80);
+            e.Property(x => x.VisitorEmail).HasMaxLength(256);
+            e.HasOne<InboxChannel>().WithMany().HasForeignKey(x => x.ChannelId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Contact>().WithMany().HasForeignKey(x => x.ContactId).OnDelete(DeleteBehavior.SetNull);
             e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
         });
     }

@@ -35,6 +35,7 @@ public sealed class Workspace
     public int TextingStartHour { get; set; } = 8;
     public int TextingEndHour { get; set; } = 20;
     public DateTime? ScoringSetUpAt { get; set; }   // set once the Day 5 start-up step has given it rules and consent
+    public DateTime? InboxSetUpAt { get; set; }     // Day 6: set once the start-up step has given it channels and demo threads
 }
 
 public sealed class WorkspaceMember : IWorkspaceOwned
@@ -84,6 +85,7 @@ public sealed class Contact : IWorkspaceOwned
     public Guid? OwnerMemberId { get; set; }        // a seat sees contacts it owns or has a lead for
     public string? TimeZone { get; set; }           // Day 5: IANA id when set by hand; else guessed from the phone, else the workspace's
     public DateTime? OptedOutAt { get; set; }       // Day 5: last opt-out, cleared when the person gives consent again
+    public string? TelegramChatId { get; set; }     // Day 6: linked when they message the workspace's Telegram bot
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
     public List<Lead> Leads { get; set; } = [];
@@ -228,4 +230,88 @@ public sealed class OutboundMessage : IWorkspaceOwned
     public DateTime? DoneAt { get; set; }
     public string? Outcome { get; set; }            // why it was deferred, blocked or failed, or how it was sent
     public int Attempts { get; set; }
+    // Day 6: real channels. Email has a subject; ExternalId is the provider's message id (Twilio SID, wamid, ...);
+    // InboxMessageId is the same message in the contact's conversation; LastInboundAt is the reply window.
+    public string? Subject { get; set; }
+    public string? ExternalId { get; set; }
+    public Guid? InboxMessageId { get; set; }
+}
+
+// ---- Day 6: inbox ----
+
+/// Every channel a conversation can carry. WebChat is the website widget; it needs no consent record because
+/// the visitor is talking to the business right now, and replies go back to the open widget.
+public enum MessageChannel { Email, Sms, WhatsApp, Telegram, WebChat }
+public enum MessageDirection { In, Out }
+
+/// In: Received. Out: Queued, Deferred, Blocked (by the send check), Sent (handed to the provider),
+/// Delivered and Read (the provider's receipts), Failed (the provider refused it).
+public enum MessageStatus { Received, Queued, Deferred, Sent, Delivered, Read, Blocked, Failed }
+public enum ConversationStatus { Open, Closed }
+
+/// One business identity per channel and workspace: the email mailbox, the Twilio number, the WhatsApp phone
+/// number id, the Telegram bot, the web chat widget key. An inbound webhook finds its workspace by
+/// (Channel, Address), so the same Address can't belong to two workspaces.
+public sealed class InboxChannel : IWorkspaceOwned
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid WorkspaceId { get; set; }
+    public MessageChannel Channel { get; set; }
+    public string Address { get; set; } = "";       // lower-case email, E.164 number, phone number id, "bot", widget key
+    public string Label { get; set; } = "";         // how the team sees it: "Harbourline mailbox"
+    public bool Active { get; set; } = true;
+    public DateTime CreatedAt { get; set; }
+}
+
+/// One thread per contact, across every channel they use (Day 6 plan: "every inbound webhook lands in one
+/// thread per contact"). The Last* fields feed the inbox list without reading the messages.
+public sealed class Conversation : IWorkspaceOwned
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid WorkspaceId { get; set; }
+    public Guid ContactId { get; set; }
+    public Contact? Contact { get; set; }
+    public ConversationStatus Status { get; set; } = ConversationStatus.Open;
+    public Guid? AssignedMemberId { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public DateTime LastMessageAt { get; set; }
+    public string LastPreview { get; set; } = "";
+    public MessageDirection LastDirection { get; set; }
+    public MessageChannel LastChannel { get; set; }
+    public DateTime? LastInboundAt { get; set; }
+    public int Unread { get; set; }                 // inbound messages since a team member last opened it
+}
+
+public sealed class InboxMessage : IWorkspaceOwned
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid WorkspaceId { get; set; }
+    public Guid ConversationId { get; set; }
+    public Guid ContactId { get; set; }
+    public MessageDirection Direction { get; set; }
+    public MessageChannel Channel { get; set; }
+    public string? Subject { get; set; }            // email only
+    public string Body { get; set; } = "";
+    public MessageStatus Status { get; set; }
+    public string? Detail { get; set; }             // why it waits, was blocked or failed; "Dry run: ..."; the provider's error
+    public string? ExternalId { get; set; }         // provider id; a webhook retry with the same id is ignored
+    public Guid? OutboundId { get; set; }           // the outbox row that sends it (not for web chat)
+    public DateTime At { get; set; }
+    public DateTime? StatusAt { get; set; }
+    public string By { get; set; } = "";            // the team member, or the customer's name for inbound
+}
+
+/// A website visitor's chat. The token is shown once to the widget and stored as its SHA-256 hash.
+/// ContactId is set on the visitor's first message, so page views alone never create contacts.
+public sealed class ChatSession : IWorkspaceOwned
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid WorkspaceId { get; set; }
+    public Guid ChannelId { get; set; }             // the widget (InboxChannel) it was opened on
+    public string TokenHash { get; set; } = "";
+    public Guid? ContactId { get; set; }
+    public string? VisitorName { get; set; }
+    public string? VisitorEmail { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public DateTime LastSeenAt { get; set; }
 }

@@ -50,8 +50,12 @@ builder.Services.Configure<ForwardedHeadersOptions>(o =>
 });
 
 var corsOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
-builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
-    .WithOrigins(corsOrigins).AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
+builder.Services.AddCors(o =>
+{
+    o.AddDefaultPolicy(p => p.WithOrigins(corsOrigins).AllowAnyHeader().AllowAnyMethod().AllowCredentials());
+    // Day 6: the website chat widget runs on the customer's own site, so its routes take any origin, without cookies.
+    o.AddPolicy("widget", p => p.AllowAnyOrigin().WithHeaders("Content-Type", "X-Chat-Session").WithMethods("GET", "POST"));
+});
 
 // Day 17: limits come from config so the end-to-end stack can sign in three users within a minute.
 // Unset (as on Render) they stay at 5 sign-in calls and 120 requests per minute per IP.
