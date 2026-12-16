@@ -138,6 +138,40 @@ public sealed class TexterRulesTests
         Assert.Null(TexterReader.Parse("no json here"));
     }
 
+    [Fact]
+    public void Answers_the_form_already_gave_are_not_asked_again()
+    {
+        var quiz = TexterExtract.FromForm("What's my home worth?: Ready to sell in 3 months",
+            "Result: Ready to sell in 3 months\nScore: 82\nProperty type: Semi-detached\nTimeline: 0-3 months");
+        Assert.Equal("0-3 months", quiz.Timeframe);
+        var turn = TexterRules.Next(Ws, new TexterState(null, null, null, null, null, 0), TexterExtract.Read("Hi", null), "Oscar", quiz);
+        Assert.Equal("Thanks Oscar! From your enquiry I have when: 0-3 months, so I'll skip that. " +
+            "Question 2 of 3: Roughly what budget or price range do you have in mind?", turn.Reply);
+        Assert.Equal((TexterField.Budget, "0-3 months"), (turn.Asking, turn.Timeframe));
+    }
+
+    [Theory]
+    [InlineData("Meta lead ad: Spring valuation offer", "when are you looking to sell: Within 6 months\nAd: Free valuation - Kingsbridge", "Within 6 months", null, null)]
+    [InlineData("Buyer", "Budget: up to £300k\nArea: SW11 4AB\n2026-12-16 15:51 UTC, Website form:", null, "up to £300k", "SW11 4AB")]
+    [InlineData("Website form: Nina Brooks", "Hi, I'd like a valuation for my 2-bed flat near the station.", null, null, null)]
+    public void The_form_is_read_for_answers_only(string title, string notes, string? timeframe, string? budget, string? area)
+    {
+        var f = TexterExtract.FromForm(title, notes);
+        Assert.Equal((timeframe, budget, area), (f.Timeframe, f.Budget, f.Area));
+    }
+
+    [Fact]
+    public void The_form_counts_only_on_the_first_turn_and_the_reply_wins()
+    {
+        var form = new TexterReading("Within 6 months", null, null, MessageMood.Neutral, false, false, false, "form");
+        var turn = TexterRules.Next(Ws, new TexterState(null, null, null, null, null, 0), TexterExtract.Read("Next spring", null), null, form);
+        Assert.Equal("Next spring", turn.Timeframe);
+        Assert.StartsWith("Thanks! A few quick questions", turn.Reply);
+        var later = TexterRules.Next(Ws, new TexterState(QualifyStatus.Asking, TexterField.Timeframe, null, null, null, 0),
+            TexterExtract.Read("hmm", TexterField.Timeframe), null, form);
+        Assert.Null(later.Timeframe);
+    }
+
     private static TexterTurn Step(ref TexterState s, string text, string? name)
     {
         var turn = TexterRules.Next(Ws, s, TexterExtract.Read(text, s.Asking), name);

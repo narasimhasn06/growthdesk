@@ -97,7 +97,9 @@ public sealed class TexterService(CrmDb db, WorkspaceAccess access, InboxService
         var reading = await reader.ReadAsync(new TexterInput(ws.Name, ws.Industry,
             asking is { } f ? TexterRules.Question(ws, f) : null, asking, message.Body, names), ct);
         var state = new TexterState(lead.Qualify, asking, lead.Timeframe, lead.Budget, lead.Area, lead.QualifyMisses);
-        var turn = TexterRules.Next(ws, state, reading, names[0]);
+        // First turn: what the form, quiz or ad already answered isn't asked again
+        var form = lead.Qualify is null ? TexterExtract.FromForm(lead.Title, lead.Notes) : null;
+        var turn = TexterRules.Next(ws, state, reading, names[0], form);
         var now = clock.GetUtcNow().UtcDateTime;
 
         lead.Qualify = turn.Status;

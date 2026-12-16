@@ -12,6 +12,11 @@ the lead: **when** they want to move, their **budget**, and the **area**.
 3. With all three answers, it thanks them, marks the lead **Qualified**, adds the answers to the lead's notes and
    alerts the team.
 
+**Questions the form already answered are skipped.** On its first turn the texter reads the lead's title and notes
+("Timeline: 0-3 months" from a quiz, "when are you looking to sell: Within 6 months" from a Meta lead ad, a budget or a
+full postcode) and says so: "From your enquiry I have when: 0-3 months, so I'll skip that. Question 2 of 3: …".
+Only answers come from the form, never the handoff rules; a reply that says something different wins.
+
 **The AI only reads.** The model (Gemini by default) gets the reply, with names, emails, links and phone numbers
 masked. It returns the answers it found, plus flags for the handoff rules. It never writes what the lead receives:
 every text is one of the fixed sentences in `Texter/TexterRules.cs` with the workspace's own questions. So the texts

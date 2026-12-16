@@ -77,13 +77,22 @@ public static class TexterRules
         : r.PriceQuestion ? "Asked about prices or fees."
         : null;
 
-    public static TexterTurn Next(Workspace ws, TexterState s, TexterReading r, string? firstName)
+    /// form: on the texter's first turn, what the lead's form, quiz or ad already answered (TexterExtract.FromForm).
+    /// Those questions are not asked again, and the opening says what it took from the form.
+    public static TexterTurn Next(Workspace ws, TexterState s, TexterReading r, string? firstName, TexterReading? form = null)
     {
         var name = string.IsNullOrWhiteSpace(firstName) ? "" : " " + firstName.Trim();
-        // Answers given before are kept; a new answer to the same question does not overwrite them.
-        var timeframe = s.Timeframe ?? Clean(r.Timeframe);
-        var budget = s.Budget ?? Clean(r.Budget);
-        var area = s.Area ?? Clean(r.Area);
+        // Answers given before are kept; a new answer to the same question does not overwrite them. On the first turn the
+        // reply wins over the form (it is newer), and the form fills what the reply didn't say.
+        var first = s.Asking is null && s.Status is null;
+        var fromForm = first && form is not null ? form : TexterReading.Nothing;
+        var timeframe = s.Timeframe ?? Clean(r.Timeframe) ?? Clean(fromForm.Timeframe);
+        var budget = s.Budget ?? Clean(r.Budget) ?? Clean(fromForm.Budget);
+        var area = s.Area ?? Clean(r.Area) ?? Clean(fromForm.Area);
+        var known = new List<string>();
+        if (s.Timeframe is null && Clean(r.Timeframe) is null && Clean(fromForm.Timeframe) is { } ft) known.Add($"when: {ft}");
+        if (s.Budget is null && Clean(r.Budget) is null && Clean(fromForm.Budget) is { } fb) known.Add($"budget: {fb}");
+        if (s.Area is null && Clean(r.Area) is null && Clean(fromForm.Area) is { } fa) known.Add($"area: {fa}");
         var learned = (s.Timeframe is null && timeframe is not null) || (s.Budget is null && budget is not null)
             || (s.Area is null && area is not null);
 
@@ -104,7 +113,9 @@ public static class TexterRules
         var answered = (timeframe is null ? 0 : 1) + (budget is null ? 0 : 1) + (area is null ? 0 : 1);
         var question = $"Question {answered + 1} of 3: {Question(ws, field)}";
         var opening = s.Asking is null
-            ? $"Thanks{name}! A few quick questions so the right person calls you. "
+            ? known.Count > 0
+                ? $"Thanks{name}! From your enquiry I have {string.Join("; ", known)}, so I'll skip {(known.Count == 1 ? "that" : "those")}. "
+                : $"Thanks{name}! A few quick questions so the right person calls you. "
             : learned ? "Thanks! " : "Sorry, I didn't catch that. ";
         return new(opening + question, QualifyStatus.Asking, field, timeframe, budget, area, misses, false, false, null);
     }
@@ -163,6 +174,35 @@ public static partial class TexterExtract
         return new(timeframe, budget, area, mood, WantsPerson(t), PriceQuestion(t), LegalOrSafety(t), "rules");
     }
 
+    /// What a lead's form, quiz or ad already says (the lead's title and notes): "Key: value" lines first
+    /// ("Timeline: 0-3 months", "when are you looking to sell: Within 6 months"), then dates and amounts in the text.
+    /// Only answers come from here, never the handoff flags: the form isn't a reply.
+    public static TexterReading FromForm(string? title, string? notes)
+    {
+        // The intake's own "2026-12-16 15:51 UTC, Website form:" lines are not the lead's words.
+        var text = string.Join("\n", new[] { title, notes }.Where(t => !string.IsNullOrWhiteSpace(t))
+            .SelectMany(t => t!.Split('\n')).Where(l => !StampPattern().IsMatch(l)));
+        if (text.Length == 0) return TexterReading.Nothing;
+        string? timeframe = null, budget = null, area = null;
+        foreach (var line in text.Split('\n'))
+        {
+            var colon = line.IndexOf(':');
+            if (colon <= 0 || colon > 60) continue;
+            var key = line[..colon].Replace('_', ' ').Trim();
+            var value = line[(colon + 1)..].Trim();
+            if (value.Length is 0 or > TexterRules.MaxAnswer) continue;
+            if (TimeKeyPattern().IsMatch(key)) timeframe ??= value;
+            else if (BudgetKeyPattern().IsMatch(key)) budget ??= value;
+            else if (AreaKeyPattern().IsMatch(key)) area ??= value;
+        }
+        // A bare year in free text is more often a date of something else ("built in 2019") than a timeframe.
+        timeframe ??= TimeframePattern().Matches(text).Select(m => m.Value).FirstOrDefault(v => !YearPattern().IsMatch(v));
+        budget ??= BudgetPattern().Match(text) is { Success: true } bm ? bm.Value : null;
+        area ??= FullPostcodePattern().Match(text) is { Success: true } pm ? pm.Value : null;
+        return new(TexterRules.Clean(timeframe), TexterRules.Clean(budget), TexterRules.Clean(area),
+            MessageMood.Neutral, false, false, false, "form");
+    }
+
     public static bool WantsPerson(string t) => PersonPattern().IsMatch(t);
 
     /// A question about the business's own prices or fees. Stating one's own budget is not one.
@@ -199,6 +239,24 @@ public static partial class TexterExtract
 
     [GeneratedRegex(@"\b[A-Z]{1,2}\d[A-Z\d]?\s?\d[A-Z]{2}\b|\b[A-Z]{1,2}\d{1,2}[A-Z]?\b")]
     private static partial Regex PostcodePattern();
+
+    [GeneratedRegex(@"\b[A-Z]{1,2}\d[A-Z\d]?\s?\d[A-Z]{2}\b")]
+    private static partial Regex FullPostcodePattern();
+
+    [GeneratedRegex(@"^\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC, ")]
+    private static partial Regex StampPattern();
+
+    [GeneratedRegex(@"^20\d\d$")]
+    private static partial Regex YearPattern();
+
+    [GeneratedRegex(@"\b(timeline|timeframe|time\s*frame|when|move|moving|move\s+date|start\s+date|looking\s+to\s+(sell|buy|move|rent))\b", RegexOptions.IgnoreCase)]
+    private static partial Regex TimeKeyPattern();
+
+    [GeneratedRegex(@"\b(budget|price\s+range|max(imum)?\s+price|spend|afford)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex BudgetKeyPattern();
+
+    [GeneratedRegex(@"\b(area|postcode|post\s+code|location|town|city|where|neighbourhood|neighborhood)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex AreaKeyPattern();
 
     [GeneratedRegex(@"\b(in|around|near|close\s+to|looking\s+at)\s+(?<place>[A-Z][\w'-]+(\s+[A-Z][\w'-]+){0,2})")]
     private static partial Regex AreaPattern();
