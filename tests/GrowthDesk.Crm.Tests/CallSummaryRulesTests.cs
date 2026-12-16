@@ -41,6 +41,16 @@ public sealed class CallSummaryRulesTests
         Assert.Null(PostCallParser.Parse(JsonDocument.Parse("{\"type\":\"post_call_audio\",\"data\":{}}").RootElement));
     }
 
+    [Theory]
+    [InlineData("sell", "selling their property")]
+    [InlineData("Buy", "buying a property")]
+    [InlineData("mortgage", "a mortgage")]
+    [InlineData("sell a flat", "sell a flat")]
+    [InlineData("none", null)]
+    [InlineData("", null)]
+    public void Intent_words_read_as_phrases(string intent, string? phrase) =>
+        Assert.Equal(phrase, CallAnalyzer.IntentPhrase(intent));
+
     [Fact]
     public void Without_ai_the_rules_write_a_follow_up_only_when_one_is_owed()
     {
@@ -50,7 +60,7 @@ public sealed class CallSummaryRulesTests
         var open = CallAnalyzer.Rules(Facts(false, false));
         Assert.True(open.FollowUp);
         Assert.Equal("The caller asked for a valuation. Then they chatted.", open.Summary);   // first two sentences
-        Assert.Equal("Call back about: sell a flat", Assert.Single(open.Actions));
+        Assert.Equal("Call back about sell a flat", Assert.Single(open.Actions));
         Assert.Equal(CallInterest.High, open.Interest);                                       // "within 2 weeks"
         Assert.StartsWith("Hi Asha, thanks for calling Harbourline Estates.", open.SmsBody);
         Assert.True(open.SmsBody.Length <= 320);

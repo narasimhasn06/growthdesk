@@ -41,7 +41,7 @@ public sealed partial class CallAnalyzer(IChatClient chat, AiBudget budget, IOpt
             timeout.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(options.Value.TimeoutSeconds * 3, 10, 90)));
             var response = await chat.GetResponseAsync(
                 [new ChatMessage(ChatRole.System, SystemPrompt(f)), new ChatMessage(ChatRole.User, UserPrompt(f))],
-                new ChatOptions { ResponseFormat = ChatResponseFormat.Json, MaxOutputTokens = 700, Temperature = 0.2f }, timeout.Token);
+                new ChatOptions { ResponseFormat = ChatResponseFormat.Json, MaxOutputTokens = 1200, Temperature = 0.2f }, timeout.Token);
             if (Parse(response.Text, f, rules) is { } ai) return ai;
             log.LogWarning("Call analysis got no usable JSON; rules used");
         }
@@ -82,7 +82,7 @@ public sealed partial class CallAnalyzer(IChatClient chat, AiBudget budget, IOpt
         }
         else
         {
-            actions.Add(f.Intent is { Length: > 0 } i ? $"Call back about: {Cut(i, 80)}" : "Call back");
+            actions.Add(IntentPhrase(f.Intent) is { } about ? $"Call back about {about}" : "Call back");
             followUp = true;
             subject = $"Following up on your call to {f.Business}";
             email = $"Hi {name},\n\nThanks for calling {f.Business}. One of the team will call you back shortly. If it's easier, just reply " +
@@ -90,6 +90,24 @@ public sealed partial class CallAnalyzer(IChatClient chat, AiBudget budget, IOpt
             sms = $"Hi {name}, thanks for calling {f.Business}. We'll call you back shortly. Reply with a good time if that helps.";
         }
         return new CallAnalysis(summary, actions, followUp, Interest(f.Timeframe, f.Booked), f.Timeframe, subject, email, sms, "rules");
+    }
+
+    /// ElevenLabs collects intent as one word; the action item reads better as a phrase. Free text is kept as it is.
+    public static string? IntentPhrase(string? intent)
+    {
+        var i = intent?.Trim();
+        if (string.IsNullOrEmpty(i) || i.Equals("none", StringComparison.OrdinalIgnoreCase)
+            || i.Equals("other", StringComparison.OrdinalIgnoreCase) || i.Equals("unknown", StringComparison.OrdinalIgnoreCase)) return null;
+        return i.ToLowerInvariant() switch
+        {
+            "sell" or "selling" => "selling their property",
+            "buy" or "buying" => "buying a property",
+            "rent" or "renting" => "renting",
+            "let" or "letting" or "landlord" => "letting their property",
+            "mortgage" => "a mortgage",
+            "valuation" => "a valuation",
+            _ => Cut(i, 80),
+        };
     }
 
     /// Sooner plans and a booking mean more interest.
@@ -137,7 +155,7 @@ public sealed partial class CallAnalyzer(IChatClient chat, AiBudget budget, IOpt
             var summary = Str(r, "summary");
             var email = Str(r, "email");
             var sms = Str(r, "sms");
-            if (summary is null || email is null || sms is null) return null;
+            if (summary is null) return null;   // a missing email or text falls back to the rules' wording below
             var actions = r.TryGetProperty("actions", out var a) && a.ValueKind == JsonValueKind.Array
                 ? a.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => Cut(x.GetString()!.Trim(), 120))
                     .Where(x => x.Length > 0).Take(4).ToList()
@@ -149,7 +167,7 @@ public sealed partial class CallAnalyzer(IChatClient chat, AiBudget budget, IOpt
             string Fill(string s) => s.Replace("{first_name}", name, StringComparison.OrdinalIgnoreCase).Replace(PiiMask.Customer, name);
             return new CallAnalysis(Cut(Fill(summary), 400), actions.Count > 0 ? actions : rules.Actions, followUp,
                 interest, Str(r, "timeframe") is { } t ? Cut(t, 120) : rules.Timeframe, Cut(Fill(Str(r, "subject") ?? rules.Subject ?? ""), 200),
-                Cut(Fill(email), 2000), Cut(Fill(sms), 320), "ai");
+                Cut(Fill(email ?? rules.EmailBody), 2000), Cut(Fill(sms ?? rules.SmsBody), 320), "ai");
         }
         catch (JsonException) { return null; }
     }
