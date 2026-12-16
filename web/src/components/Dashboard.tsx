@@ -1,3 +1,4 @@
+import { scoreTone } from '../lib/calls'
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
@@ -104,6 +105,22 @@ function Body({ d }: { d: Data }) {
               </ul>
             )}
           <p className="mt-2 text-label text-muted">Green under 5 minutes, amber under an hour. A speed-to-lead journey usually answers within a minute.</p>
+        </Card>
+        <Card title="Today's call list">
+          {d.callList.length === 0 ? <p className="text-sm text-muted">Nobody is waiting for a call.</p> : (
+            <ol className="divide-y divide-line">
+              {d.callList.map(r => (
+                <li key={r.contactId} className="flex items-center justify-between gap-3 py-2 text-sm">
+                  <span className="min-w-0">
+                    <Link to={`/contacts/${r.contactId}`} className="font-medium text-brand hover:underline">{r.name}</Link>
+                    <span className="block truncate text-label text-muted">{r.reasons[0]}{r.timeframe ? ` · ${r.timeframe}` : ''}</span>
+                  </span>
+                  <Chip tone={scoreTone(r.score)}>{r.score}</Chip>
+                </li>
+              ))}
+            </ol>
+          )}
+          <p className="mt-2 text-sm"><Link to="/calls" className="font-medium text-brand hover:underline">Full list and call summaries</Link></p>
         </Card>
         <Card title="AI texter">
           {!d.texter.enabled ? <p className="text-sm text-muted">Off for this workspace. A manager can switch it on from the AI page.</p> : (

@@ -16,6 +16,7 @@ import IntakePage from './pages/IntakePage'
 import ImportPage from './pages/ImportPage'
 import ScoringPage from './pages/ScoringPage'
 import BookingsPage from './pages/BookingsPage'
+import CallsPage from './pages/CallsPage'
 import InboxPage from './pages/InboxPage'
 import AiPage from './pages/AiPage'
 import JourneysPage from './pages/JourneysPage'
@@ -30,6 +31,7 @@ const router = createBrowserRouter([
       { path: '/inbox', element: <InboxPage /> },
       { path: '/inbox/:slug/:id', element: <InboxPage /> },
       { path: '/bookings', element: <BookingsPage /> },
+      { path: '/calls', element: <CallsPage /> },
       { path: '/ai', element: <AiPage /> },
       { path: '/journeys', element: <JourneysPage /> },
       { path: '/pipeline', element: <PipelinePage /> },

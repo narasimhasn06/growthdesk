@@ -15,6 +15,7 @@ public sealed class CrmFactory : WebApplicationFactory<Program>
     public const string InternalKey = "test-only-internal-key-0123456789";   // Day 6: the Messaging service's calls
     public const string VoiceKey = "test-only-voice-key-0123456789abcdef";   // Day 13: the ElevenLabs agent's tools
     public const string VoiceAgentId = "agent_testharbourline13";             // Day 13: Harbourline's voice agent
+    public const string WebhookSecret = "wsec_test_only_post_call_secret";    // Day 14: ElevenLabs' post-call webhook
 
     public CrmFactory()
     {
@@ -26,6 +27,8 @@ public sealed class CrmFactory : WebApplicationFactory<Program>
         Environment.SetEnvironmentVariable("Outbox__PollSeconds", "0");     // Day 10: tests run send passes themselves
         Environment.SetEnvironmentVariable("Voice__ToolKey", VoiceKey);
         Environment.SetEnvironmentVariable("ElevenLabs__HarbourlineAgentId", VoiceAgentId);
+        Environment.SetEnvironmentVariable("Voice__WebhookSecret", WebhookSecret);
+        Environment.SetEnvironmentVariable("CallList__PollSeconds", "0");   // Day 14: tests send the call list themselves
         Environment.SetEnvironmentVariable("ConnectionStrings__Crm",
             Environment.GetEnvironmentVariable("TEST_DB")
             ?? throw new InvalidOperationException("Set TEST_DB to a Postgres connection string for growthdesk_test."));

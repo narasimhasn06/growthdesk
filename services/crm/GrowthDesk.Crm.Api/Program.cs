@@ -87,6 +87,13 @@ builder.Services.AddHostedService<TexterWorker>();
 // Day 12: calls
 builder.Services.AddScoped<CallService>();
 builder.Services.AddScoped<BookingService>();   // Day 13: the booking diary and the voice agent's tools
+// Day 14: call summaries (post-call webhook → analysis → follow-up draft) and the morning call list
+builder.Services.AddSingleton<CallAnalyzer>();
+builder.Services.AddSingleton<CallAiQueue>();
+builder.Services.AddScoped<VoiceCallService>();
+builder.Services.AddScoped<CallListService>();
+builder.Services.AddHostedService<CallAiWorker>();
+builder.Services.AddHostedService<CallListWorker>();
 
 var app = builder.Build();
 
@@ -121,10 +128,12 @@ workspace.MapBotEndpoints();     // Day 10: the WhatsApp and Telegram menu bot
 workspace.MapTexterEndpoints();  // Day 11: the AI texter
 workspace.MapCallEndpoints();    // Day 12: missed-call text-back
 workspace.MapBookingEndpoints(); // Day 13: bookings and the voice agent's settings
+workspace.MapVoiceCallEndpoints(); // Day 14: call summaries and the call list
 app.MapHookEndpoints();   // public: /api/hooks/{ws}, guarded by the source key
 app.MapConsentHooks();    // public: /api/hooks/{ws}/opt-out, an n8n/API source key
 app.MapCallHooks();       // Day 12: /internal/calls/* (Messaging service, Twilio Voice)
 app.MapVoiceHooks();      // Day 13: public /api/hooks/voice/*, the ElevenLabs agent's tools (X-Voice-Key)
+app.MapPostCallHook();    // Day 14: public /api/hooks/voice/post-call, ElevenLabs' post-call webhook (HMAC signed)
 app.MapInboxHooks();      // Day 6: /internal/inbox/* (Messaging service, shared key) and /api/hooks/{ws}/chat/* (widget)
 
 using (var scope = app.Services.CreateScope())
@@ -139,5 +148,6 @@ await BotSeeder.UpgradeToDay10Async(app.Services);
 await TexterSeeder.UpgradeToDay11Async(app.Services);
 await CallSeeder.UpgradeToDay12Async(app.Services);
 await BookingSeeder.UpgradeToDay13Async(app.Services, app.Configuration);
+await CallSeeder.UpgradeToDay14Async(app.Services);
 
 app.Run();

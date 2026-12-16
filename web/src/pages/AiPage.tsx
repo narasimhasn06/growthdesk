@@ -154,6 +154,7 @@ function QueueItem({ info, r }: { info: WorkspaceInfo; r: DraftRow }) {
         <Link className="ml-auto text-label font-medium text-brand hover:underline" to={`/inbox/${info.slug}/${r.draft.conversationId}`}>Open thread</Link>
       </div>
       {r.customerMessage && <blockquote className="mt-2 border-l-2 border-line pl-3 text-sm text-muted">{r.customerMessage}</blockquote>}
+      {r.draft.subject && <p className="mt-2 text-label text-muted">Subject: <span className="font-medium text-ink">{r.draft.subject}</span></p>}
       {info.canEdit ? (
         <textarea className={`${fieldClass} mt-2 min-h-20 resize-y`} rows={3} value={body} aria-label={`Suggested reply to ${r.contactName}`}
           onChange={e => setBody(e.target.value)} />

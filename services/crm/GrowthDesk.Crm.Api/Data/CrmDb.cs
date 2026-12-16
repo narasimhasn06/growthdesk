@@ -83,6 +83,7 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
             e.Property(x => x.BookingStartHour).HasDefaultValue(9);
             e.Property(x => x.BookingEndHour).HasDefaultValue(17);
             e.Property(x => x.BookingNoticeHours).HasDefaultValue(2);
+            e.Property(x => x.CallListHour).HasDefaultValue(8);   // Day 14; CallListEnabled has no database default (off)
         });
 
         b.Entity<WorkspaceMember>(e =>
@@ -341,6 +342,7 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
             e.Property(x => x.Model).HasMaxLength(80);
             e.Property(x => x.ReviewedBy).HasMaxLength(256);
             e.Property(x => x.Note).HasMaxLength(200);
+            e.Property(x => x.Subject).HasMaxLength(200);   // Day 14
             e.HasOne<Conversation>().WithMany().HasForeignKey(x => x.ConversationId).OnDelete(DeleteBehavior.Cascade);
             e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
         });
@@ -426,6 +428,18 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
             e.Property(x => x.Reason).HasMaxLength(60);
             e.Property(x => x.TextBack).HasMaxLength(200);
             e.Property(x => x.Agent).HasMaxLength(30);   // Day 13
+            // Day 14: the post-call summary
+            e.Property(x => x.Title).HasMaxLength(120);
+            e.Property(x => x.Summary).HasMaxLength(1000);
+            e.Property(x => x.Transcript).HasMaxLength(16000);
+            e.Property(x => x.Result).HasMaxLength(10);
+            e.Property(x => x.CallerName).HasMaxLength(120);
+            e.Property(x => x.Intent).HasMaxLength(160);
+            e.Property(x => x.Timeframe).HasMaxLength(120);
+            e.Property(x => x.Interest).HasConversion<string>().HasMaxLength(8);
+            e.Property(x => x.FollowedUpBy).HasMaxLength(80);
+            e.Property(x => x.AnalysedBy).HasMaxLength(10);
+            e.HasIndex(x => new { x.WorkspaceId, x.FollowUp, x.FollowedUpAt });
             e.HasOne<Contact>().WithMany().HasForeignKey(x => x.ContactId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
             e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);

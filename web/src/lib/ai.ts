@@ -17,8 +17,9 @@ export const draftTone: Record<DraftStatus, Tone> = {
 }
 
 export type Draft = {
-  id: string; conversationId: string; forMessageId: string; channel: MessageChannel; body: string; status: DraftStatus
+  id: string; conversationId: string; forMessageId: string | null; channel: MessageChannel; body: string; status: DraftStatus
   model: string; createdAt: string; reviewedBy: string | null; reviewedAt: string | null; note: string | null
+  callId?: string | null; subject?: string | null   // Day 14: a follow-up after a voice call
 }
 export type ConversationAi = {
   enabled: boolean; provider: string; summary: string | null; summaryAt: string | null

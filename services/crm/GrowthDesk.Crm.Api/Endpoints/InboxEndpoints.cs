@@ -23,8 +23,8 @@ public sealed record InboxMessageView(Guid Id, string Direction, string Channel,
 public sealed record ReplyOption(string Channel, string Verdict, string Reason, DateTime? NotBefore);
 public sealed record ConversationContact(Guid Id, string Name, string? Email, string? Phone, bool TelegramLinked,
     string? Company, string Source, IReadOnlyList<string> Tags, bool OptedOut);
-public sealed record DraftView(Guid Id, Guid ConversationId, Guid ForMessageId, string Channel, string Body, string Status,
-    string Model, DateTime CreatedAt, string? ReviewedBy, DateTime? ReviewedAt, string? Note);
+public sealed record DraftView(Guid Id, Guid ConversationId, Guid? ForMessageId, string Channel, string Body, string Status,
+    string Model, DateTime CreatedAt, string? ReviewedBy, DateTime? ReviewedAt, string? Note, Guid? CallId = null, string? Subject = null);
 /// Day 8: the AI's view of the thread. Enabled: a provider is set; Provider: "Gemini", "Claude" or "".
 public sealed record ConversationAi(bool Enabled, string Provider, string? Summary, DateTime? SummaryAt, string? By, DateTime? At,
     DraftView? Draft);
@@ -194,7 +194,7 @@ public static class InboxEndpoints
     }
 
     internal static DraftView ToDraftView(ReplyDraft d) => new(d.Id, d.ConversationId, d.ForMessageId, d.Channel.ToString(), d.Body,
-        d.Status.ToString(), d.Model, d.CreatedAt, d.ReviewedBy, d.ReviewedAt, d.Note);
+        d.Status.ToString(), d.Model, d.CreatedAt, d.ReviewedBy, d.ReviewedAt, d.Note, d.CallId, d.Subject);
 
     private static async Task<IResult> Reply(Guid id, ReplyBody req, CrmDb db, WorkspaceAccess access, InboxService inbox,
         IAuditLog audit, ClaimsPrincipal user, CancellationToken ct)

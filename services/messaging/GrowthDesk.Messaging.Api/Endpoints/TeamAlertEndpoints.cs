@@ -2,12 +2,14 @@ using System.Net.Http.Json;
 using GrowthDesk.Messaging.Api.Channels;
 using GrowthDesk.Messaging.Api.Data;
 using GrowthDesk.Shared.Security;
+using GrowthDesk.Messaging.Api.Alerts;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
 namespace GrowthDesk.Messaging.Api.Endpoints;
 
-public sealed record TeamAlertRequest(string? Text);
-public sealed record TeamAlertResponse(string Telegram, string Slack);
+public sealed record TeamAlertRequest(string? Text, string? EmailSubject = null, string? EmailBody = null);
+public sealed record TeamAlertResponse(string Telegram, string Slack, string Email = "Off");
 
 /// Slack for team alerts (Day 11). Separate from Support:SlackWebhookUrl so alerts can go to their own channel.
 public sealed class TeamAlertsOptions
@@ -24,7 +26,7 @@ public static class TeamAlertEndpoints
         app.MapPost("/internal/alerts/team", Send).AllowAnonymous();
 
     private static async Task<IResult> Send(TeamAlertRequest req, HttpRequest request, IConfiguration config, ChannelDispatcher channels,
-        IOptions<TeamAlertsOptions> options, IHttpClientFactory http, MessagingDb db, TimeProvider clock, ILoggerFactory logs,
+        IOptions<TeamAlertsOptions> options, IHttpClientFactory http, MessagingDb db, MailSender mail, TimeProvider clock, ILoggerFactory logs,
         CancellationToken ct)
     {
         if (!InternalKey.Matches(request, config[InternalKey.ConfigKey])) return InternalKey.Refused();
@@ -51,16 +53,38 @@ public static class TeamAlertEndpoints
             }
         }
 
+        // Day 14: an email too (the morning call list), to the active alert recipients
+        var email = "Off";
+        var subject = req.EmailSubject?.Trim();
+        var body = req.EmailBody?.Trim();
+        if (!string.IsNullOrEmpty(subject) && !string.IsNullOrEmpty(body))
+        {
+            var to = await db.Recipients.AsNoTracking().Where(r => r.Enabled).Select(r => r.Email).ToListAsync(ct);
+            if (to.Count == 0) email = "No recipients";
+            else
+                try
+                {
+                    await mail.SendAsync(to, subject.Length <= 200 ? subject : subject[..200], body.Length <= 20000 ? body : body[..20000], ct);
+                    email = "Sent";
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    email = "Failed: the email could not be sent";
+                    log.LogWarning("Team alert email not sent: {Reason}", ex.Message);
+                }
+        }
+
         var firstLine = text.Split('\n', 2)[0];
         db.History.Add(new AlertHistory
         {
             At = clock.GetUtcNow().UtcDateTime, Kind = "Team", Key = $"Team:{Guid.NewGuid():N}",
             Subject = firstLine.Length <= 200 ? firstLine : firstLine[..199] + "…",
-            Recipients = (telegram == "Sent" ? 1 : 0) + (slack == "Sent" ? 1 : 0),
-            Result = telegram == "Sent" || slack == "Sent" ? "Sent" : telegram == "Off" && slack == "Off" ? "No recipients" : "Failed",
+            Recipients = (telegram == "Sent" ? 1 : 0) + (slack == "Sent" ? 1 : 0) + (email == "Sent" ? 1 : 0),
+            Result = telegram == "Sent" || slack == "Sent" || email == "Sent" ? "Sent"
+                : telegram == "Off" && slack == "Off" && email is "Off" or "No recipients" ? "No recipients" : "Failed",
         });
         await db.SaveChangesAsync(ct);
-        log.LogInformation("Team alert: Telegram {Telegram}, Slack {Slack}", telegram, slack);
-        return Results.Ok(new TeamAlertResponse(telegram, slack));
+        log.LogInformation("Team alert: Telegram {Telegram}, Slack {Slack}, Email {Email}", telegram, slack, email);
+        return Results.Ok(new TeamAlertResponse(telegram, slack, email));
     }
 }

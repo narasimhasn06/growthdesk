@@ -81,6 +81,12 @@ public sealed class Workspace
     public int BookingEndHour { get; set; } = 17;
     public int BookingNoticeHours { get; set; } = 2;
     public DateTime? VoiceSetUpAt { get; set; }
+    // Day 14: the morning call list (Calls/CallListRules.cs), sent to the team at CallListHour in the workspace's time
+    // zone, once a day (CallListSentOn is that local day).
+    public bool CallListEnabled { get; set; }
+    public int CallListHour { get; set; } = 8;
+    public DateOnly? CallListSentOn { get; set; }
+    public DateTime? CallListSetUpAt { get; set; }
 }
 
 public sealed class WorkspaceMember : IWorkspaceOwned
@@ -419,7 +425,9 @@ public sealed class ReplyDraft : IWorkspaceOwned
     public Guid WorkspaceId { get; set; }
     public Guid ConversationId { get; set; }
     public Guid ContactId { get; set; }
-    public Guid ForMessageId { get; set; }          // the customer message it answers
+    public Guid? ForMessageId { get; set; }         // the customer message it answers (Day 14: null for a call follow-up)
+    public Guid? CallId { get; set; }               // Day 14: the call this follow-up is for
+    public string? Subject { get; set; }            // Day 14: the email subject of a call follow-up
     public MessageChannel Channel { get; set; }     // where that message came in
     public string Body { get; set; } = "";
     public DraftStatus Status { get; set; } = DraftStatus.Pending;
@@ -547,7 +555,7 @@ public sealed class CallLog : IWorkspaceOwned
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();
     public Guid WorkspaceId { get; set; }
-    public Guid ContactId { get; set; }
+    public Guid? ContactId { get; set; }             // Day 14: null for a voice-agent call from someone who gave no number
     public string? ExternalId { get; set; }
     public string From { get; set; } = "";          // E.164
     public string To { get; set; } = "";            // the workspace's number
@@ -558,7 +566,26 @@ public sealed class CallLog : IWorkspaceOwned
     public string? TextBack { get; set; }           // "Queued", "Deferred until Thu 08:00", "Skipped: ...", "Blocked: ..."
     public Guid? OutboundId { get; set; }
     public string? Agent { get; set; }              // Day 13: "Voice agent" when the AI receptionist took the call
+    // Day 14: what the voice agent's call was about, from ElevenLabs' post-call webhook and our own analysis
+    // (Calls/CallAnalyzer.cs). FollowUp: the caller is waiting for the team; FollowedUpAt: someone did.
+    public string? Title { get; set; }
+    public string? Summary { get; set; }
+    public List<string> Actions { get; set; } = [];
+    public string? Transcript { get; set; }
+    public string? Result { get; set; }              // ElevenLabs' verdict: success, failure, unknown
+    public string? CallerName { get; set; }
+    public string? Intent { get; set; }
+    public string? Timeframe { get; set; }
+    public CallInterest? Interest { get; set; }
+    public bool FollowUp { get; set; }
+    public DateTime? FollowedUpAt { get; set; }
+    public string? FollowedUpBy { get; set; }
+    public Guid? DraftId { get; set; }
+    public string? AnalysedBy { get; set; }          // "ai" or "rules"
+    public DateTime? AnalysedAt { get; set; }
 }
+
+public enum CallInterest { Low, Medium, High }
 
 public enum BookingStatus { Booked, Cancelled }
 

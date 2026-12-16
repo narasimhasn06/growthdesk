@@ -26,7 +26,8 @@ public sealed record InboxNumbers(int Open, int Unread, int NeedsHuman, int Pend
 public sealed record JourneyNumbers(int ActiveJourneys, int InProgress, int Queued, int Deferred, int Blocked, int Notified);
 public sealed record Dashboard(int Days, DateTime From, string Currency, LeadNumbers Leads, OutcomeNumbers Outcomes,
     SpeedNumbers Speed, IReadOnlyList<PipelineBars> Pipelines, InboxNumbers Inbox, JourneyNumbers Journeys,
-    IReadOnlyList<WaitingLead> Waiting, TexterNumbers Texter, CallNumbers Calls, BookingNumbers Bookings);
+    IReadOnlyList<WaitingLead> Waiting, TexterNumbers Texter, CallNumbers Calls, BookingNumbers Bookings,
+    IReadOnlyList<GrowthDesk.Crm.Api.Calls.CallListRow> CallList);
 
 /// Day 9: dashboard v1 for one workspace over the last 7, 30 or 90 days. Built from the same queries as the screens,
 /// so a seat's dashboard counts only its own leads and contacts (query filters).
@@ -34,7 +35,8 @@ public static class DashboardEndpoints
 {
     public static void MapDashboardEndpoints(this RouteGroupBuilder w) => w.MapGet("/dashboard", Get);
 
-    private static async Task<IResult> Get(CrmDb db, WorkspaceAccess access, TimeProvider clock, int? days, CancellationToken ct)
+    private static async Task<IResult> Get(CrmDb db, WorkspaceAccess access, TimeProvider clock, GrowthDesk.Crm.Api.Calls.CallListService callList,
+        int? days, CancellationToken ct)
     {
         var span = days is 7 or 90 ? days.Value : 30;
         var now = clock.GetUtcNow().UtcDateTime;
@@ -137,7 +139,8 @@ public static class DashboardEndpoints
             waiting, new TexterNumbers(ws.TexterEnabled, Qualify(QualifyStatus.Asking), Qualify(QualifyStatus.Qualified),
                 Qualify(QualifyStatus.HandedOver)),
             new CallNumbers(calls.Count(c => c.Outcome == CallOutcome.Missed), calls.Count(c => c.Texted),
-                calls.Count(c => c.Outcome == CallOutcome.Answered)), bookingNumbers));
+                calls.Count(c => c.Outcome == CallOutcome.Answered)), bookingNumbers,
+            await callList.BuildAsync(ws, 5, ct)));   // Day 14: today's call list, top five
     }
 
     internal static double? Median(IReadOnlyList<double> values)

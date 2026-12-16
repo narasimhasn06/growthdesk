@@ -154,14 +154,32 @@ namespace GrowthDesk.Crm.Api.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.PrimitiveCollection<List<string>>("Actions")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
                     b.Property<string>("Agent")
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)");
 
+                    b.Property<DateTime?>("AnalysedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("AnalysedBy")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
                     b.Property<DateTime>("At")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<Guid>("ContactId")
+                    b.Property<string>("CallerName")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<Guid?>("ContactId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("DraftId")
                         .HasColumnType("uuid");
 
                     b.Property<int?>("DurationSeconds")
@@ -171,10 +189,28 @@ namespace GrowthDesk.Crm.Api.Data.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<bool>("FollowUp")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("FollowedUpAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FollowedUpBy")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
                     b.Property<string>("From")
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Intent")
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.Property<string>("Interest")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)");
 
                     b.Property<Guid?>("OutboundId")
                         .HasColumnType("uuid");
@@ -188,14 +224,34 @@ namespace GrowthDesk.Crm.Api.Data.Migrations
                         .HasMaxLength(60)
                         .HasColumnType("character varying(60)");
 
+                    b.Property<string>("Result")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<string>("Summary")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
                     b.Property<string>("TextBack")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Timeframe")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<string>("Title")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
 
                     b.Property<string>("To")
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Transcript")
+                        .HasMaxLength(16000)
+                        .HasColumnType("character varying(16000)");
 
                     b.Property<Guid>("WorkspaceId")
                         .HasColumnType("uuid");
@@ -210,6 +266,8 @@ namespace GrowthDesk.Crm.Api.Data.Migrations
                     b.HasIndex("WorkspaceId", "At");
 
                     b.HasIndex("WorkspaceId", "ContactId", "At");
+
+                    b.HasIndex("WorkspaceId", "FollowUp", "FollowedUpAt");
 
                     b.ToTable("calls", "crm");
                 });
@@ -1259,6 +1317,9 @@ namespace GrowthDesk.Crm.Api.Data.Migrations
                         .HasMaxLength(4000)
                         .HasColumnType("character varying(4000)");
 
+                    b.Property<Guid?>("CallId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Channel")
                         .IsRequired()
                         .HasMaxLength(10)
@@ -1273,7 +1334,7 @@ namespace GrowthDesk.Crm.Api.Data.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<Guid>("ForMessageId")
+                    b.Property<Guid?>("ForMessageId")
                         .HasColumnType("uuid");
 
                     b.Property<string>("Model")
@@ -1299,6 +1360,10 @@ namespace GrowthDesk.Crm.Api.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(12)
                         .HasColumnType("character varying(12)");
+
+                    b.Property<string>("Subject")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
 
                     b.Property<Guid>("WorkspaceId")
                         .HasColumnType("uuid");
@@ -1465,6 +1530,20 @@ namespace GrowthDesk.Crm.Api.Data.Migrations
                         .HasDefaultValue("");
 
                     b.Property<DateTime?>("BotSetUpAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("CallListEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("CallListHour")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(8);
+
+                    b.Property<DateOnly?>("CallListSentOn")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime?>("CallListSetUpAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<DateTime>("CreatedAt")
@@ -1791,8 +1870,7 @@ namespace GrowthDesk.Crm.Api.Data.Migrations
                     b.HasOne("GrowthDesk.Crm.Api.Data.Contact", null)
                         .WithMany()
                         .HasForeignKey("ContactId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Cascade);
 
                     b.HasOne("GrowthDesk.Crm.Api.Data.Workspace", null)
                         .WithMany()

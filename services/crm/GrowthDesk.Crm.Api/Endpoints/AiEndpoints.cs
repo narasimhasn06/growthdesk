@@ -84,19 +84,25 @@ public static class AiEndpoints
 
         var contactIds = drafts.Select(d => d.ContactId).Distinct().ToList();
         var contacts = await db.Contacts.AsNoTracking().Where(c => contactIds.Contains(c.Id)).ToDictionaryAsync(c => c.Id, ct);
-        var messageIds = drafts.Select(d => d.ForMessageId).ToList();
+        var messageIds = drafts.Where(d => d.ForMessageId != null).Select(d => d.ForMessageId!.Value).ToList();
         var messages = await db.InboxMessages.AsNoTracking().Where(m => messageIds.Contains(m.Id)).ToDictionaryAsync(m => m.Id, ct);
+        // Day 14: a call follow-up answers a call, not a message: show the call's summary instead
+        var callIds = drafts.Where(d => d.CallId != null).Select(d => d.CallId!.Value).ToList();
+        var calls = await db.Calls.AsNoTracking().Where(c => callIds.Contains(c.Id)).ToDictionaryAsync(c => c.Id, ct);
         var now = clock.GetUtcNow().UtcDateTime;
         var rows = new List<DraftRow>(drafts.Count);
         foreach (var d in drafts)
         {
             contacts.TryGetValue(d.ContactId, out var contact);
-            messages.TryGetValue(d.ForMessageId, out var m);
+            InboxMessage? m = d.ForMessageId is { } mid && messages.TryGetValue(mid, out var found) ? found : null;
+            CallLog? call = d.CallId is { } callId && calls.TryGetValue(callId, out var fc) ? fc : null;
             var (verdict, reason) = contact is null || d.Status != DraftStatus.Pending
                 ? ("", "")
                 : await VerdictAsync(contact, d.Channel, consent, inbox, now, ct);
             rows.Add(new DraftRow(InboxEndpoints.ToDraftView(d), contact is null ? "Unknown" : $"{contact.FirstName} {contact.LastName}".Trim(),
-                m is null ? null : InboxText.Preview(m.Subject, m.Body), m?.AiCategory?.ToString(), m?.AiUrgency?.ToString(),
+                m is not null ? InboxText.Preview(m.Subject, m.Body)
+                    : call is not null ? $"📞 Voice call: {call.Summary ?? call.Title ?? "no summary"}" : null,
+                m?.AiCategory?.ToString(), m?.AiUrgency?.ToString(),
                 m?.AiMood?.ToString(), verdict, reason));
         }
         return Results.Ok(rows);
@@ -144,7 +150,9 @@ public static class AiEndpoints
         draft.ReviewedBy = InboxText.Cut(Who(user), 256);
         draft.ReviewedAt = now;
         if (channel != draft.Channel) draft.Note = $"Sent by {ChannelMap.Name(channel)} instead of {ChannelMap.Name(draft.Channel)}.";
-        var subject = channel == MessageChannel.Email ? await InboxEndpoints.ReplySubjectAsync(db, conversation.Id, ct) : null;
+        var subject = channel != MessageChannel.Email ? null
+            : !string.IsNullOrWhiteSpace(draft.Subject) ? draft.Subject   // Day 14: a call follow-up has its own subject
+            : await InboxEndpoints.ReplySubjectAsync(db, conversation.Id, ct);
         var (message, decision) = await inbox.ReplyAsync(conversation, contact, channel, body, subject, Who(user), ct);
         draft.SentMessageId = message.Id;
         await db.SaveChangesAsync(ct);

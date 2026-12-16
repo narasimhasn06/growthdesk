@@ -76,6 +76,8 @@ export type Dashboard = {
   calls: { missed: number; textedBack: number; answered: number }
   /** Day 13: upcoming bookings, and those made (by the voice agent) or cancelled in the period */
   bookings: { upcoming: number; made: number; byVoice: number; cancelled: number }
+  /** Day 14: today's call list, top five */
+  callList: import('./calls').CallListRow[]
 }
 
 /** 42 → "42 s", 150 → "2.5 min", 7200 → "2 h". */

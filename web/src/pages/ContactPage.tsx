@@ -179,6 +179,11 @@ function ContactCalls({ slug, contactId }: { slug: string; contactId: string }) 
                 {call.durationSeconds != null && <span className="text-muted">· {callLength(call.durationSeconds)}</span>}
               </p>
               {call.textBack && <p className="text-label text-muted">Text-back: {call.textBack}</p>}
+              {call.summary && <p className="text-muted">{call.summary}</p>}
+              {call.actions && call.actions.length > 0 && (
+                <ul className="list-disc pl-5 text-label text-muted">{call.actions.map(a => <li key={a}>{a}</li>)}</ul>
+              )}
+              {call.followUp && !call.followedUpAt && <p className="text-label"><Link to="/calls" className="font-medium text-brand hover:underline">Waiting for a call back</Link></p>}
             </li>
           ))}
         </ul>

@@ -83,5 +83,37 @@ number, or route the Twilio number to ElevenLabs only in office hours.
 - One diary per workspace (one valuer). Several staff calendars, buffers between bookings and Google Calendar sync are
   Phase 3 work.
 - A caller can hold one upcoming booking; to move it, the agent cancels, then books the new time.
-- Calls where nothing is booked or cancelled aren't filed yet; Day 14 adds the post-call webhook (summaries and the
-  call list for every call).
+- Every call is filed from Day 14, booked or not (below).
+
+## Call summaries and the call list (Day 14)
+
+```
+call ends ──► ElevenLabs post-call webhook ──► POST /api/hooks/voice/post-call (HMAC checked)
+                                                   │ files the call (or adds to the one a booking filed), matches the caller
+                                                   ▼
+                                          CallAiWorker → CallAnalyzer (AI, or rules when AI is off)
+                                                   │ summary · up to 4 action items · interest · timeframe
+                                                   ▼
+                                  caller waiting for us? → follow-up draft in the AI queue (email if allowed, else SMS)
+                                                   ▼
+                     8am (workspace time) → CallListWorker → today's call list: email + Telegram top 5 · Calls page · dashboard
+```
+
+- **Webhook.** ElevenLabs → Workspace settings → *Post-Call Webhook* → *Create webhook*, URL
+  `https://growthdesk-ubvh.onrender.com/api/hooks/voice/post-call`, transcription events. ElevenLabs shows a secret once:
+  put it in `.env` (`VOICE_WEBHOOK_SECRET`) and on Render (`Voice__WebhookSecret`). The header `ElevenLabs-Signature`
+  (`t=…,v0=…`, HMAC-SHA256 of `{t}.{raw body}`) must match and be under 30 minutes old; a retry is a Duplicate.
+- **Who called.** The phone line's own number (a real call), else the number given to the booking tools, else the
+  agent's `caller_phone` data field. A caller who gave no number is filed with no contact, visible to managers only.
+- **Analysis.** The transcript leaves GrowthDesk with names, emails, links and phone numbers masked, under the shared
+  AI hourly cap. Without AI, ElevenLabs' own summary and simple rules are used.
+- **Follow-up.** Only when the caller is waiting for us (a callback, a cancelled booking): a draft in the AI queue, never
+  sent by itself. Email when the contact has an address the send check allows (email consent), else SMS (the call's
+  24-hour reply window). A booked valuation already got its confirmation text, so it gets no draft.
+- **Call list.** Points per reason (call back owed 40, missed call 35, texter handover 35, hot lead 30, qualified lead or
+  valuation in the next 36 hours 20, warm lead 15), plus timeframe (soon 20, within a few months 10), messages this week
+  (5 each, up to 20) and 10 for anything in the last day; capped at 100. Someone leaves the list when a team member
+  replies, approves the follow-up, answers their call, or presses *Mark done*.
+- **Morning send.** The email goes to the workspace's alert recipients (Settings → alert emails), Telegram to the team
+  chat. The free Render service sleeps, so "8am" is the first check after 8am; it sends once a day. *Send now* on the
+  Calls page sends at once.
