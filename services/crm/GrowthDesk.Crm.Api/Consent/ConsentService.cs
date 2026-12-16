@@ -66,12 +66,18 @@ public sealed class ConsentService(CrmDb db, WorkspaceAccess access, TimeProvide
     }
 
     /// When this contact last wrote to us on this channel (Day 6 inbox), for the reply window.
+    /// Day 12: a call from them counts too, for SMS and calls: someone who just rang us may be texted back (and the
+    /// outbox's second check at send time must agree with the first).
     public async Task<DateTime?> LastInboundAsync(Guid contactId, ConsentChannel channel, CancellationToken ct)
     {
-        if (ChannelMap.ToMessage(channel) is not { } ch) return null;   // calls have no inbox messages
-        return await db.InboxMessages.AsNoTracking()
+        DateTime? called = channel is ConsentChannel.Sms or ConsentChannel.Call
+            ? await db.Calls.AsNoTracking().Where(c => c.ContactId == contactId).MaxAsync(c => (DateTime?)c.At, ct)
+            : null;
+        if (ChannelMap.ToMessage(channel) is not { } ch) return called;   // calls have no inbox messages
+        var wrote = await db.InboxMessages.AsNoTracking()
             .Where(m => m.ContactId == contactId && m.Channel == ch && m.Direction == MessageDirection.In)
             .MaxAsync(m => (DateTime?)m.At, ct);
+        return wrote is null ? called : called is null ? wrote : (wrote > called ? wrote : called);
     }
 
     /// Messages still waiting for this contact are blocked straight away (the worker would block them anyway),

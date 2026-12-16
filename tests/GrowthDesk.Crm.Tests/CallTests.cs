@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using GrowthDesk.Crm.Api.Consent;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace GrowthDesk.Crm.Tests;
 
@@ -34,6 +36,11 @@ public sealed class CallTests(CrmFactory factory)
         var text = Assert.Single(messages);
         Assert.Equal(("Out", "Missed-call text-back"), (text.GetProperty("direction").GetString(), text.GetProperty("by").GetString()));
         Assert.Contains("Hi Callum, sorry we missed your call to Harbourline Estates", text.GetProperty("body").GetString());
+
+        // the outbox checks again when it sends: the call still counts as them getting in touch, so it isn't blocked
+        await factory.Services.GetRequiredService<OutboxProcessor>().ProcessDueAsync(DateTime.UtcNow.AddSeconds(5), CancellationToken.None);
+        var status = Assert.Single(await Thread(contactId)).GetProperty("status").GetString();
+        Assert.Contains(status, new[] { "Sent", "Deferred" });   // Sent (a dry run) in the day, still Deferred at night in London
 
         // they call again an hour later: logged, not texted twice
         var again = await Completed(phone, $"CA{Guid.NewGuid():N}", "missed", "busy");
