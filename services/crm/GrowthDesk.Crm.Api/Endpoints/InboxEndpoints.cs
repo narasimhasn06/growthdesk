@@ -14,7 +14,8 @@ public sealed record ConversationRow(Guid Id, Guid ContactId, string ContactName
     string LastChannel, string LastDirection, string LastPreview, DateTime LastMessageAt, DateTime? LastInboundAt, int Unread,
     Guid? AssignedMemberId, string? AssignedTo, string? Temperature, int? Score, bool OptedOut, IReadOnlyList<string> Channels,
     Guid? LeadId, Guid? StageId, string? StageName, string? StageKind, string Urgency, string UrgencyReason,
-    string? AiUrgency, string? AiCategory, string? AiMood, bool NeedsHuman, string? HumanReason, bool HasDraft);
+    string? AiUrgency, string? AiCategory, string? AiMood, bool NeedsHuman, string? HumanReason, bool HasDraft,
+    string? BotStage = null, string? BotLanguage = null);   // Day 10: Menu or Staff, "en" or "ar"
 public sealed record ConversationList(IReadOnlyList<ConversationRow> Items, int Total, int Unread);
 public sealed record InboxMessageView(Guid Id, string Direction, string Channel, string? Subject, string Body, string Status,
     string? Detail, DateTime At, DateTime? StatusAt, string By,
@@ -130,7 +131,7 @@ public static class InboxEndpoints
                 .Select(l => new { l.Id, l.Temperature, l.Score, l.StageId, StageName = l.Stage!.Name, l.Stage!.Kind }).FirstOrDefault(),
             OptedOut = c.Contact.OptedOutAt != null,
             Channels = db.InboxMessages.Where(m => m.ConversationId == c.Id).Select(m => m.Channel).Distinct().ToList(),
-            c.AiUrgency, c.AiCategory, c.AiMood, c.NeedsHuman, c.HumanReason,
+            c.AiUrgency, c.AiCategory, c.AiMood, c.NeedsHuman, c.HumanReason, c.BotStage, c.BotLanguage,
             HasDraft = db.ReplyDrafts.Any(d => d.ConversationId == c.Id && d.Status == DraftStatus.Pending),
         }).ToListAsync(ct);
         return raw.OrderByDescending(r => r.LastMessageAt).Select(r =>
@@ -143,7 +144,8 @@ public static class InboxEndpoints
                 open?.Temperature.ToString(), open?.Score, r.OptedOut,
                 r.Channels.OrderBy(c => c).Select(c => c.ToString()).ToList(),
                 r.Top?.Id, r.Top?.StageId, r.Top?.StageName, r.Top?.Kind.ToString(), urgency.ToString(), why,
-                r.AiUrgency?.ToString(), r.AiCategory?.ToString(), r.AiMood?.ToString(), r.NeedsHuman, r.HumanReason, r.HasDraft);
+                r.AiUrgency?.ToString(), r.AiCategory?.ToString(), r.AiMood?.ToString(), r.NeedsHuman, r.HumanReason, r.HasDraft,
+                r.BotStage?.ToString(), r.BotLanguage);
         }).ToList();
     }
 

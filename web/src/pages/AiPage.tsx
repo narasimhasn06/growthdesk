@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, apiPost, apiSend, type ApiError } from '../lib/api'
 import {
   categoryLabel, draftTone, moodTone, scoreTone,
-  type AiStatus, type DraftDecision, type DraftRow, type EvalRun,
+  type AiStatus, type BotSettings, type DraftDecision, type DraftRow, type EvalRun,
 } from '../lib/ai'
 import { verdictTone, ws, type WorkspaceInfo } from '../lib/crm'
 import { formatDateTime } from '../lib/format'
@@ -33,6 +33,7 @@ function Ai({ info }: { info: WorkspaceInfo }) {
       {status.data && <StatusCard s={status.data} />}
       <Queue info={info} />
       {status.data && <Settings key={`${status.data.tone}|${status.data.suggestReplies}`} info={info} s={status.data} />}
+      <Bot info={info} />
       <Evaluation info={info} />
     </section>
   )
@@ -302,5 +303,79 @@ function Evaluation({ info }: { info: WorkspaceInfo }) {
         </ul>
       )}
     </Card>
+  )
+}
+
+/** Day 10: the WhatsApp and Telegram menu bot. No AI: fixed answers in Arabic and English, and "4" hands the chat
+ *  to a person. Its replies go through the same send check as everyone's. */
+function Bot({ info }: { info: WorkspaceInfo }) {
+  const q = useQuery({ queryKey: ['bot', info.slug], queryFn: () => api<BotSettings>(ws(info.slug, '/bot')) })
+  return (
+    <Card title="WhatsApp and Telegram menu bot">
+      {q.isLoading && <SkeletonRows rows={3} />}
+      {q.error && <ErrorNote message={(q.error as Error).message} />}
+      {q.data && <BotForm key={JSON.stringify(q.data)} info={info} b={q.data} />}
+    </Card>
+  )
+}
+
+function BotForm({ info, b }: { info: WorkspaceInfo; b: BotSettings }) {
+  const qc = useQueryClient()
+  const [form, setForm] = useState({ enabled: b.enabled, registrationUrl: b.registrationUrl, renewalUrl: b.renewalUrl, pricing: b.pricing, pricingAr: b.pricingAr })
+  const dirty = form.enabled !== b.enabled || form.registrationUrl !== b.registrationUrl || form.renewalUrl !== b.renewalUrl
+    || form.pricing !== b.pricing || form.pricingAr !== b.pricingAr
+  const save = useMutation({
+    mutationFn: () => apiSend<BotSettings>('PUT', ws(info.slug, '/bot'), form),
+    onSuccess: data => qc.setQueryData(['bot', info.slug], data),
+  })
+  const set = (k: 'registrationUrl' | 'renewalUrl' | 'pricing' | 'pricingAr') =>
+    (e: { target: { value: string } }) => setForm(f => ({ ...f, [k]: e.target.value }))
+  const readOnly = !info.canManage
+  const error = save.error as ApiError | null
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-muted">
+        Answers WhatsApp and Telegram messages with a numbered menu, in Arabic or English (picked from the first message).
+        No AI: the same choice always gets the same answer. "4", or two replies it doesn't understand, hand the chat to
+        a person and flag it in the inbox; the bot stays quiet until the thread is closed or handed back.
+      </p>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        <Stat label="Bot replies" value={String(b.repliesLast7Days)} hint="Last 7 days" />
+        <Stat label="In the menu" value={String(b.inMenu)} hint="Open threads waiting for a choice" />
+        <Stat label="Handed to staff" value={String(b.handedToStaff)} hint="Open threads that need a person" />
+      </div>
+      <label className="flex items-start gap-3">
+        <input type="checkbox" className="mt-1 size-4 accent-brand" checked={form.enabled} disabled={readOnly}
+          onChange={e => setForm(f => ({ ...f, enabled: e.target.checked }))} />
+        <span>
+          <span className="font-medium">Answer WhatsApp and Telegram with the menu</span>
+          <span className="block text-sm text-muted">Email, SMS and web chat are never answered by the bot.</span>
+        </span>
+      </label>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="1. Registration link"><input type="url" className={fieldClass} maxLength={300} value={form.registrationUrl} disabled={readOnly} onChange={set('registrationUrl')} /></Field>
+        <Field label="2. Renewal link"><input type="url" className={fieldClass} maxLength={300} value={form.renewalUrl} disabled={readOnly} onChange={set('renewalUrl')} /></Field>
+        <Field label="3. Prices (English)" hint={`${form.pricing.length} / 600`}>
+          <textarea className={`${fieldClass} min-h-28`} maxLength={600} value={form.pricing} disabled={readOnly} onChange={set('pricing')} />
+        </Field>
+        <Field label="3. Prices (Arabic)" hint={`${form.pricingAr.length} / 600`}>
+          <textarea dir="rtl" className={`${fieldClass} min-h-28`} maxLength={600} value={form.pricingAr} disabled={readOnly} onChange={set('pricingAr')} />
+        </Field>
+      </div>
+      <details className="text-sm">
+        <summary className="cursor-pointer text-muted">The menu customers see</summary>
+        <div className="mt-2 grid gap-3 sm:grid-cols-2">
+          <pre className="whitespace-pre-wrap rounded-lg bg-sunken p-3 font-sans">{b.menuEn}</pre>
+          <pre dir="rtl" className="whitespace-pre-wrap rounded-lg bg-sunken p-3 font-sans">{b.menuAr}</pre>
+        </div>
+      </details>
+      {error && <ErrorNote message={error.message} details={error.details} />}
+      {!readOnly ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <Button disabled={!dirty || save.isPending} onClick={() => save.mutate()}>{save.isPending ? 'Saving…' : 'Save'}</Button>
+          {save.isSuccess && !dirty && <span role="status" className="text-sm text-ok">Saved. The next message uses it.</span>}
+        </div>
+      ) : <p className="text-label text-muted">Only a workspace manager can change these.</p>}
+    </div>
   )
 }

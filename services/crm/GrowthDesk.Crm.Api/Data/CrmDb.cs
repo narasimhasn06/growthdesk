@@ -60,6 +60,11 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
             // the Day 8 start-up step switches it on for the workspaces that existed before.
             e.Property(x => x.AiTone).HasMaxLength(500);
             e.Property(x => x.ReviewUrl).HasMaxLength(300).HasDefaultValue("");   // Day 9
+            // Day 10: the menu bot. BotEnabled has no database default (off), like AiSuggestReplies.
+            e.Property(x => x.BotRegistrationUrl).HasMaxLength(300).HasDefaultValue("");
+            e.Property(x => x.BotRenewalUrl).HasMaxLength(300).HasDefaultValue("");
+            e.Property(x => x.BotPricing).HasMaxLength(600).HasDefaultValue("");
+            e.Property(x => x.BotPricingAr).HasMaxLength(600).HasDefaultValue("");
         });
 
         b.Entity<WorkspaceMember>(e =>
@@ -252,6 +257,9 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
             e.Property(x => x.HumanReason).HasMaxLength(200);
             e.Property(x => x.Summary).HasMaxLength(400);
             e.Property(x => x.AiBy).HasMaxLength(10);
+            // Day 10: the menu bot's place in the thread
+            e.Property(x => x.BotStage).HasConversion<string>().HasMaxLength(8);
+            e.Property(x => x.BotLanguage).HasMaxLength(2);
             // A seat sees the threads assigned to it and those of the contacts it can see.
             e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId
                 && (CurrentSeatMemberId == null

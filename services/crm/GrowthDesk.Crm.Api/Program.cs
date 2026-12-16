@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using GrowthDesk.Crm.Api.Ai;
+using GrowthDesk.Crm.Api.Bot;
 using GrowthDesk.Crm.Api.Consent;
 using GrowthDesk.Crm.Api.Data;
 using GrowthDesk.Crm.Api.Endpoints;
@@ -51,6 +52,7 @@ builder.Services.AddScoped<InboxService>();
 builder.Services.AddScoped<IOutboundSender, ChannelSender>();
 builder.Services.AddHttpClient(ChannelSender.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(20));
 builder.Services.AddSingleton<OutboxProcessor>();
+builder.Services.AddSingleton<OutboxSignal>();   // Day 10: replies leave within seconds
 builder.Services.AddHostedService<ScoreWorker>();
 builder.Services.AddHostedService<DeferredSendWorker>();
 
@@ -97,6 +99,7 @@ workspace.MapInboxEndpoints();
 workspace.MapAiEndpoints();
 workspace.MapJourneyEndpoints();
 workspace.MapDashboardEndpoints();
+workspace.MapBotEndpoints();     // Day 10: the WhatsApp and Telegram menu bot
 app.MapHookEndpoints();   // public: /api/hooks/{ws}, guarded by the source key
 app.MapConsentHooks();    // public: /api/hooks/{ws}/opt-out, an n8n/API source key
 app.MapInboxHooks();      // Day 6: /internal/inbox/* (Messaging service, shared key) and /api/hooks/{ws}/chat/* (widget)
@@ -109,5 +112,6 @@ await CrmSeeder.UpgradeToDay5Async(app.Services);
 await InboxSeeder.UpgradeToDay6Async(app.Services, app.Configuration);
 await AiSeeder.UpgradeToDay8Async(app.Services);
 await JourneySeeder.UpgradeToDay9Async(app.Services);
+await BotSeeder.UpgradeToDay10Async(app.Services);
 
 app.Run();

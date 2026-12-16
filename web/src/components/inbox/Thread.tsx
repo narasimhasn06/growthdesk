@@ -36,6 +36,11 @@ export function Thread({ slug, id, workspace, onBack, onOpen }: {
     mutationFn: (status: 'Open' | 'Closed') => apiPutAction(ws(slug, `/inbox/conversations/${id}/status`), { status }),
     onSuccess: refresh,
   })
+  // Day 10: a person had the thread; the menu bot answers again from the customer's next message
+  const resumeBot = useMutation({
+    mutationFn: () => apiAction(ws(slug, `/inbox/conversations/${id}/bot`)),
+    onSuccess: refresh,
+  })
   const assign = useMutation({
     mutationFn: (memberId: string | null) => apiPutAction(ws(slug, `/inbox/conversations/${id}/assignee`), { memberId }),
     onSuccess: refresh,
@@ -77,7 +82,7 @@ export function Thread({ slug, id, workspace, onBack, onOpen }: {
   }
   const v = view.data!
   const c = v.conversation
-  const actionError = (setStatus.error ?? assign.error) as ApiError | null
+  const actionError = (setStatus.error ?? assign.error ?? resumeBot.error) as ApiError | null
 
   return (
     <div className="flex md:h-full md:min-h-0">
@@ -93,6 +98,8 @@ export function Thread({ slug, id, workspace, onBack, onOpen }: {
               <Chip tone={urgencyTone[c.urgency]}>{c.urgency}</Chip>
               {c.optedOut && <Chip tone="bad">Opted out</Chip>}
               {c.needsHuman && <Chip tone="bad">Needs a person</Chip>}
+              {c.botStage === 'Menu' && <Chip tone="info">Bot: menu{c.botLanguage === 'ar' ? ' (Arabic)' : ''}</Chip>}
+              {c.botStage === 'Staff' && <Chip>Bot paused</Chip>}
             </p>
           </div>
           {canManage && members.data && (
@@ -104,6 +111,12 @@ export function Thread({ slug, id, workspace, onBack, onOpen }: {
             </select>
           )}
           {!canManage && c.assignedTo && <span className="text-label text-muted">Assigned to {c.assignedTo}</span>}
+          {canEdit && c.botStage === 'Staff' && (
+            <Button variant="quiet" disabled={resumeBot.isPending} className="min-h-9 px-3" title="The menu bot answers again from their next message"
+              onClick={() => resumeBot.mutate()}>
+              Hand back to bot
+            </Button>
+          )}
           {canEdit && (
             <Button variant="quiet" disabled={setStatus.isPending} className="min-h-9 px-3"
               onClick={() => setStatus.mutate(c.status === 'Open' ? 'Closed' : 'Open')}>

@@ -21,6 +21,7 @@ public sealed class CrmFactory : WebApplicationFactory<Program>
         Environment.SetEnvironmentVariable("Seed__DemoData", "true");
         Environment.SetEnvironmentVariable("Internal__Key", InternalKey);   // no Messaging:BaseUrl, so sends stay dry runs
         Environment.SetEnvironmentVariable("Journeys__PollSeconds", "0");   // Day 9: tests run journey passes themselves
+        Environment.SetEnvironmentVariable("Outbox__PollSeconds", "0");     // Day 10: tests run send passes themselves
         Environment.SetEnvironmentVariable("ConnectionStrings__Crm",
             Environment.GetEnvironmentVariable("TEST_DB")
             ?? throw new InvalidOperationException("Set TEST_DB to a Postgres connection string for growthdesk_test."));

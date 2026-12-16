@@ -208,7 +208,7 @@ function Outbox({ info, contactId }: { info: WorkspaceInfo; contactId: string })
   return (
     <div className="mt-4 border-t border-line pt-3">
       <p className="text-sm font-medium">Messages</p>
-      <p className="mb-2 text-label text-muted">Every message goes through the same check. Day 5 sends are dry runs: nothing leaves GrowthDesk until the channels arrive on Day 6.</p>
+      <p className="mb-2 text-label text-muted">Every message goes through the same check: consent, the 24-hour reply window and texting hours. Live sending is off on the demo, so only the owner's test addresses get real messages.</p>
       {info.canEdit && (
         <form className="mb-3 flex flex-wrap items-end gap-2" onSubmit={e => { e.preventDefault(); queue.mutate() }}>
           <Field label="Channel">

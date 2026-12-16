@@ -281,6 +281,20 @@ namespace GrowthDesk.Crm.Api.Data.Migrations
                     b.Property<Guid?>("AssignedMemberId")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTime?>("BotAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("BotLanguage")
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)");
+
+                    b.Property<int>("BotMisses")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("BotStage")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)");
+
                     b.Property<Guid>("ContactId")
                         .HasColumnType("uuid");
 
@@ -1223,6 +1237,40 @@ namespace GrowthDesk.Crm.Api.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
+
+                    b.Property<bool>("BotEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("BotPricing")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(600)
+                        .HasColumnType("character varying(600)")
+                        .HasDefaultValue("");
+
+                    b.Property<string>("BotPricingAr")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(600)
+                        .HasColumnType("character varying(600)")
+                        .HasDefaultValue("");
+
+                    b.Property<string>("BotRegistrationUrl")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasDefaultValue("");
+
+                    b.Property<string>("BotRenewalUrl")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasDefaultValue("");
+
+                    b.Property<DateTime?>("BotSetUpAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");

@@ -33,6 +33,7 @@ function Contact({ info }: { info: WorkspaceInfo }) {
     onSuccess: data => {
       qc.setQueryData(['contact', info.slug, id], data)
       qc.invalidateQueries({ queryKey: ['contacts', info.slug] })
+      qc.invalidateQueries({ queryKey: ['consent', info.slug, id] })   // a new email or phone changes what can be sent
       setEditing(false)
     },
   })

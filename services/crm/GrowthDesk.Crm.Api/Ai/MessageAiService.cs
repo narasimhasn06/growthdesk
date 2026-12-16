@@ -90,11 +90,14 @@ public sealed class MessageAiService(CrmDb db, WorkspaceAccess access, MessageAn
         message.AiAt = now;
         if (isLatest)
         {
+            // Day 10: the bot handed this message to a person; the AI's view doesn't take that back
+            var botHandoff = conversation.BotStage == BotStage.Staff && conversation.NeedsHuman
+                && conversation.BotAt is { } handedAt && message.At <= handedAt;
             conversation.AiCategory = result.Category;
             conversation.AiUrgency = result.Urgency;
             conversation.AiMood = result.Mood;
-            conversation.NeedsHuman = result.NeedsHuman;
-            conversation.HumanReason = result.HumanReason;
+            conversation.NeedsHuman = result.NeedsHuman || botHandoff;
+            conversation.HumanReason = result.NeedsHuman || !botHandoff ? result.HumanReason : conversation.HumanReason;
             conversation.AiBy = result.By;
             conversation.AiAt = now;
             if (result.Summary is not null)

@@ -25,6 +25,8 @@ export type ConversationRow = {
   urgency: Urgency; urgencyReason: string
   aiUrgency: Urgency | null; aiCategory: AiCategory | null; aiMood: AiMood | null
   needsHuman: boolean; humanReason: string | null; hasDraft: boolean
+  /** Day 10: the menu bot's place in the thread: Menu (waiting for a choice) or Staff (a person has it) */
+  botStage: 'Menu' | 'Staff' | null; botLanguage: 'en' | 'ar' | null
 }
 /** A list row with the workspace it came from, so "All my workspaces" can mix them. */
 export type InboxRow = ConversationRow & { slug: string; workspace: string }

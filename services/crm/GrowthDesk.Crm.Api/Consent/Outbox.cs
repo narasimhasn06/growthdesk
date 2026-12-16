@@ -125,17 +125,41 @@ public sealed class OutboxProcessor(IServiceScopeFactory scopes, ILogger<OutboxP
     private static string Cut(string s) => s.Length <= 200 ? s : s[..199] + "…";
 }
 
-/// Runs OutboxProcessor every Outbox:PollSeconds (30 by default).
-public sealed class DeferredSendWorker(OutboxProcessor processor, IConfiguration config, TimeProvider clock,
+/// Day 10: wakes the send worker as soon as a reply is queued (the bot's replies, a team member's reply), so it
+/// leaves within seconds instead of at the next poll. Wakes made while the worker is busy fold into one.
+public sealed class OutboxSignal
+{
+    private readonly SemaphoreSlim wake = new(0, 1);
+
+    public void Wake()
+    {
+        try { if (wake.CurrentCount == 0) wake.Release(); }
+        catch (SemaphoreFullException) { /* already awake */ }
+    }
+
+    /// Waits for a wake or the timeout, whichever comes first.
+    public Task<bool> WaitAsync(TimeSpan timeout, CancellationToken ct) => wake.WaitAsync(timeout, ct);
+}
+
+/// Runs OutboxProcessor every Outbox:PollSeconds (30 by default; 0 switches the worker off, as the tests do) and
+/// whenever OutboxSignal is woken.
+public sealed class DeferredSendWorker(OutboxProcessor processor, OutboxSignal signal, IConfiguration config, TimeProvider clock,
     ILogger<DeferredSendWorker> log) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(Math.Max(5, config.GetValue("Outbox:PollSeconds", 30))));
+        var seconds = config.GetValue("Outbox:PollSeconds", 30);
+        if (seconds <= 0)
+        {
+            log.LogInformation("Send worker is off (Outbox:PollSeconds = 0)");
+            return;
+        }
+        var every = TimeSpan.FromSeconds(Math.Max(5, seconds));
         try
         {
-            while (await timer.WaitForNextTickAsync(ct))
+            while (!ct.IsCancellationRequested)
             {
+                await signal.WaitAsync(every, ct);
                 try { await processor.ProcessDueAsync(clock.GetUtcNow().UtcDateTime, ct); }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {

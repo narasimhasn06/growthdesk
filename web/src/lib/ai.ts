@@ -30,6 +30,12 @@ export type DraftRow = {
   verdict: SendVerdict | ''; verdictReason: string
 }
 export type DraftDecision = { draft: Draft; reply: ReplyResult | null }
+/** Day 10: the WhatsApp and Telegram menu bot */
+export type BotSettings = {
+  enabled: boolean; registrationUrl: string; renewalUrl: string; pricing: string; pricingAr: string
+  menuEn: string; menuAr: string; repliesLast7Days: number; inMenu: number; handedToStaff: number
+}
+
 export type AiStatus = {
   enabled: boolean; provider: string; model: string; suggestReplies: boolean; tone: string
   callsLastHour: number; maxCallsPerHour: number; pending: number; needsHuman: number; oldestPendingAt: string | null

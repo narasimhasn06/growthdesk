@@ -1,4 +1,5 @@
 using GrowthDesk.Crm.Api.Ai;
+using GrowthDesk.Crm.Api.Bot;
 using GrowthDesk.Crm.Api.Consent;
 using GrowthDesk.Crm.Api.Data;
 using GrowthDesk.Crm.Api.Intake;
@@ -12,8 +13,10 @@ namespace GrowthDesk.Crm.Api.Inbox;
 /// The caller sets the workspace (WorkspaceAccess) first.
 /// Day 8: every inbound message is queued for AI labels (MessageAiQueue), and any new message or reply makes the
 /// thread's waiting AI drafts out of date.
+/// Day 10: on WhatsApp and Telegram the workspace's menu bot (Bot/BotScript.cs) may answer first; its reply goes
+/// through the same send check, and the outbox is woken so it leaves within seconds.
 public sealed class InboxService(CrmDb db, WorkspaceAccess access, ConsentService consent, TimeProvider clock,
-    MessageAiQueue aiQueue, ILogger<InboxService> log)
+    MessageAiQueue aiQueue, OutboxSignal outbox, ILogger<InboxService> log)
 {
     public const string ChatVisitorPrefix = "visitor:";
 
@@ -51,6 +54,7 @@ public sealed class InboxService(CrmDb db, WorkspaceAccess access, ConsentServic
         }
 
         var conversation = await GetOrCreateConversationAsync(contact, ct);
+        var wasClosed = conversation.Status == ConversationStatus.Closed;
         var message = new InboxMessage
         {
             ConversationId = conversation.Id, ContactId = contact.Id, Direction = MessageDirection.In, Channel = channel,
@@ -80,6 +84,17 @@ public sealed class InboxService(CrmDb db, WorkspaceAccess access, ConsentServic
             conversation.HumanReason = null;
         }
 
+        // Day 10: the menu bot answers first where the workspace has it on. A thread it answered needs no AI;
+        // a thread it hands to a person (or one it stays out of) gets the AI's labels and summary as before.
+        BotTurn? turn = null;
+        var botQueued = false;
+        if (!optedOut && contact.OptedOutAt is null && BotScript.Runs(ws, channel))
+        {
+            turn = BotScript.Next(ws, new BotContext(conversation.BotStage, conversation.BotLanguage, conversation.BotMisses,
+                conversation.BotAt, wasClosed), body, MessageAiService.Names(contact)[0], now);
+            if (turn is not null) botQueued = await ApplyBotTurnAsync(conversation, contact, channel, message, turn, now, ct);
+        }
+
         try
         {
             await db.SaveChangesAsync(ct);
@@ -90,9 +105,11 @@ public sealed class InboxService(CrmDb db, WorkspaceAccess access, ConsentServic
             db.ChangeTracker.Clear();
             return new("Duplicate", "This message was received at the same moment by another request.");
         }
-        if (!optedOut) aiQueue.TryAdd(new MessageAiJob(ws.Id, message.Id));
-        log.LogInformation("Inbox {Workspace}: {Channel} message {Id} filed for contact {Contact}{New}{OptOut}",
-            ws.Slug, channel, message.Id, contact.Id, isNew ? " (new contact)" : "", optedOut ? " (opt-out keyword)" : "");
+        if (!optedOut && (turn is null || turn.Handoff)) aiQueue.TryAdd(new MessageAiJob(ws.Id, message.Id));
+        if (botQueued) outbox.Wake();
+        log.LogInformation("Inbox {Workspace}: {Channel} message {Id} filed for contact {Contact}{New}{OptOut}{Bot}",
+            ws.Slug, channel, message.Id, contact.Id, isNew ? " (new contact)" : "", optedOut ? " (opt-out keyword)" : "",
+            turn is null ? "" : turn.Handoff ? $" (bot: {turn.Choice}, handed to staff)" : $" (bot: {turn.Choice})");
         return new("Added", optedOut ? "Opt-out keyword: every channel withdrawn." : isNew ? "New contact created." : "Added to their conversation.",
             conversation.Id, contact.Id, message.Id, isNew, optedOut);
     }
@@ -152,6 +169,33 @@ public sealed class InboxService(CrmDb db, WorkspaceAccess access, ConsentServic
         return (contact, true);
     }
 
+    /// Saves the bot's place in the thread and queues its reply like any reply: the send check decides, with the
+    /// customer's message just now opening the 24-hour window. A reply the bot handled leaves the thread read;
+    /// a handoff flags it for a person. Saving is left to the caller. True when the reply may leave now.
+    private async Task<bool> ApplyBotTurnAsync(Conversation conversation, Contact contact, MessageChannel channel,
+        InboxMessage message, BotTurn turn, DateTime now, CancellationToken ct)
+    {
+        conversation.BotStage = turn.Stage;
+        conversation.BotLanguage = turn.Language;
+        conversation.BotMisses = turn.Misses;
+        conversation.BotAt = now;
+        if (turn.Handoff)
+        {
+            conversation.NeedsHuman = true;
+            conversation.HumanReason = InboxText.Cut(turn.HumanReason ?? "Handed to staff by the bot.", 200);
+        }
+        if (turn.Reply is null) return false;
+
+        var consentChannel = ChannelMap.ToConsent(channel)!.Value;
+        var (check, _, _) = await consent.CheckAsync(contact, consentChannel, now, ct, message.At);
+        var replyAt = (message.At > now ? message.At : now).AddMilliseconds(1);   // after the message it answers
+        var outbound = NewOutbound(contact, consentChannel, turn.Reply, null, BotScript.By, check, replyAt);
+        db.Outbound.Add(outbound);
+        Mirror(outbound, conversation);
+        if (!turn.Handoff && conversation.Unread > 0) conversation.Unread--;   // answered, nothing for the team to read
+        return check.Verdict == SendVerdict.Allowed;
+    }
+
     // ---- outbound ----
 
     /// A team member's reply. Web chat goes straight to the open widget; every other channel goes through the
@@ -165,6 +209,8 @@ public sealed class InboxService(CrmDb db, WorkspaceAccess access, ConsentServic
         await MessageAiService.SupersedeDraftsAsync(db, conversation.Id, "The team replied.", now, ct);
         conversation.NeedsHuman = false;
         conversation.HumanReason = null;
+        // Day 10: a person answering on WhatsApp or Telegram takes the thread from the bot until it is closed
+        if (channel is MessageChannel.WhatsApp or MessageChannel.Telegram) conversation.BotStage = BotStage.Staff;
         if (channel == MessageChannel.WebChat)
         {
             var open = await OpenChatAsync(contact.Id, now, ct);
@@ -192,6 +238,7 @@ public sealed class InboxService(CrmDb db, WorkspaceAccess access, ConsentServic
         var message = Mirror(outbound, conversation);
         conversation.Unread = 0;
         await db.SaveChangesAsync(ct);
+        if (check.Verdict == SendVerdict.Allowed) outbox.Wake();   // Day 10: leaves within seconds, not at the next poll
         return (message, check);
     }
 

@@ -105,9 +105,10 @@ public static class ContactEndpoints
         TimeProvider clock, ScoringService scoring, CancellationToken ct)
     {
         if (!access.CanEdit) return CrmResults.Forbidden("Your role in this workspace is read-only.");
-        if (Validate(req, access.DefaultCountry) is { } problem) return problem;
         var c = await db.Contacts.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (c is null) return CrmResults.NotFound("Contact");
+        // Day 10: a contact who only ever wrote on Telegram is reachable there, so it needs no email or phone
+        if (Validate(req, access.DefaultCountry, c.TelegramChatId is not null) is { } problem) return problem;
         if (await DuplicateAsync(db, access, req, id, ct) is { } duplicate) return duplicate;
 
         Apply(c, req, access.DefaultCountry, clock.GetUtcNow().UtcDateTime);
@@ -123,7 +124,7 @@ public static class ContactEndpoints
         new(c.Id, c.FirstName, c.LastName, c.Email, c.Phone, c.Company, c.Source, c.Tags, c.OwnerMemberId,
             c.CreatedAt, c.UpdatedAt, leads, c.TimeZone, c.OptedOutAt is not null, c.Birthday);
 
-    private static IResult? Validate(ContactBody req, string country)
+    private static IResult? Validate(ContactBody req, string country, bool hasTelegram = false)
     {
         var problems = new Dictionary<string, string[]>();
         if (string.IsNullOrWhiteSpace(req.FirstName) || req.FirstName.Trim().Length > 80) problems["firstName"] = ["Enter a first name of up to 80 characters."];
@@ -135,7 +136,7 @@ public static class ContactEndpoints
             problems["phone"] = [country.Length > 0
                 ? $"Enter a phone number for {country}, or start it with + and the country code."
                 : "Start the phone number with + and the country code."];
-        if (email is null && string.IsNullOrEmpty(phone)) problems["email"] = ["Give an email or a phone number."];
+        if (email is null && string.IsNullOrEmpty(phone) && !hasTelegram) problems["email"] = ["Give an email or a phone number."];
         if ((req.Company?.Trim().Length ?? 0) > 120) problems["company"] = ["Use up to 120 characters."];
         if ((req.Source?.Trim().Length ?? 0) > 40) problems["source"] = ["Use up to 40 characters."];
         if (req.Birthday is { } b && (b.Year < 1900 || b > DateOnly.FromDateTime(DateTime.UtcNow)))

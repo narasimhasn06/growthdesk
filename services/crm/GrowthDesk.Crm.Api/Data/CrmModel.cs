@@ -48,6 +48,14 @@ public sealed class Workspace
     // start-up step has given the demo workspaces their journeys.
     public string ReviewUrl { get; set; } = "";
     public DateTime? JourneysSetUpAt { get; set; }
+    // Day 10: the WhatsApp and Telegram menu bot (Bot/BotScript.cs). Off unless a manager switches it on; the start-up
+    // step switches it on for Falcon with demo links and prices. BotPricing is English, BotPricingAr Arabic.
+    public bool BotEnabled { get; set; }
+    public string BotRegistrationUrl { get; set; } = "";
+    public string BotRenewalUrl { get; set; } = "";
+    public string BotPricing { get; set; } = "";
+    public string BotPricingAr { get; set; } = "";
+    public DateTime? BotSetUpAt { get; set; }
 }
 
 public sealed class WorkspaceMember : IWorkspaceOwned
@@ -310,7 +318,15 @@ public sealed class Conversation : IWorkspaceOwned
     public DateTime? SummaryAt { get; set; }
     public string? AiBy { get; set; }
     public DateTime? AiAt { get; set; }
+    // Day 10: where the menu bot is with this person. null: it hasn't spoken yet (or starts over); Menu: the menu was
+    // sent and it waits for a choice; Staff: a person has the thread, so the bot stays quiet until it is closed.
+    public BotStage? BotStage { get; set; }
+    public string? BotLanguage { get; set; }   // "en" or "ar"
+    public int BotMisses { get; set; }         // replies in a row that weren't a menu choice
+    public DateTime? BotAt { get; set; }
 }
+
+public enum BotStage { Menu, Staff }
 
 public sealed class InboxMessage : IWorkspaceOwned
 {
