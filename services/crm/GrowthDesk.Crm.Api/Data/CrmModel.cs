@@ -56,6 +56,13 @@ public sealed class Workspace
     public string BotPricing { get; set; } = "";
     public string BotPricingAr { get; set; } = "";
     public DateTime? BotSetUpAt { get; set; }
+    // Day 11: the AI texter (Texter/TexterRules.cs) asks a new lead from a form or ad three questions by SMS, WhatsApp or
+    // Telegram. The questions are the workspace's own words; empty means the default question.
+    public bool TexterEnabled { get; set; }
+    public string TexterTimeframeQuestion { get; set; } = "";
+    public string TexterBudgetQuestion { get; set; } = "";
+    public string TexterAreaQuestion { get; set; } = "";
+    public DateTime? TexterSetUpAt { get; set; }
 }
 
 public sealed class WorkspaceMember : IWorkspaceOwned
@@ -136,7 +143,19 @@ public sealed class Lead : IWorkspaceOwned
     public string? ScoreReason { get; set; }
     public string? ScoreReasonBy { get; set; }      // "rules" or "ai"
     public DateTime? ScoredAt { get; set; }
+    // Day 11: what the AI texter learned. Qualify: null (not started), Asking, Qualified or HandedOver (QualifyReason
+    // says why); QualifyAsking: the question it is waiting on; QualifyMisses: replies in a row that answered nothing.
+    public QualifyStatus? Qualify { get; set; }
+    public string? QualifyAsking { get; set; }
+    public string? Timeframe { get; set; }
+    public string? Budget { get; set; }
+    public string? Area { get; set; }
+    public int QualifyMisses { get; set; }
+    public DateTime? QualifyAt { get; set; }
+    public string? QualifyReason { get; set; }
 }
+
+public enum QualifyStatus { Asking, Qualified, HandedOver }
 
 /// Where outside leads come from. Each source has its own secret key; the webhook finds the source by the
 /// key's SHA-256 hash, so the key itself is shown once and never stored.

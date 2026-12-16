@@ -5,6 +5,7 @@ import { api, apiPost, apiSend, type ApiError } from '../lib/api'
 import { money, ws, type LeadDetail, type LeadScore, type Member, type Pipeline, type WorkspaceInfo } from '../lib/crm'
 import { TemperatureChip } from '../components/Score'
 import { formatDateTime } from '../lib/format'
+import type { LeadQualify } from '../lib/ai'
 import { Field, WorkspaceGate } from '../components/WorkspaceGate'
 import { Button, Card, Chip, EmptyState, ErrorNote, LinkButton, PageHeader, SkeletonRows, fieldClass } from '../components/ui'
 
@@ -77,6 +78,7 @@ function Lead({ info }: { info: WorkspaceInfo }) {
           : <Card title="Details"><p className="text-sm text-muted">Your role here is read-only.</p></Card>}
       </div>
       <ScoreCard info={info} id={id} stageKind={l.stageKind} />
+      <QualifyCard info={info} id={id} />
       {notes && (
         <Card title="Notes">
           <p className="whitespace-pre-wrap text-sm">{notes}</p>
@@ -160,6 +162,45 @@ function EditLead({ info, id, title, value, onSaved }: {
         {error && <ErrorNote message={error.message} details={error.details} />}
         <Button type="submit" disabled={!dirty || save.isPending}>{save.isPending ? 'Saving…' : 'Save'}</Button>
       </form>
+    </Card>
+  )
+}
+
+const qualifyLabel = { Asking: 'Being asked', Qualified: 'Qualified', HandedOver: 'Handed to a person' } as const
+const qualifyTone = { Asking: 'info', Qualified: 'ok', HandedOver: 'warn' } as const
+
+/** Day 11: what the AI texter learned from this lead's replies. */
+function QualifyCard({ info, id }: { info: WorkspaceInfo; id: string }) {
+  const q = useQuery({
+    queryKey: ['qualify', info.slug, id], queryFn: () => api<LeadQualify>(ws(info.slug, `/leads/${id}/qualify`)), refetchInterval: 15_000,
+  })
+  if (q.isLoading || q.error || !q.data) return null
+  const d = q.data
+  if (!d.status && !d.enabled) return null
+  const rows = [
+    ['When', d.timeframe, 'timeframe'], ['Budget', d.budget, 'budget'], ['Area', d.area, 'area'],
+  ] as const
+  return (
+    <Card title="AI texter">
+      {!d.status ? (
+        <p className="text-sm text-muted">Not started. If this lead came from a form, quiz, ad or the API, the texter asks its questions once they reply by SMS, WhatsApp or Telegram.</p>
+      ) : (
+        <div className="space-y-3 text-sm">
+          <p className="flex flex-wrap items-center gap-2">
+            <Chip tone={qualifyTone[d.status]}>{qualifyLabel[d.status]}</Chip>
+            {d.at && <span className="text-muted">{formatDateTime(d.at)}</span>}
+          </p>
+          {d.reason && <p className="text-warn">{d.reason}</p>}
+          <dl className="grid grid-cols-[6rem_1fr] gap-y-1">
+            {rows.map(([label, value, key]) => (
+              <div key={key} className="contents">
+                <dt className="text-muted">{label}</dt>
+                <dd className="font-medium">{value ?? (d.status === 'Asking' && d.asking === key ? <span className="font-normal text-muted">asked, waiting for the answer</span> : <span className="font-normal text-muted">—</span>)}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      )}
     </Card>
   )
 }

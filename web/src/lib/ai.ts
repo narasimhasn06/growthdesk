@@ -51,3 +51,16 @@ export type EvalRun = {
 }
 
 export const scoreTone = (score: number): Tone => (score >= 80 ? 'ok' : score >= 60 ? 'warn' : 'bad')
+
+/** Day 11: the AI texter's settings and last week. An empty question means the default one. */
+export type TexterSettings = {
+  enabled: boolean; timeframeQuestion: string; budgetQuestion: string; areaQuestion: string
+  defaultTimeframe: string; defaultBudget: string; defaultArea: string; botOn: boolean
+  asking: number; qualifiedLast7Days: number; handedOverLast7Days: number; textsLast7Days: number
+}
+
+/** Day 11: what the AI texter learned about one lead. */
+export type LeadQualify = {
+  status: 'Asking' | 'Qualified' | 'HandedOver' | null; asking: 'timeframe' | 'budget' | 'area' | null
+  timeframe: string | null; budget: string | null; area: string | null; reason: string | null; at: string | null; enabled: boolean
+}

@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, apiPost, apiSend, type ApiError } from '../lib/api'
 import {
   categoryLabel, draftTone, moodTone, scoreTone,
-  type AiStatus, type BotSettings, type DraftDecision, type DraftRow, type EvalRun,
+  type AiStatus, type BotSettings, type TexterSettings, type DraftDecision, type DraftRow, type EvalRun,
 } from '../lib/ai'
 import { verdictTone, ws, type WorkspaceInfo } from '../lib/crm'
 import { formatDateTime } from '../lib/format'
@@ -34,6 +34,7 @@ function Ai({ info }: { info: WorkspaceInfo }) {
       <Queue info={info} />
       {status.data && <Settings key={`${status.data.tone}|${status.data.suggestReplies}`} info={info} s={status.data} />}
       <Bot info={info} />
+      <Texter info={info} />
       <Evaluation info={info} />
     </section>
   )
@@ -374,6 +375,78 @@ function BotForm({ info, b }: { info: WorkspaceInfo; b: BotSettings }) {
         <div className="flex flex-wrap items-center gap-3">
           <Button disabled={!dirty || save.isPending} onClick={() => save.mutate()}>{save.isPending ? 'Saving…' : 'Save'}</Button>
           {save.isSuccess && !dirty && <span role="status" className="text-sm text-ok">Saved. The next message uses it.</span>}
+        </div>
+      ) : <p className="text-label text-muted">Only a workspace manager can change these.</p>}
+    </div>
+  )
+}
+
+/** Day 11: the AI texter. The model only reads a lead's replies; the texts it sends are these questions, word for word. */
+function Texter({ info }: { info: WorkspaceInfo }) {
+  const q = useQuery({ queryKey: ['texter', info.slug], queryFn: () => api<TexterSettings>(ws(info.slug, '/texter')) })
+  return (
+    <Card title="AI texter for new leads">
+      {q.isLoading && <SkeletonRows rows={3} />}
+      {q.error && <ErrorNote message={(q.error as Error).message} />}
+      {q.data && <TexterForm key={JSON.stringify(q.data)} info={info} t={q.data} />}
+    </Card>
+  )
+}
+
+function TexterForm({ info, t }: { info: WorkspaceInfo; t: TexterSettings }) {
+  const qc = useQueryClient()
+  const [form, setForm] = useState({ enabled: t.enabled, timeframeQuestion: t.timeframeQuestion, budgetQuestion: t.budgetQuestion, areaQuestion: t.areaQuestion })
+  const dirty = form.enabled !== t.enabled || form.timeframeQuestion !== t.timeframeQuestion
+    || form.budgetQuestion !== t.budgetQuestion || form.areaQuestion !== t.areaQuestion
+  const save = useMutation({
+    mutationFn: () => apiSend<TexterSettings>('PUT', ws(info.slug, '/texter'), form),
+    onSuccess: data => qc.setQueryData(['texter', info.slug], data),
+  })
+  const set = (k: 'timeframeQuestion' | 'budgetQuestion' | 'areaQuestion') =>
+    (e: { target: { value: string } }) => setForm(f => ({ ...f, [k]: e.target.value }))
+  const readOnly = !info.canManage
+  const error = save.error as ApiError | null
+  const fields = [
+    { k: 'timeframeQuestion' as const, label: '1. When', placeholder: t.defaultTimeframe },
+    { k: 'budgetQuestion' as const, label: '2. Budget', placeholder: t.defaultBudget },
+    { k: 'areaQuestion' as const, label: '3. Area', placeholder: t.defaultArea },
+  ]
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-muted">
+        When a new lead from a form, quiz, ad or the API replies by SMS, WhatsApp or Telegram, the texter asks these three
+        questions one at a time and saves the answers on the lead. The AI only reads the replies: what goes out is always
+        one of these questions, so nothing waits for approval. A question about prices or fees, a legal or safety matter,
+        an upset reply, a request for a person or two unclear answers hand the thread to the team and send an alert.
+      </p>
+      {t.botOn && <p className="text-sm text-warn">The menu bot is on in this workspace, so it answers WhatsApp and Telegram; the texter only uses SMS here.</p>}
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <Stat label="Being asked" value={String(t.asking)} hint="Open leads mid-way" />
+        <Stat label="Qualified" value={String(t.qualifiedLast7Days)} hint="Last 7 days" />
+        <Stat label="Handed to a person" value={String(t.handedOverLast7Days)} hint="Last 7 days" />
+        <Stat label="Texts sent" value={String(t.textsLast7Days)} hint="Last 7 days" />
+      </div>
+      <label className="flex items-start gap-3">
+        <input type="checkbox" className="mt-1 size-4 accent-brand" checked={form.enabled} disabled={readOnly}
+          onChange={e => setForm(f => ({ ...f, enabled: e.target.checked }))} />
+        <span>
+          <span className="font-medium">Qualify new leads by text</span>
+          <span className="block text-sm text-muted">Leads typed in by the team or imported from a CSV are never texted by it.</span>
+        </span>
+      </label>
+      <div className="grid gap-3">
+        {fields.map(f => (
+          <Field key={f.k} label={f.label} hint={`${form[f.k].length} / 160 · empty uses the default`}>
+            <input className={fieldClass} maxLength={160} value={form[f.k]} placeholder={f.placeholder} disabled={readOnly} onChange={set(f.k)} />
+          </Field>
+        ))}
+      </div>
+      <p className="text-label text-muted">Questions go out word for word, so they can't contain a link, an email address, a phone number or a price.</p>
+      {error && <ErrorNote message={error.message} details={error.details} />}
+      {!readOnly ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <Button disabled={!dirty || save.isPending} onClick={() => save.mutate()}>{save.isPending ? 'Saving…' : 'Save'}</Button>
+          {save.isSuccess && !dirty && <span role="status" className="text-sm text-ok">Saved. The next reply uses it.</span>}
         </div>
       ) : <p className="text-label text-muted">Only a workspace manager can change these.</p>}
     </div>

@@ -90,9 +90,9 @@ public sealed class MessageAiService(CrmDb db, WorkspaceAccess access, MessageAn
         message.AiAt = now;
         if (isLatest)
         {
-            // Day 10: the bot handed this message to a person; the AI's view doesn't take that back
-            var botHandoff = conversation.BotStage == BotStage.Staff && conversation.NeedsHuman
-                && conversation.BotAt is { } handedAt && message.At <= handedAt;
+            // Day 10/11: the bot or the AI texter handed the thread to a person and nobody has answered yet (a reply from
+            // the team clears NeedsHuman): the AI's view of this or a later message doesn't take that back
+            var botHandoff = conversation.BotStage == BotStage.Staff && conversation.NeedsHuman && conversation.BotAt is not null;
             conversation.AiCategory = result.Category;
             conversation.AiUrgency = result.Urgency;
             conversation.AiMood = result.Mood;

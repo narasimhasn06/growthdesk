@@ -69,6 +69,9 @@ export type Dashboard = {
   pipelines: { pipelineId: string; pipeline: string; stages: { stageId: string; stage: string; kind: 'Open' | 'Won' | 'Lost'; count: number; value: number }[] }[]
   inbox: { open: number; unread: number; needsHuman: number; pendingDrafts: number; inbound: number; outbound: number }
   journeys: { activeJourneys: number; inProgress: number; queued: number; deferred: number; blocked: number; notified: number }
+  /** Day 11: new leads nobody has written to yet (oldest first), and the AI texter's numbers */
+  waiting: { leadId: string; title: string; contactName: string; source: string; createdAt: string }[]
+  texter: { enabled: boolean; asking: number; qualified: number; handedOver: number }
 }
 
 /** 42 → "42 s", 150 → "2.5 min", 7200 → "2 h". */

@@ -206,10 +206,10 @@ public static partial class HumanReview
     }
 
     [GeneratedRegex(@"\b(solicitor|lawyer|attorney|legal action|court|sue|suing|ombudsman|trading standards|chargeback|gdpr|data protection|delete my data)\b|محام", RegexOptions.IgnoreCase)]
-    private static partial Regex LegalPattern();
+    internal static partial Regex LegalPattern();
 
     [GeneratedRegex(@"\b(injur\w*|hurt|bleeding|hospital|ambulance|emergency|unsafe|poison\w*|allergic reaction|abuse\w*|police)\b", RegexOptions.IgnoreCase)]
-    private static partial Regex SafetyPattern();
+    internal static partial Regex SafetyPattern();
 }
 
 /// The labels without a model: keywords and simple signs. Used when AI is off, over its hourly cap, or failing,

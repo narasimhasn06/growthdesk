@@ -223,6 +223,29 @@ public sealed class ChannelDispatcher(IHttpClientFactory http, IOptions<Channels
         return SendResult.Sent(messageId is null ? null : $"{chatId}:{messageId}", "Sent by Telegram.");
     }
 
+    /// Day 11: a team alert to the owner's chat (Telegram:AlertChatId). "Sent", "Off" (not set up) or "Failed: …".
+    /// The owner started the bot themselves, so live-send rules don't apply.
+    public async Task<string> TeamTelegramAsync(string text, CancellationToken ct)
+    {
+        var chatId = telegram.Value.AlertChatId.Trim();
+        if (chatId.Length == 0 || telegram.Value.BotToken.Length == 0) return "Off";
+        if (!long.TryParse(chatId, out _)) return "Failed: TELEGRAM_ALERT_CHAT_ID must be a number";
+        try
+        {
+            var result = await TelegramAsync(chatId, text, ct);
+            return result.Result == "Sent" ? "Sent" : $"Failed: {result.Detail}";
+        }
+        catch (HttpRequestException ex)
+        {
+            log.LogWarning("Team alert to Telegram not sent: {Reason}", ex.Message);
+            return "Failed: Telegram could not be reached";
+        }
+        catch (TaskCanceledException) when (!ct.IsCancellationRequested)
+        {
+            return "Failed: Telegram did not answer in time";
+        }
+    }
+
     // ---- status ----
 
     public IReadOnlyList<ProviderStatus> Status()

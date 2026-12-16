@@ -8,6 +8,7 @@ using GrowthDesk.Crm.Api.Inbox;
 using GrowthDesk.Crm.Api.Intake;
 using GrowthDesk.Crm.Api.Journeys;
 using GrowthDesk.Crm.Api.Scoring;
+using GrowthDesk.Crm.Api.Texter;
 using GrowthDesk.Shared.Audit;
 using GrowthDesk.Shared.Auth;
 using GrowthDesk.Shared.Errors;
@@ -26,6 +27,8 @@ using Serilog;
 // approval queue; personal data masked first, "needs a person" rules, and an evaluation set with a score.
 // Day 9: journeys - timed messages started by a new lead (speed-to-lead), a stage move or a birthday, sent through the
 // same send check, with "tell the team" steps posted to n8n (ADR 0005); WhatsApp templates; dashboard v1.
+// Day 10: a bilingual WhatsApp and Telegram menu bot. Day 11: the AI texter, which asks a new lead three questions and
+// hands the thread to a person on rules, with team alerts to Telegram and Slack through the Messaging service.
 var builder = WebApplication.CreateBuilder(args);
 builder.AddGrowthDeskLogging<CrmDb>("crm");
 builder.Services.AddScoped<WorkspaceAccess>();
@@ -70,6 +73,14 @@ builder.Services.AddScoped<IJourneyNotifier, N8nJourneyNotifier>();
 builder.Services.AddSingleton<JourneyEngine>();
 builder.Services.AddHostedService<JourneyWorker>();
 
+// Day 11: the AI texter and team alerts
+builder.Services.AddSingleton<TexterQueue>();
+builder.Services.AddSingleton<TexterReader>();
+builder.Services.AddScoped<TexterService>();
+builder.Services.AddHttpClient(TeamAlerts.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(10));
+builder.Services.AddScoped<ITeamAlerts, TeamAlerts>();
+builder.Services.AddHostedService<TexterWorker>();
+
 var app = builder.Build();
 
 app.UseCorrelationId();
@@ -100,6 +111,7 @@ workspace.MapAiEndpoints();
 workspace.MapJourneyEndpoints();
 workspace.MapDashboardEndpoints();
 workspace.MapBotEndpoints();     // Day 10: the WhatsApp and Telegram menu bot
+workspace.MapTexterEndpoints();  // Day 11: the AI texter
 app.MapHookEndpoints();   // public: /api/hooks/{ws}, guarded by the source key
 app.MapConsentHooks();    // public: /api/hooks/{ws}/opt-out, an n8n/API source key
 app.MapInboxHooks();      // Day 6: /internal/inbox/* (Messaging service, shared key) and /api/hooks/{ws}/chat/* (widget)
@@ -113,5 +125,6 @@ await InboxSeeder.UpgradeToDay6Async(app.Services, app.Configuration);
 await AiSeeder.UpgradeToDay8Async(app.Services);
 await JourneySeeder.UpgradeToDay9Async(app.Services);
 await BotSeeder.UpgradeToDay10Async(app.Services);
+await TexterSeeder.UpgradeToDay11Async(app.Services);
 
 app.Run();

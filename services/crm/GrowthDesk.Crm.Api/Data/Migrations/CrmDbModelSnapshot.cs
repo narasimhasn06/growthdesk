@@ -856,8 +856,16 @@ namespace GrowthDesk.Crm.Api.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("Area")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
                     b.Property<Guid?>("AssignedMemberId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("Budget")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
 
                     b.Property<Guid>("ContactId")
                         .HasColumnType("uuid");
@@ -871,6 +879,24 @@ namespace GrowthDesk.Crm.Api.Data.Migrations
 
                     b.Property<Guid>("PipelineId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("Qualify")
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)");
+
+                    b.Property<string>("QualifyAsking")
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)");
+
+                    b.Property<DateTime?>("QualifyAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("QualifyMisses")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("QualifyReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
 
                     b.Property<int>("Score")
                         .HasColumnType("integer");
@@ -903,6 +929,10 @@ namespace GrowthDesk.Crm.Api.Data.Migrations
                         .HasMaxLength(10)
                         .HasColumnType("character varying(10)")
                         .HasDefaultValue("Cool");
+
+                    b.Property<string>("Timeframe")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
 
                     b.Property<string>("Title")
                         .IsRequired()
@@ -1329,6 +1359,33 @@ namespace GrowthDesk.Crm.Api.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)");
+
+                    b.Property<string>("TexterAreaQuestion")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasDefaultValue("");
+
+                    b.Property<string>("TexterBudgetQuestion")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasDefaultValue("");
+
+                    b.Property<bool>("TexterEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("TexterSetUpAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("TexterTimeframeQuestion")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasDefaultValue("");
 
                     b.Property<int>("TextingEndHour")
                         .ValueGeneratedOnAdd()

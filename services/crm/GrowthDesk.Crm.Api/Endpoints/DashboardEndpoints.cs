@@ -13,10 +13,15 @@ public sealed record OutcomeNumbers(int Won, decimal WonValue, int Lost, int? Wi
 /// Speed to lead: for each new lead in the period, the time from the lead arriving to the first message sent to them.
 /// Measured: leads that got one. Automatic: first touches made by a journey rather than a person.
 public sealed record SpeedNumbers(int Leads, int Measured, double? MedianSeconds, int Within5Min, int Automatic);
+/// Day 11: a new lead still waiting for its first message (the dashboard counts the time up live), and what the
+/// AI texter is doing with the new leads.
+public sealed record WaitingLead(Guid LeadId, string Title, string ContactName, string Source, DateTime CreatedAt);
+public sealed record TexterNumbers(bool Enabled, int Asking, int Qualified, int HandedOver);
 public sealed record InboxNumbers(int Open, int Unread, int NeedsHuman, int PendingDrafts, int Inbound, int Outbound);
 public sealed record JourneyNumbers(int ActiveJourneys, int InProgress, int Queued, int Deferred, int Blocked, int Notified);
 public sealed record Dashboard(int Days, DateTime From, string Currency, LeadNumbers Leads, OutcomeNumbers Outcomes,
-    SpeedNumbers Speed, IReadOnlyList<PipelineBars> Pipelines, InboxNumbers Inbox, JourneyNumbers Journeys);
+    SpeedNumbers Speed, IReadOnlyList<PipelineBars> Pipelines, InboxNumbers Inbox, JourneyNumbers Journeys,
+    IReadOnlyList<WaitingLead> Waiting, TexterNumbers Texter);
 
 /// Day 9: dashboard v1 for one workspace over the last 7, 30 or 90 days. Built from the same queries as the screens,
 /// so a seat's dashboard counts only its own leads and contacts (query filters).
@@ -60,11 +65,24 @@ public static class DashboardEndpoints
                 && m.Status != MessageStatus.Blocked && m.Status != MessageStatus.Failed)
             .Select(m => new { m.ContactId, m.At, m.By }).ToListAsync(ct);
         var firsts = fresh.Select(l => outs.Where(o => o.ContactId == l.ContactId && o.At >= l.CreatedAt).MinBy(o => o.At) is { } first
-                ? new { Seconds = (first.At - l.CreatedAt).TotalSeconds, Auto = first.By.StartsWith("Journey:") }
+                ? new { Seconds = (first.At - l.CreatedAt).TotalSeconds, Auto = first.By.StartsWith("Journey:") || first.By is "AI texter" or "Bot" }
                 : null)
             .Where(x => x is not null).Select(x => x!).ToList();
         var speed = new SpeedNumbers(fresh.Count, firsts.Count, Median(firsts.Select(f => f.Seconds).ToList()),
             firsts.Count(f => f.Seconds <= 300), firsts.Count(f => f.Auto));
+
+        // Day 11: new leads of the last three days nobody has written to yet, oldest first (the dashboard ticks the wait)
+        var touched = outs.Select(o => (o.ContactId, o.At)).ToList();
+        var waitingFrom = now.AddDays(-3);
+        var waitingIds = fresh.Where(l => l.CreatedAt >= waitingFrom && !touched.Any(o => o.ContactId == l.ContactId && o.At >= l.CreatedAt))
+            .Select(l => l.Id).ToList();
+        var waiting = await db.Leads.AsNoTracking().Where(l => waitingIds.Contains(l.Id) && l.Stage!.Kind == StageKind.Open)
+            .OrderBy(l => l.CreatedAt).Take(10)
+            .Select(l => new WaitingLead(l.Id, l.Title, (l.Contact!.FirstName + " " + l.Contact.LastName).Trim(), l.Source, l.CreatedAt))
+            .ToListAsync(ct);
+        var qualify = await db.Leads.AsNoTracking().Where(l => l.Qualify != null && (l.QualifyAt >= from || l.Qualify == QualifyStatus.Asking))
+            .GroupBy(l => l.Qualify).Select(g => new { g.Key, Count = g.Count() }).ToListAsync(ct);
+        int Qualify(QualifyStatus q) => qualify.Where(x => x.Key == q).Sum(x => x.Count);
 
         // Pipelines: open leads per stage, with the value they carry
         var pipelines = await db.Pipelines.AsNoTracking().Include(p => p.Stages).OrderBy(p => p.Position).ToListAsync(ct);
@@ -97,7 +115,9 @@ public static class DashboardEndpoints
             speed, bars,
             new InboxNumbers(open.Count, open.Count(c => c.Unread > 0), open.Count(c => c.NeedsHuman), pending,
                 traffic.Where(t => t.Key == MessageDirection.In).Sum(t => t.Count), traffic.Where(t => t.Key == MessageDirection.Out).Sum(t => t.Count)),
-            new JourneyNumbers(activeJourneys, inProgress, Outcome("Queued"), Outcome("Deferred"), Outcome("Blocked"), Outcome("Notified"))));
+            new JourneyNumbers(activeJourneys, inProgress, Outcome("Queued"), Outcome("Deferred"), Outcome("Blocked"), Outcome("Notified")),
+            waiting, new TexterNumbers(ws.TexterEnabled, Qualify(QualifyStatus.Asking), Qualify(QualifyStatus.Qualified),
+                Qualify(QualifyStatus.HandedOver))));
     }
 
     internal static double? Median(IReadOnlyList<double> values)

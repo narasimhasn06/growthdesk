@@ -74,6 +74,7 @@ public static class BotEndpoints
     }
 
     /// A person had the thread (they replied, or the bot handed it over); the bot takes it back from the next message.
+    /// Day 11: so does the AI texter, for the lead it was qualifying.
     private static async Task<IResult> Resume(Guid id, CrmDb db, WorkspaceAccess access, IAuditLog audit, CancellationToken ct)
     {
         if (!access.CanEdit) return CrmResults.Forbidden("Your role in this workspace is read-only.");
@@ -83,6 +84,16 @@ public static class BotEndpoints
         if (conversation.BotStage == BotStage.Staff) conversation.HumanReason = null;
         conversation.BotStage = null;
         conversation.BotMisses = 0;
+        // Day 11: the AI texter carries on with the lead it handed over (or a person took), from the next reply
+        var handed = await db.Leads.Where(l => l.ContactId == conversation.ContactId && l.Qualify == QualifyStatus.HandedOver
+                && l.Stage!.Kind == StageKind.Open)
+            .OrderByDescending(l => l.CreatedAt).FirstOrDefaultAsync(ct);
+        if (handed is not null)
+        {
+            handed.Qualify = QualifyStatus.Asking;
+            handed.QualifyMisses = 0;
+            handed.QualifyReason = null;
+        }
         await db.SaveChangesAsync(ct);
         await audit.WriteAsync("Resume", "Bot", id.ToString(), access.AuditTag);
         return Results.NoContent();

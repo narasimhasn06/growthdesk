@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
-import { useQueries, useQuery } from '@tanstack/react-query'
-import { api } from '../lib/api'
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
+import { api, apiPost, type ApiError } from '../lib/api'
 import { ws, type Pipeline, type WorkspaceInfo } from '../lib/crm'
 import {
   channelShort, initials, listQuery, messageChannelLabel, messageChannels, timeAgo, toDate, urgencies, urgencyTone,
@@ -11,7 +11,7 @@ import { categoryLabel } from '../lib/ai'
 import { useWorkspace } from '../lib/workspaceContext'
 import { WorkspaceGate } from '../components/WorkspaceGate'
 import { TemperatureChip } from '../components/Score'
-import { Chip, EmptyState, ErrorNote, SkeletonRows, fieldClass } from '../components/ui'
+import { Button, Chip, EmptyState, ErrorNote, SkeletonRows, fieldClass } from '../components/ui'
 import { Thread } from '../components/inbox/Thread'
 
 export default function InboxPage() {
@@ -170,6 +170,7 @@ function Inbox({ info }: { info: WorkspaceInfo }) {
             <button type="button" className="text-label font-medium text-brand hover:underline"
               onClick={() => set({ channel: null, stage: null, urgency: null, unread: null, q: null, status: null, review: null })}>Clear filters</button>
           )}
+          {!all && info.canManage && <Simulate slug={info.slug} onFiled={cid => navigate(`/inbox/${info.slug}/${cid}${keep}`)} />}
         </div>
         <div className="flex-1 md:min-h-0 md:overflow-y-auto">
           {error && <div className="p-3"><ErrorNote message={error.message} /></div>}
@@ -249,5 +250,46 @@ function SearchBox({ value, onChange }: { value: string; onChange: (q: string) =
   return (
     <input type="search" className={fieldClass} placeholder="Search name, email, phone or message" aria-label="Search conversations"
       value={text} onChange={e => setText(e.target.value)} />
+  )
+}
+
+type SimulateResult = { outcome: string; reason: string; conversationId: string | null }
+
+/** Day 11: a manager can file a made-up customer message, as if it came in by SMS, WhatsApp, Telegram or email, to try
+ *  the menu bot and the AI texter without a live number. Nothing goes out: replies to made-up numbers are dry runs. */
+function Simulate({ slug, onFiled }: { slug: string; onFiled: (conversationId: string) => void }) {
+  const qc = useQueryClient()
+  const [form, setForm] = useState({ channel: 'Sms', from: '', name: '', text: '' })
+  const send = useMutation({
+    mutationFn: () => apiPost<SimulateResult>(ws(slug, '/inbox/simulate'), { ...form, name: form.name || null }),
+    onSuccess: r => {
+      qc.invalidateQueries({ queryKey: ['inbox'] })
+      setForm(f => ({ ...f, text: '' }))
+      if (r.conversationId) onFiled(r.conversationId)
+    },
+  })
+  const error = send.error as ApiError | null
+  const fromHint = form.channel === 'Email' ? 'their email' : form.channel === 'Telegram' ? 'a chat id, e.g. 1234567' : 'their phone, e.g. 07700 900123'
+  return (
+    <details className="rounded-lg border border-line p-2 text-sm">
+      <summary className="cursor-pointer font-medium">Simulate a customer message</summary>
+      <form className="mt-2 grid gap-2" onSubmit={e => { e.preventDefault(); send.mutate() }}>
+        <p className="text-label text-muted">Files a made-up message as if it had just arrived. Use a lead's phone to reply as them. Replies to made-up numbers are dry runs.</p>
+        <div className="grid grid-cols-2 gap-2">
+          <select aria-label="Channel" className={fieldClass} value={form.channel} onChange={e => setForm(f => ({ ...f, channel: e.target.value }))}>
+            {['Sms', 'WhatsApp', 'Telegram', 'Email'].map(c => <option key={c} value={c}>{messageChannelLabel[c as MessageChannel] ?? c}</option>)}
+          </select>
+          <input aria-label="Name (optional)" placeholder="Name (optional)" className={fieldClass} maxLength={120} value={form.name}
+            onChange={e => setForm(f => ({ ...f, name: e.target.value }))} />
+        </div>
+        <input aria-label="From" placeholder={fromHint} className={fieldClass} maxLength={254} required value={form.from}
+          onChange={e => setForm(f => ({ ...f, from: e.target.value }))} />
+        <textarea aria-label="Message" placeholder="What they write" className={`${fieldClass} min-h-16`} maxLength={4000} required value={form.text}
+          onChange={e => setForm(f => ({ ...f, text: e.target.value }))} />
+        {error && <ErrorNote message={error.message} details={error.details} />}
+        {send.data && !send.data.conversationId && <p className="text-label text-warn">{send.data.reason}</p>}
+        <Button type="submit" disabled={send.isPending || !form.from.trim() || !form.text.trim()}>{send.isPending ? 'Filing…' : 'File the message'}</Button>
+      </form>
+    </details>
   )
 }

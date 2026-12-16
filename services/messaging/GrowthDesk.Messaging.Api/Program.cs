@@ -30,6 +30,7 @@ builder.Services.Configure<WhatsAppOptions>(builder.Configuration.GetSection("Wh
 builder.Services.Configure<TelegramOptions>(builder.Configuration.GetSection("Telegram"));
 builder.Services.Configure<ElevenLabsOptions>(builder.Configuration.GetSection("ElevenLabs"));
 builder.Services.AddHttpClient("slack", c => c.Timeout = TimeSpan.FromSeconds(5));
+builder.Services.Configure<TeamAlertsOptions>(builder.Configuration.GetSection("TeamAlerts"));   // Day 11
 
 // Day 6: channels. Sends for the CRM's outbox, receives the providers' webhooks and reads the IMAP mailbox.
 builder.Services.Configure<ChannelsOptions>(builder.Configuration.GetSection("Channels"));
@@ -55,6 +56,7 @@ app.MapGet("/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
 app.MapNotificationEndpoints();
 app.MapSupportEndpoints();
 app.MapChannelEndpoints();
+app.MapTeamAlertEndpoints();   // Day 11: /internal/alerts/team (the CRM's AI texter)
 
 using (var scope = app.Services.CreateScope())
     await scope.ServiceProvider.GetRequiredService<MessagingDb>().Database.MigrateAsync();

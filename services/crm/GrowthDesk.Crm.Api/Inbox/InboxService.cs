@@ -3,6 +3,7 @@ using GrowthDesk.Crm.Api.Bot;
 using GrowthDesk.Crm.Api.Consent;
 using GrowthDesk.Crm.Api.Data;
 using GrowthDesk.Crm.Api.Intake;
+using GrowthDesk.Crm.Api.Texter;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -15,8 +16,10 @@ namespace GrowthDesk.Crm.Api.Inbox;
 /// thread's waiting AI drafts out of date.
 /// Day 10: on WhatsApp and Telegram the workspace's menu bot (Bot/BotScript.cs) may answer first; its reply goes
 /// through the same send check, and the outbox is woken so it leaves within seconds.
+/// Day 11: elsewhere on SMS, WhatsApp and Telegram, a reply from a new lead the AI texter is qualifying goes to the
+/// texter (TexterQueue) instead of the AI labels; the texter hands it to the AI if a person must take over.
 public sealed class InboxService(CrmDb db, WorkspaceAccess access, ConsentService consent, TimeProvider clock,
-    MessageAiQueue aiQueue, OutboxSignal outbox, ILogger<InboxService> log)
+    MessageAiQueue aiQueue, TexterQueue texterQueue, OutboxSignal outbox, ILogger<InboxService> log)
 {
     public const string ChatVisitorPrefix = "visitor:";
 
@@ -94,6 +97,11 @@ public sealed class InboxService(CrmDb db, WorkspaceAccess access, ConsentServic
                 conversation.BotAt, wasClosed), body, MessageAiService.Names(contact)[0], now);
             if (turn is not null) botQueued = await ApplyBotTurnAsync(conversation, contact, channel, message, turn, now, ct);
         }
+        // Day 11: the AI texter, where the menu bot isn't running and no person has the thread.
+        Guid? texterLead = null;
+        if (!optedOut && contact.OptedOutAt is null && !isNew && !BotScript.Runs(ws, channel) && TexterRules.Runs(ws, channel)
+            && conversation.BotStage != BotStage.Staff)
+            texterLead = await TexterService.FindLeadAsync(db, contact.Id, now, ct);
 
         try
         {
@@ -105,11 +113,13 @@ public sealed class InboxService(CrmDb db, WorkspaceAccess access, ConsentServic
             db.ChangeTracker.Clear();
             return new("Duplicate", "This message was received at the same moment by another request.");
         }
-        if (!optedOut && (turn is null || turn.Handoff)) aiQueue.TryAdd(new MessageAiJob(ws.Id, message.Id));
+        var toTexter = texterLead is { } leadId && texterQueue.TryAdd(new TexterJob(ws.Id, message.Id, leadId));
+        if (!optedOut && (turn is null || turn.Handoff) && !toTexter) aiQueue.TryAdd(new MessageAiJob(ws.Id, message.Id));
         if (botQueued) outbox.Wake();
         log.LogInformation("Inbox {Workspace}: {Channel} message {Id} filed for contact {Contact}{New}{OptOut}{Bot}",
             ws.Slug, channel, message.Id, contact.Id, isNew ? " (new contact)" : "", optedOut ? " (opt-out keyword)" : "",
-            turn is null ? "" : turn.Handoff ? $" (bot: {turn.Choice}, handed to staff)" : $" (bot: {turn.Choice})");
+            turn is not null ? (turn.Handoff ? $" (bot: {turn.Choice}, handed to staff)" : $" (bot: {turn.Choice})")
+            : toTexter ? " (to the AI texter)" : "");
         return new("Added", optedOut ? "Opt-out keyword: every channel withdrawn." : isNew ? "New contact created." : "Added to their conversation.",
             conversation.Id, contact.Id, message.Id, isNew, optedOut);
     }
@@ -185,14 +195,24 @@ public sealed class InboxService(CrmDb db, WorkspaceAccess access, ConsentServic
             conversation.HumanReason = InboxText.Cut(turn.HumanReason ?? "Handed to staff by the bot.", 200);
         }
         if (turn.Reply is null) return false;
+        return await QueueAutoReplyAsync(conversation, contact, message, turn.Reply, BotScript.By, !turn.Handoff, ct);
+    }
 
-        var consentChannel = ChannelMap.ToConsent(channel)!.Value;
-        var (check, _, _) = await consent.CheckAsync(contact, consentChannel, now, ct, message.At);
-        var replyAt = (message.At > now ? message.At : now).AddMilliseconds(1);   // after the message it answers
-        var outbound = NewOutbound(contact, consentChannel, turn.Reply, null, BotScript.By, check, replyAt);
+    /// An automatic answer to one customer message (Day 10 bot, Day 11 texter), on the message's channel. It goes
+    /// through the send check like any reply, with that message opening the 24-hour window, and is dated just after it.
+    /// markRead: the answer dealt with the message, so it no longer counts as unread. Saving is left to the caller.
+    /// True when it may leave now (the caller wakes the outbox after saving).
+    public async Task<bool> QueueAutoReplyAsync(Conversation conversation, Contact contact, InboxMessage answering, string body,
+        string by, bool markRead, CancellationToken ct)
+    {
+        var now = Now();
+        var consentChannel = ChannelMap.ToConsent(answering.Channel)!.Value;
+        var (check, _, _) = await consent.CheckAsync(contact, consentChannel, now, ct, answering.At);
+        var replyAt = (answering.At > now ? answering.At : now).AddMilliseconds(1);   // after the message it answers
+        var outbound = NewOutbound(contact, consentChannel, body, null, by, check, replyAt);
         db.Outbound.Add(outbound);
         Mirror(outbound, conversation);
-        if (!turn.Handoff && conversation.Unread > 0) conversation.Unread--;   // answered, nothing for the team to read
+        if (markRead && conversation.Unread > 0) conversation.Unread--;   // answered, nothing for the team to read
         return check.Verdict == SendVerdict.Allowed;
     }
 
@@ -211,6 +231,13 @@ public sealed class InboxService(CrmDb db, WorkspaceAccess access, ConsentServic
         conversation.HumanReason = null;
         // Day 10: a person answering on WhatsApp or Telegram takes the thread from the bot until it is closed
         if (channel is MessageChannel.WhatsApp or MessageChannel.Telegram) conversation.BotStage = BotStage.Staff;
+        // Day 11: and from the AI texter, on any channel, until someone hands it back
+        foreach (var asking in await db.Leads.Where(l => l.ContactId == contact.Id && l.Qualify == QualifyStatus.Asking).ToListAsync(ct))
+        {
+            asking.Qualify = QualifyStatus.HandedOver;
+            asking.QualifyReason = "A team member replied.";
+            asking.QualifyAt = now;
+        }
         if (channel == MessageChannel.WebChat)
         {
             var open = await OpenChatAsync(contact.Id, now, ct);

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { api } from '../lib/api'
@@ -58,6 +58,20 @@ function Bar({ label, value, max, right }: { label: string; value: number; max: 
   )
 }
 
+/** Day 11: the time since a waiting lead arrived, counted up every second. */
+function Waiting({ since }: { since: string }) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(t)
+  }, [])
+  const s = Math.max(0, Math.floor((now - new Date(since).getTime()) / 1000))
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60
+  const text = h > 0 ? `${h}h ${String(m).padStart(2, '0')}m` : `${m}:${String(sec).padStart(2, '0')}`
+  const tone = s < 300 ? 'text-ok' : s < 3600 ? 'text-warn' : 'text-bad'
+  return <span className={`font-mono tabular-nums ${tone}`} aria-label={`Waiting ${text}`}>{text}</span>
+}
+
 function Body({ d }: { d: Data }) {
   const s = d.speed
   const peak = Math.max(1, ...d.leads.byDay.map(x => x.count))
@@ -70,6 +84,39 @@ function Body({ d }: { d: Data }) {
           note={s.measured === 0 ? 'No new lead has had a message yet' : `${pct(s.within5Min, s.measured)} within 5 minutes · ${pct(s.automatic, s.measured)} by a journey`} />
         <Tile label="Won" value={String(d.outcomes.won)} note={`${money(d.outcomes.wonValue, d.currency)} · ${d.outcomes.lost} lost`} />
         <Tile label="Win rate" value={d.outcomes.winRate == null ? '—' : `${d.outcomes.winRate}%`} note="Of leads closed in this period" />
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card title="New leads waiting for a first message">
+          {d.waiting.length === 0
+            ? <p className="text-sm text-muted">Every new lead of the last three days has had a message.</p>
+            : (
+              <ul className="divide-y divide-line">
+                {d.waiting.map(w => (
+                  <li key={w.leadId} className="flex items-center justify-between gap-3 py-2 text-sm">
+                    <span className="min-w-0">
+                      <Link to={`/leads/${w.leadId}`} className="font-medium text-brand hover:underline">{w.contactName || w.title}</Link>
+                      <span className="block truncate text-label text-muted">{w.title} · {w.source}</span>
+                    </span>
+                    <Waiting since={w.createdAt} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          <p className="mt-2 text-label text-muted">Green under 5 minutes, amber under an hour. A speed-to-lead journey usually answers within a minute.</p>
+        </Card>
+        <Card title="AI texter">
+          {!d.texter.enabled ? <p className="text-sm text-muted">Off for this workspace. A manager can switch it on from the AI page.</p> : (
+            <>
+              <div className="flex flex-wrap gap-2">
+                <Chip tone="info">{d.texter.asking} being asked now</Chip>
+                <Chip tone="ok">{d.texter.qualified} qualified</Chip>
+                <Chip tone={d.texter.handedOver > 0 ? 'warn' : 'neutral'}>{d.texter.handedOver} handed to a person</Chip>
+              </div>
+              <p className="mt-3 text-sm text-muted">New leads from forms and ads are asked when, what budget and where, by text. <Link to="/ai" className="font-medium text-brand hover:underline">Texter settings</Link></p>
+            </>
+          )}
+        </Card>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">

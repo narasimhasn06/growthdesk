@@ -68,6 +68,7 @@ services:
       WhatsApp__VerifyToken: ${WHATSAPP_VERIFY_TOKEN:-}
       Telegram__BotToken: ${TELEGRAM_BOT_TOKEN:-}
       Telegram__AlertChatId: ${TELEGRAM_ALERT_CHAT_ID:-}
+      TeamAlerts__SlackWebhookUrl: ${TEAM_ALERTS_SLACK_WEBHOOK_URL:-}   # Day 11: AI texter alerts
       Telegram__WebhookSecret: ${TELEGRAM_WEBHOOK_SECRET:-}
       ElevenLabs__ApiKey: ${ELEVENLABS_API_KEY:-}
       ElevenLabs__HarbourlineAgentId: ${ELEVENLABS_HARBOURLINE_AGENT_ID:-}

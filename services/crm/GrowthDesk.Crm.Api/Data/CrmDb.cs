@@ -65,6 +65,10 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
             e.Property(x => x.BotRenewalUrl).HasMaxLength(300).HasDefaultValue("");
             e.Property(x => x.BotPricing).HasMaxLength(600).HasDefaultValue("");
             e.Property(x => x.BotPricingAr).HasMaxLength(600).HasDefaultValue("");
+            // Day 11: the AI texter. TexterEnabled has no database default (off).
+            e.Property(x => x.TexterTimeframeQuestion).HasMaxLength(160).HasDefaultValue("");
+            e.Property(x => x.TexterBudgetQuestion).HasMaxLength(160).HasDefaultValue("");
+            e.Property(x => x.TexterAreaQuestion).HasMaxLength(160).HasDefaultValue("");
         });
 
         b.Entity<WorkspaceMember>(e =>
@@ -136,6 +140,13 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
             e.Property(x => x.ScoreReason).HasMaxLength(200);
             e.Property(x => x.ScoreReasonBy).HasMaxLength(10);
             e.HasIndex(x => new { x.WorkspaceId, x.Temperature });
+            // Day 11: the AI texter's answers
+            e.Property(x => x.Qualify).HasConversion<string>().HasMaxLength(12);
+            e.Property(x => x.QualifyAsking).HasMaxLength(12);
+            e.Property(x => x.Timeframe).HasMaxLength(120);
+            e.Property(x => x.Budget).HasMaxLength(120);
+            e.Property(x => x.Area).HasMaxLength(120);
+            e.Property(x => x.QualifyReason).HasMaxLength(200);
             e.HasOne(x => x.Stage).WithMany().HasForeignKey(x => x.StageId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<Pipeline>().WithMany().HasForeignKey(x => x.PipelineId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.AssignedMember).WithMany().HasForeignKey(x => x.AssignedMemberId).OnDelete(DeleteBehavior.SetNull);
