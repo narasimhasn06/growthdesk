@@ -8,6 +8,7 @@ import {
   type ConversationList, type InboxFilters, type InboxReview, type InboxRow, type InboxStatus, type MessageChannel, type Urgency,
 } from '../lib/inbox'
 import { categoryLabel } from '../lib/ai'
+import type { CallResult } from '../lib/calls'
 import { useWorkspace } from '../lib/workspaceContext'
 import { WorkspaceGate } from '../components/WorkspaceGate'
 import { TemperatureChip } from '../components/Score'
@@ -260,8 +261,15 @@ type SimulateResult = { outcome: string; reason: string; conversationId: string 
 function Simulate({ slug, onFiled }: { slug: string; onFiled: (conversationId: string) => void }) {
   const qc = useQueryClient()
   const [form, setForm] = useState({ channel: 'Sms', from: '', name: '', text: '' })
+  const call = form.channel === 'Call'
   const send = useMutation({
-    mutationFn: () => apiPost<SimulateResult>(ws(slug, '/inbox/simulate'), { ...form, name: form.name || null }),
+    mutationFn: async (): Promise<SimulateResult> => {
+      if (!call) return apiPost<SimulateResult>(ws(slug, '/inbox/simulate'), { ...form, name: form.name || null })
+      // Day 12: a missed call, as if Twilio had reported it; then open the caller's thread (the text-back is in it)
+      const r = await apiPost<CallResult>(ws(slug, '/calls/simulate'), { from: form.from, name: form.name || null })
+      const thread = r.contactId ? await apiPost<{ conversationId: string }>(ws(slug, `/contacts/${r.contactId}/conversation`)) : null
+      return { outcome: r.outcome, reason: r.textBack ?? r.reason, conversationId: thread?.conversationId ?? null }
+    },
     onSuccess: r => {
       qc.invalidateQueries({ queryKey: ['inbox'] })
       setForm(f => ({ ...f, text: '' }))
@@ -269,26 +277,27 @@ function Simulate({ slug, onFiled }: { slug: string; onFiled: (conversationId: s
     },
   })
   const error = send.error as ApiError | null
-  const fromHint = form.channel === 'Email' ? 'their email' : form.channel === 'Telegram' ? 'a chat id, e.g. 1234567' : 'their phone, e.g. 07700 900123'
+  const fromHint = call ? 'the caller\'s phone, e.g. 07700 900123' : form.channel === 'Email' ? 'their email' : form.channel === 'Telegram' ? 'a chat id, e.g. 1234567' : 'their phone, e.g. 07700 900123'
   return (
     <details className="rounded-lg border border-line p-2 text-sm">
       <summary className="cursor-pointer font-medium">Simulate a customer message</summary>
       <form className="mt-2 grid gap-2" onSubmit={e => { e.preventDefault(); send.mutate() }}>
-        <p className="text-label text-muted">Files a made-up message as if it had just arrived. Use a lead's phone to reply as them. Replies to made-up numbers are dry runs.</p>
+        <p className="text-label text-muted">Files a made-up message or missed call as if it had just arrived. Use a lead's phone to reply as them. Replies to made-up numbers are dry runs.</p>
         <div className="grid grid-cols-2 gap-2">
           <select aria-label="Channel" className={fieldClass} value={form.channel} onChange={e => setForm(f => ({ ...f, channel: e.target.value }))}>
             {['Sms', 'WhatsApp', 'Telegram', 'Email'].map(c => <option key={c} value={c}>{messageChannelLabel[c as MessageChannel] ?? c}</option>)}
+            <option value="Call">Missed call</option>
           </select>
           <input aria-label="Name (optional)" placeholder="Name (optional)" className={fieldClass} maxLength={120} value={form.name}
             onChange={e => setForm(f => ({ ...f, name: e.target.value }))} />
         </div>
         <input aria-label="From" placeholder={fromHint} className={fieldClass} maxLength={254} required value={form.from}
           onChange={e => setForm(f => ({ ...f, from: e.target.value }))} />
-        <textarea aria-label="Message" placeholder="What they write" className={`${fieldClass} min-h-16`} maxLength={4000} required value={form.text}
-          onChange={e => setForm(f => ({ ...f, text: e.target.value }))} />
+        {!call && <textarea aria-label="Message" placeholder="What they write" className={`${fieldClass} min-h-16`} maxLength={4000} required value={form.text}
+          onChange={e => setForm(f => ({ ...f, text: e.target.value }))} />}
         {error && <ErrorNote message={error.message} details={error.details} />}
         {send.data && !send.data.conversationId && <p className="text-label text-warn">{send.data.reason}</p>}
-        <Button type="submit" disabled={send.isPending || !form.from.trim() || !form.text.trim()}>{send.isPending ? 'Filing…' : 'File the message'}</Button>
+        <Button type="submit" disabled={send.isPending || !form.from.trim() || (!call && !form.text.trim())}>{send.isPending ? 'Filing…' : call ? 'Ring and miss the call' : 'File the message'}</Button>
       </form>
     </details>
   )

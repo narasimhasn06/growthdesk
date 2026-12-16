@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, apiDelete, apiPost, apiSend, type ApiError } from '../lib/api'
 import { ws, type AuditRow, type Member, type MemberRole, type Pipeline, type Stage, type StageKind, type WorkspaceInfo } from '../lib/crm'
-import { formatDateTime } from '../lib/format'
+import { formatDateTime, formatPhone } from '../lib/format'
+import type { CallSettings } from '../lib/calls'
 import { Field, WorkspaceGate } from '../components/WorkspaceGate'
 import { Button, Card, Chip, ErrorNote, PageHeader, SkeletonRows, fieldClass } from '../components/ui'
 
@@ -15,6 +16,7 @@ function Workspace({ info }: { info: WorkspaceInfo }) {
     <section className="max-w-5xl space-y-5">
       <PageHeader title={info.name} subtitle={`${info.industry} · ${info.timeZone} · ${info.currency} · you are ${info.myRole}`} />
       <Members info={info} />
+      <Calls info={info} />
       <Pipelines info={info} />
       {info.canManage && <Audit info={info} />}
     </section>
@@ -220,5 +222,69 @@ function Audit({ info }: { info: WorkspaceInfo }) {
         ))}
       </ul>
     </Card>
+  )
+}
+
+/** Day 12: missed-call text-back. A call to the workspace's number rings the team's phone first; a call nobody takes
+ *  gets one text, inside texting hours. */
+function Calls({ info }: { info: WorkspaceInfo }) {
+  const q = useQuery({ queryKey: ['calls', info.slug], queryFn: () => api<CallSettings>(ws(info.slug, '/calls/settings')) })
+  return (
+    <Card title="Missed-call text-back">
+      {q.isLoading && <SkeletonRows rows={2} />}
+      {q.error && <ErrorNote message={(q.error as Error).message} />}
+      {q.data && <CallsForm key={JSON.stringify(q.data)} info={info} c={q.data} />}
+    </Card>
+  )
+}
+
+function CallsForm({ info, c }: { info: WorkspaceInfo; c: CallSettings }) {
+  const qc = useQueryClient()
+  const [form, setForm] = useState({ enabled: c.enabled, forwardTo: c.forwardTo, text: c.text })
+  const dirty = form.enabled !== c.enabled || form.forwardTo !== c.forwardTo || form.text !== c.text
+  const save = useMutation({
+    mutationFn: () => apiSend<CallSettings>('PUT', ws(info.slug, '/calls/settings'), form),
+    onSuccess: data => qc.setQueryData(['calls', info.slug], data),
+  })
+  const readOnly = !info.canManage
+  const error = save.error as ApiError | null
+  return (
+    <div className="space-y-4 text-sm">
+      <p className="text-muted">
+        Calls to {c.number ? <span className="font-medium text-ink">{formatPhone(c.number)}</span> : 'the workspace number'} ring
+        the phone below for 20 seconds. If nobody answers (or there is no phone to ring), the caller hears a short message
+        and gets this text. A call at night is texted when texting hours open; someone who calls again within 4 hours
+        isn't texted twice. Each call goes in the contact's call log.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <Chip tone={c.missedLast7Days > 0 ? 'warn' : 'neutral'}>{c.missedLast7Days} missed</Chip>
+        <Chip tone="ok">{c.textedBackLast7Days} texted back</Chip>
+        <Chip>{c.answeredLast7Days} answered</Chip>
+        <span className="text-label text-muted">last 7 days</span>
+      </div>
+      <label className="flex items-start gap-3">
+        <input type="checkbox" className="mt-1 size-4 accent-brand" checked={form.enabled} disabled={readOnly}
+          onChange={e => setForm(f => ({ ...f, enabled: e.target.checked }))} />
+        <span>
+          <span className="font-medium">Text back missed calls</span>
+          <span className="block text-muted">The text goes through the usual send check: an opt-out always wins.</span>
+        </span>
+      </label>
+      <Field label="Ring this phone first" hint="The team's mobile, with +country. Empty: every call counts as missed.">
+        <input className={fieldClass} maxLength={24} value={form.forwardTo} placeholder="+44 7700 900123" disabled={readOnly}
+          onChange={e => setForm(f => ({ ...f, forwardTo: e.target.value }))} />
+      </Field>
+      <Field label="The text" hint={`${form.text.length} / 320 · {first_name} and {workspace} are filled in · empty uses the default`}>
+        <textarea className={`${fieldClass} min-h-20`} maxLength={320} value={form.text} placeholder={c.defaultText} disabled={readOnly}
+          onChange={e => setForm(f => ({ ...f, text: e.target.value }))} />
+      </Field>
+      {error && <ErrorNote message={error.message} details={error.details} />}
+      {!readOnly ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <Button disabled={!dirty || save.isPending} onClick={() => save.mutate()}>{save.isPending ? 'Saving…' : 'Save'}</Button>
+          {save.isSuccess && !dirty && <span role="status" className="text-ok">Saved. The next call uses it.</span>}
+        </div>
+      ) : <p className="text-label text-muted">Only a workspace manager can change these.</p>}
+    </div>
   )
 }

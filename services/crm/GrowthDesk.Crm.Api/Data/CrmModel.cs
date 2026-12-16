@@ -63,6 +63,12 @@ public sealed class Workspace
     public string TexterBudgetQuestion { get; set; } = "";
     public string TexterAreaQuestion { get; set; } = "";
     public DateTime? TexterSetUpAt { get; set; }
+    // Day 12: missed-call text-back. A call to the workspace's Twilio number rings MissedCallForwardTo (E.164) first;
+    // a call nobody answers gets MissedCallText by SMS (empty: the default). Off unless switched on.
+    public bool MissedCallEnabled { get; set; }
+    public string MissedCallForwardTo { get; set; } = "";
+    public string MissedCallText { get; set; } = "";
+    public DateTime? MissedCallSetUpAt { get; set; }
 }
 
 public sealed class WorkspaceMember : IWorkspaceOwned
@@ -516,5 +522,27 @@ public sealed class JourneyEvent : IWorkspaceOwned
     public DateTime At { get; set; }
     public string Outcome { get; set; } = "";
     public string Detail { get; set; } = "";
+    public Guid? OutboundId { get; set; }
+}
+
+// ---- Day 12: calls ----
+
+public enum CallOutcome { Answered, Missed }
+
+/// One call to the workspace's number (Twilio Voice), from the Messaging service or the inbox's simulator. ExternalId is
+/// Twilio's CallSid, so a retried webhook is filed once. TextBack says what happened to the missed-call text.
+public sealed class CallLog : IWorkspaceOwned
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid WorkspaceId { get; set; }
+    public Guid ContactId { get; set; }
+    public string? ExternalId { get; set; }
+    public string From { get; set; } = "";          // E.164
+    public string To { get; set; } = "";            // the workspace's number
+    public CallOutcome Outcome { get; set; }
+    public string? Reason { get; set; }             // why it was missed: no-answer, busy, no phone to ring...
+    public int? DurationSeconds { get; set; }
+    public DateTime At { get; set; }
+    public string? TextBack { get; set; }           // "Queued", "Deferred until Thu 08:00", "Skipped: ...", "Blocked: ..."
     public Guid? OutboundId { get; set; }
 }

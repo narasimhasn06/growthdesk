@@ -30,6 +30,7 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
     public DbSet<JourneyStep> JourneySteps => Set<JourneyStep>();
     public DbSet<JourneyEnrollment> JourneyEnrollments => Set<JourneyEnrollment>();
     public DbSet<JourneyEvent> JourneyEvents => Set<JourneyEvent>();
+    public DbSet<CallLog> Calls => Set<CallLog>();
 
     // Read by the query filters at query time (EF parameterises DbContext properties).
     public Guid CurrentWorkspaceId => access.WorkspaceId;
@@ -69,6 +70,9 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
             e.Property(x => x.TexterTimeframeQuestion).HasMaxLength(160).HasDefaultValue("");
             e.Property(x => x.TexterBudgetQuestion).HasMaxLength(160).HasDefaultValue("");
             e.Property(x => x.TexterAreaQuestion).HasMaxLength(160).HasDefaultValue("");
+            // Day 12: missed-call text-back. MissedCallEnabled has no database default (off).
+            e.Property(x => x.MissedCallForwardTo).HasMaxLength(20).HasDefaultValue("");
+            e.Property(x => x.MissedCallText).HasMaxLength(320).HasDefaultValue("");
         });
 
         b.Entity<WorkspaceMember>(e =>
@@ -395,6 +399,24 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
             e.Property(x => x.Outcome).HasMaxLength(12);
             e.Property(x => x.Detail).HasMaxLength(300);
             e.HasOne<JourneyEnrollment>().WithMany().HasForeignKey(x => x.EnrollmentId).OnDelete(DeleteBehavior.Cascade);
+            e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
+        });
+
+        // Day 12: calls
+        b.Entity<CallLog>(e =>
+        {
+            e.ToTable("calls");
+            e.HasIndex(x => new { x.WorkspaceId, x.At });
+            e.HasIndex(x => new { x.WorkspaceId, x.ContactId, x.At });
+            e.HasIndex(x => x.ExternalId).IsUnique();
+            e.Property(x => x.ExternalId).HasMaxLength(64);
+            e.Property(x => x.From).HasMaxLength(20);
+            e.Property(x => x.To).HasMaxLength(20);
+            e.Property(x => x.Outcome).HasConversion<string>().HasMaxLength(10);
+            e.Property(x => x.Reason).HasMaxLength(60);
+            e.Property(x => x.TextBack).HasMaxLength(200);
+            e.HasOne<Contact>().WithMany().HasForeignKey(x => x.ContactId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
             e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
         });
     }

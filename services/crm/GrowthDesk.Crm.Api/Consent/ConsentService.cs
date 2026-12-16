@@ -54,14 +54,14 @@ public sealed class ConsentService(CrmDb db, WorkspaceAccess access, TimeProvide
     /// May a message go to this contact on this channel now? Also returns the zone used and where it came from.
     /// Day 6: <paramref name="lastInboundUtc"/> is when they last wrote to us on this channel (see SendPolicy's reply window).
     public async Task<(SendDecision Decision, string Zone, string ZoneFrom)> CheckAsync(Contact contact, ConsentChannel channel,
-        DateTime nowUtc, CancellationToken ct, DateTime? lastInboundUtc = null)
+        DateTime nowUtc, CancellationToken ct, DateTime? lastInboundUtc = null, bool liveWindow = true, string? inboundKind = null)
     {
         var ws = await db.Workspaces.AsNoTracking().SingleAsync(w => w.Id == access.WorkspaceId, ct);
         var (zone, from) = ContactZones.Resolve(contact.TimeZone, contact.Phone, ws.TimeZone);
         var latest = await LatestAsync(contact.Id, ct);
         ConsentStatus? status = latest.TryGetValue(channel, out var r) ? r.Status : null;
         var decision = SendPolicy.Decide(channel, status, HasAddress(contact, channel), ContactZones.FindOrUtc(zone),
-            ws.TextingStartHour, ws.TextingEndHour, nowUtc, lastInboundUtc);
+            ws.TextingStartHour, ws.TextingEndHour, nowUtc, lastInboundUtc, liveWindow, inboundKind);
         return (decision, zone, from);
     }
 

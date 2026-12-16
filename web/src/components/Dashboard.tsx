@@ -166,6 +166,7 @@ function Body({ d }: { d: Data }) {
             <Chip tone={d.inbox.unread > 0 ? 'warn' : 'neutral'}>{d.inbox.unread} unread</Chip>
             <Chip tone={d.inbox.needsHuman > 0 ? 'bad' : 'neutral'}>{d.inbox.needsHuman} need a person</Chip>
             <Chip tone={d.inbox.pendingDrafts > 0 ? 'info' : 'neutral'}>{d.inbox.pendingDrafts} AI drafts waiting</Chip>
+            <Chip tone={d.calls.missed > 0 ? 'warn' : 'neutral'}>{d.calls.missed} missed calls · {d.calls.textedBack} texted back</Chip>
           </div>
           <p className="mt-3 text-sm text-muted">{d.inbox.inbound} messages in, {d.inbox.outbound} out in this period. <Link to="/inbox" className="font-medium text-brand hover:underline">Open the inbox</Link></p>
         </Card>

@@ -23,6 +23,8 @@ public static class ChannelEndpoints
         var hooks = app.MapGroup("/api/channels/hooks").AllowAnonymous();
         hooks.MapPost("/twilio/sms", TwilioSms);
         hooks.MapPost("/twilio/status", TwilioStatus);
+        hooks.MapPost("/twilio/voice", TwilioVoice);            // Day 12: a call to the Twilio number
+        hooks.MapPost("/twilio/voice/done", TwilioVoiceDone);   // Day 12: how the ringing ended
         hooks.MapGet("/whatsapp", WhatsAppVerify);
         hooks.MapPost("/whatsapp", WhatsApp);
         hooks.MapPost("/telegram", Telegram);
@@ -90,6 +92,71 @@ public static class ChannelEndpoints
         }
         return (form, null);
     }
+
+    // ---- Twilio Voice (Day 12) ----
+
+    /// A call comes in. The CRM says whom to ring (the workspace's "ring this phone first" number): Twilio dials it for
+    /// 20 seconds and then calls /twilio/voice/done. With nobody to ring the call is missed straight away: the caller
+    /// hears a short message and the CRM texts them back. Twilio signs this like the SMS webhooks.
+    private static async Task<IResult> TwilioVoice(HttpRequest request, IOptions<TwilioOptions> twilio, IOptions<ChannelsOptions> o,
+        CrmClient crm, ILoggerFactory logs, CancellationToken ct)
+    {
+        var (form, refused) = await TwilioFormAsync(request, twilio.Value, o.Value, logs, ct);
+        if (refused is not null) return refused;
+        var (to, from, sid) = (form!.GetValueOrDefault("To"), form.GetValueOrDefault("From"), form.GetValueOrDefault("CallSid"));
+        CallPlan plan;
+        try { plan = await crm.CallIncomingAsync(to, from, ct); }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or System.Text.Json.JsonException)
+        {
+            logs.CreateLogger("Channels").LogWarning("Call {Sid} not planned, the CRM is unreachable: {Reason}", sid, ex.Message);
+            return TwiML(SayAndHangUp("Sorry, we can't take your call right now. Please try again later."));
+        }
+        if (plan.Action == "Ring" && !string.IsNullOrWhiteSpace(plan.ForwardTo))
+        {
+            var done = o.Value.PublicBaseUrl.TrimEnd('/') + "/api/channels/hooks/twilio/voice/done";
+            return TwiML($"<Dial timeout=\"{plan.RingSeconds}\" action=\"{Xml(done)}\" method=\"POST\" callerId=\"{Xml(to)}\">" +
+                $"<Number>{Xml(plan.ForwardTo)}</Number></Dial>");
+        }
+        if (plan.Action == "Missed")
+            await ReportCallAsync(crm, logs, new CallReport(to, from, form.GetValueOrDefault("CallerName"), sid, "missed", plan.Reason, null, null), ct);
+        return TwiML(SayAndHangUp(plan.Say));
+    }
+
+    /// Twilio's Dial action: DialCallStatus "completed" means someone answered; anything else is a missed call.
+    private static async Task<IResult> TwilioVoiceDone(HttpRequest request, IOptions<TwilioOptions> twilio, IOptions<ChannelsOptions> o,
+        CrmClient crm, ILoggerFactory logs, CancellationToken ct)
+    {
+        var (form, refused) = await TwilioFormAsync(request, twilio.Value, o.Value, logs, ct);
+        if (refused is not null) return refused;
+        var (to, from, sid) = (form!.GetValueOrDefault("To"), form.GetValueOrDefault("From"), form.GetValueOrDefault("CallSid"));
+        var status = form.GetValueOrDefault("DialCallStatus") ?? "no-answer";
+        var answered = status == "completed";
+        int? seconds = int.TryParse(form.GetValueOrDefault("DialCallDuration"), out var d) ? d : null;
+        await ReportCallAsync(crm, logs, new CallReport(to, from, form.GetValueOrDefault("CallerName"), sid,
+            answered ? "answered" : "missed", answered ? null : status, seconds, null), ct);
+        if (answered) return TwiML("<Hangup/>");
+        var say = "Sorry, nobody can take your call right now. We'll send you a text message so we can help.";
+        try { say = (await crm.CallIncomingAsync(to, from, ct)).Say; }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or System.Text.Json.JsonException) { /* keep the default */ }
+        return TwiML(SayAndHangUp(say));
+    }
+
+    /// The call is over for the caller either way, so a CRM that can't be reached is logged rather than retried.
+    private static async Task ReportCallAsync(CrmClient crm, ILoggerFactory logs, CallReport report, CancellationToken ct)
+    {
+        try { await crm.CallCompletedAsync(report, ct); }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException)
+        {
+            logs.CreateLogger("Channels").LogWarning("Call {Sid} not filed in the CRM: {Reason}", report.CallSid, ex.Message);
+        }
+    }
+
+    private static IResult TwiML(string inner) =>
+        Results.Text($"<?xml version=\"1.0\" encoding=\"UTF-8\"?><Response>{inner}</Response>", "text/xml");
+
+    private static string SayAndHangUp(string say) => $"<Say voice=\"Polly.Amy\" language=\"en-GB\">{Xml(say)}</Say><Hangup/>";
+
+    private static string Xml(string? text) => System.Security.SecurityElement.Escape(text ?? "") ?? "";
 
     // ---- WhatsApp (Meta) ----
 

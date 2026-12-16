@@ -72,6 +72,8 @@ export type Dashboard = {
   /** Day 11: new leads nobody has written to yet (oldest first), and the AI texter's numbers */
   waiting: { leadId: string; title: string; contactName: string; source: string; createdAt: string }[]
   texter: { enabled: boolean; asking: number; qualified: number; handedOver: number }
+  /** Day 12: calls to the workspace's number in the period */
+  calls: { missed: number; textedBack: number; answered: number }
 }
 
 /** 42 → "42 s", 150 → "2.5 min", 7200 → "2 h". */

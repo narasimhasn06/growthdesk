@@ -27,6 +27,23 @@ public sealed class CrmClient(IHttpClientFactory http, IOptions<CrmOptions> crm,
     public async Task ReceiptAsync(Receipt receipt, CancellationToken ct) =>
         await PostAsync("/internal/inbox/status", receipt, ct);
 
+    /// Day 12: a call is coming in to `to`; the CRM says whom to ring.
+    public async Task<CallPlan> CallIncomingAsync(string? to, string? from, CancellationToken ct)
+    {
+        var answer = await PostAsync("/internal/calls/incoming", new { account = to, from }, ct);
+        return answer?.Deserialize<CallPlan>(System.Text.Json.JsonSerializerOptions.Web)
+            ?? throw new InvalidOperationException("The CRM sent an empty call plan.");
+    }
+
+    /// Day 12: how a call ended (answered or missed); the CRM logs it and texts back a missed one.
+    public async Task CallCompletedAsync(CallReport report, CancellationToken ct)
+    {
+        var answer = await PostAsync("/internal/calls/completed", report, ct);
+        var outcome = answer is { } a && a.TryGetProperty("outcome", out var o) ? o.GetString() ?? "?" : "?";
+        log.LogInformation("Call {Sid} from {From} ({Outcome}): {Result}", report.CallSid, ChannelDispatcher.Mask(report.From ?? ""),
+            report.Outcome, outcome);
+    }
+
     private async Task<JsonElement?> PostAsync<T>(string path, T body, CancellationToken ct)
     {
         if (!IsConfigured) throw new InvalidOperationException("Crm:BaseUrl or Internal:Key is not set, so inbound messages can't be filed.");

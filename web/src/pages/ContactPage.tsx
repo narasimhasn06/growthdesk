@@ -5,6 +5,7 @@ import { api, apiPost, apiSend, type ApiError } from '../lib/api'
 import { money, ws, type ContactBody, type ContactDetail, type WorkspaceInfo } from '../lib/crm'
 import { formatDate, formatDateTime, formatPhone } from '../lib/format'
 import { enrollmentTone, type EnrollmentRow } from '../lib/journeys'
+import { callLength, type CallRow } from '../lib/calls'
 import { WorkspaceGate } from '../components/WorkspaceGate'
 import { ContactForm } from '../components/ContactForm'
 import { ConsentCard } from '../components/ConsentCard'
@@ -95,6 +96,7 @@ function Contact({ info }: { info: WorkspaceInfo }) {
       </Card>
       <ConsentCard info={info} contactId={c.id} hasEmail={!!c.email} hasPhone={!!c.phone} />
       <ContactJourneys slug={info.slug} contactId={c.id} />
+      <ContactCalls slug={info.slug} contactId={c.id} />
     </section>
   )
 }
@@ -118,6 +120,33 @@ function ContactJourneys({ slug, contactId }: { slug: string; contactId: string 
                   ? <span>step {e.nextStep + 1} of {e.steps} at {formatDateTime(e.nextAt)}</span>
                   : <span>{e.endReason}</span>}
               </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  )
+}
+
+/** Day 12: calls from this contact to the workspace's number, and what happened to the missed-call text. */
+function ContactCalls({ slug, contactId }: { slug: string; contactId: string }) {
+  const q = useQuery({ queryKey: ['contact', slug, contactId, 'calls'], queryFn: () => api<CallRow[]>(ws(slug, `/contacts/${contactId}/calls`)) })
+  if (q.data?.length === 0) return null
+  return (
+    <Card title="Calls">
+      {q.isLoading && <SkeletonRows rows={2} />}
+      {q.error && <ErrorNote message={(q.error as Error).message} />}
+      {q.data && q.data.length > 0 && (
+        <ul className="divide-y divide-line">
+          {q.data.map(call => (
+            <li key={call.id} className="space-y-1 py-2 text-sm">
+              <p className="flex flex-wrap items-center gap-2">
+                <Chip tone={call.outcome === 'Missed' ? 'warn' : 'ok'}>{call.outcome === 'Missed' ? 'Missed call' : 'Answered'}</Chip>
+                <span className="text-muted">{formatDateTime(call.at)}</span>
+                {call.reason && <span className="text-muted">· {call.reason}</span>}
+                {call.durationSeconds != null && <span className="text-muted">· {callLength(call.durationSeconds)}</span>}
+              </p>
+              {call.textBack && <p className="text-label text-muted">Text-back: {call.textBack}</p>}
             </li>
           ))}
         </ul>

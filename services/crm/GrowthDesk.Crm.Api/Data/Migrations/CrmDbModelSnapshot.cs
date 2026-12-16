@@ -81,6 +81,68 @@ namespace GrowthDesk.Crm.Api.Data.Migrations
                     b.ToTable("ai_eval_runs", "crm");
                 });
 
+            modelBuilder.Entity("GrowthDesk.Crm.Api.Data.CallLog", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("At")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("ContactId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("DurationSeconds")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ExternalId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("From")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<Guid?>("OutboundId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<string>("TextBack")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("To")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ContactId");
+
+                    b.HasIndex("ExternalId")
+                        .IsUnique();
+
+                    b.HasIndex("WorkspaceId", "At");
+
+                    b.HasIndex("WorkspaceId", "ContactId", "At");
+
+                    b.ToTable("calls", "crm");
+                });
+
             modelBuilder.Entity("GrowthDesk.Crm.Api.Data.ChatSession", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1333,6 +1395,26 @@ namespace GrowthDesk.Crm.Api.Data.Migrations
                     b.Property<DateTime?>("JourneysSetUpAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<bool>("MissedCallEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("MissedCallForwardTo")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("");
+
+                    b.Property<DateTime?>("MissedCallSetUpAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("MissedCallText")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(320)
+                        .HasColumnType("character varying(320)")
+                        .HasDefaultValue("");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(120)
@@ -1565,6 +1647,21 @@ namespace GrowthDesk.Crm.Api.Data.Migrations
                     b.HasIndex("At");
 
                     b.ToTable("error_log", "crm");
+                });
+
+            modelBuilder.Entity("GrowthDesk.Crm.Api.Data.CallLog", b =>
+                {
+                    b.HasOne("GrowthDesk.Crm.Api.Data.Contact", null)
+                        .WithMany()
+                        .HasForeignKey("ContactId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("GrowthDesk.Crm.Api.Data.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("GrowthDesk.Crm.Api.Data.ChatSession", b =>

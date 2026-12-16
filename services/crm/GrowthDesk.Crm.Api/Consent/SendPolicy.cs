@@ -17,6 +17,8 @@ public sealed record SendDecision(SendVerdict Verdict, string Reason, DateTime? 
 /// Day 6, replies: when the person wrote to us on this channel in the last 24 hours (ReplyWindow), a reply needs
 /// no consent record, because they started the conversation; a Withdrawn record still blocks it. When they wrote
 /// in the last 30 minutes (LiveWindow), they are in the conversation now, so texting hours don't hold the reply back.
+/// Day 12: a missed call opens the reply window too ("their call"), but its text-back keeps texting hours
+/// (liveWindow: false), so a call at 23:00 is answered at 08:00.
 public static class SendPolicy
 {
     public static readonly TimeSpan ReplyWindow = TimeSpan.FromHours(24);
@@ -25,16 +27,16 @@ public static class SendPolicy
     public static bool HasQuietHours(ConsentChannel channel) => channel != ConsentChannel.Email;
 
     public static SendDecision Decide(ConsentChannel channel, ConsentStatus? consent, bool hasAddress, TimeZoneInfo zone,
-        int startHour, int endHour, DateTime nowUtc, DateTime? lastInboundUtc = null)
+        int startHour, int endHour, DateTime nowUtc, DateTime? lastInboundUtc = null, bool liveWindow = true, string? inboundKind = null)
     {
         if (!hasAddress) return new(SendVerdict.Blocked, NoAddress(channel), null);
         if (consent == ConsentStatus.Withdrawn) return new(SendVerdict.Blocked, $"{Name(channel)} consent withdrawn (opted out).", null);
         var since = lastInboundUtc is { } last ? Utc(nowUtc) - Utc(last) : (TimeSpan?)null;
         var replying = since is { } s && s >= TimeSpan.Zero - TimeSpan.FromMinutes(5) && s <= ReplyWindow;
         if (consent is null && !replying) return new(SendVerdict.Blocked, $"No {Name(channel)} consent on record.", null);
-        var basis = consent is null ? $"Replying to their {Name(channel)} message from {Ago(since!.Value)}" : "Consent on record";
+        var basis = consent is null ? $"Replying to their {inboundKind ?? $"{Name(channel)} message"} from {Ago(since!.Value)}" : "Consent on record";
         if (!HasQuietHours(channel)) return new(SendVerdict.Allowed, $"{basis}; email has no quiet hours.", null);
-        if (replying && since!.Value <= LiveWindow)
+        if (liveWindow && replying && since!.Value <= LiveWindow)
             return new(SendVerdict.Allowed, $"{basis}; they wrote {Ago(since.Value)}, so texting hours don't apply.", null);
 
         var local = TimeZoneInfo.ConvertTimeFromUtc(Utc(nowUtc), zone);

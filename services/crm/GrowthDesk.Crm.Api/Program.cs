@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using GrowthDesk.Crm.Api.Ai;
 using GrowthDesk.Crm.Api.Bot;
+using GrowthDesk.Crm.Api.Calls;
 using GrowthDesk.Crm.Api.Consent;
 using GrowthDesk.Crm.Api.Data;
 using GrowthDesk.Crm.Api.Endpoints;
@@ -29,6 +30,7 @@ using Serilog;
 // same send check, with "tell the team" steps posted to n8n (ADR 0005); WhatsApp templates; dashboard v1.
 // Day 10: a bilingual WhatsApp and Telegram menu bot. Day 11: the AI texter, which asks a new lead three questions and
 // hands the thread to a person on rules, with team alerts to Telegram and Slack through the Messaging service.
+// Day 12: missed-call text-back - calls to the Twilio number ring the team first; a missed one gets an SMS.
 var builder = WebApplication.CreateBuilder(args);
 builder.AddGrowthDeskLogging<CrmDb>("crm");
 builder.Services.AddScoped<WorkspaceAccess>();
@@ -81,6 +83,9 @@ builder.Services.AddHttpClient(TeamAlerts.HttpClientName, c => c.Timeout = TimeS
 builder.Services.AddScoped<ITeamAlerts, TeamAlerts>();
 builder.Services.AddHostedService<TexterWorker>();
 
+// Day 12: calls
+builder.Services.AddScoped<CallService>();
+
 var app = builder.Build();
 
 app.UseCorrelationId();
@@ -112,8 +117,10 @@ workspace.MapJourneyEndpoints();
 workspace.MapDashboardEndpoints();
 workspace.MapBotEndpoints();     // Day 10: the WhatsApp and Telegram menu bot
 workspace.MapTexterEndpoints();  // Day 11: the AI texter
+workspace.MapCallEndpoints();    // Day 12: missed-call text-back
 app.MapHookEndpoints();   // public: /api/hooks/{ws}, guarded by the source key
 app.MapConsentHooks();    // public: /api/hooks/{ws}/opt-out, an n8n/API source key
+app.MapCallHooks();       // Day 12: /internal/calls/* (Messaging service, Twilio Voice)
 app.MapInboxHooks();      // Day 6: /internal/inbox/* (Messaging service, shared key) and /api/hooks/{ws}/chat/* (widget)
 
 using (var scope = app.Services.CreateScope())
@@ -126,5 +133,6 @@ await AiSeeder.UpgradeToDay8Async(app.Services);
 await JourneySeeder.UpgradeToDay9Async(app.Services);
 await BotSeeder.UpgradeToDay10Async(app.Services);
 await TexterSeeder.UpgradeToDay11Async(app.Services);
+await CallSeeder.UpgradeToDay12Async(app.Services);
 
 app.Run();

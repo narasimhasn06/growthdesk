@@ -26,3 +26,9 @@ public sealed record Receipt(string Channel, string ExternalId, string Status, s
 
 /// How one provider is set up, for GET /api/channels/status and the run script.
 public sealed record ProviderStatus(string Channel, string Provider, bool Ready, string Note, string? Webhook);
+
+/// Day 12: what the CRM says to do with a call to a workspace's number (Ring ForwardTo, or Missed: say Say and hang up;
+/// Ignored: nobody uses the number), and how a call ended.
+public sealed record CallPlan(string Action, string? ForwardTo, int RingSeconds, string Say, string? Reason);
+public sealed record CallReport(string? Account, string? From, string? FromName, string? CallSid, string? Outcome, string? Reason,
+    int? DurationSeconds, DateTime? At);

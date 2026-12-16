@@ -17,11 +17,13 @@ public sealed record SpeedNumbers(int Leads, int Measured, double? MedianSeconds
 /// AI texter is doing with the new leads.
 public sealed record WaitingLead(Guid LeadId, string Title, string ContactName, string Source, DateTime CreatedAt);
 public sealed record TexterNumbers(bool Enabled, int Asking, int Qualified, int HandedOver);
+/// Day 12: calls to the workspace's number in the period.
+public sealed record CallNumbers(int Missed, int TextedBack, int Answered);
 public sealed record InboxNumbers(int Open, int Unread, int NeedsHuman, int PendingDrafts, int Inbound, int Outbound);
 public sealed record JourneyNumbers(int ActiveJourneys, int InProgress, int Queued, int Deferred, int Blocked, int Notified);
 public sealed record Dashboard(int Days, DateTime From, string Currency, LeadNumbers Leads, OutcomeNumbers Outcomes,
     SpeedNumbers Speed, IReadOnlyList<PipelineBars> Pipelines, InboxNumbers Inbox, JourneyNumbers Journeys,
-    IReadOnlyList<WaitingLead> Waiting, TexterNumbers Texter);
+    IReadOnlyList<WaitingLead> Waiting, TexterNumbers Texter, CallNumbers Calls);
 
 /// Day 9: dashboard v1 for one workspace over the last 7, 30 or 90 days. Built from the same queries as the screens,
 /// so a seat's dashboard counts only its own leads and contacts (query filters).
@@ -84,6 +86,10 @@ public static class DashboardEndpoints
             .GroupBy(l => l.Qualify).Select(g => new { g.Key, Count = g.Count() }).ToListAsync(ct);
         int Qualify(QualifyStatus q) => qualify.Where(x => x.Key == q).Sum(x => x.Count);
 
+        // Day 12: through the contacts query, so a seat counts the calls of its own contacts
+        var calls = await db.Calls.AsNoTracking().Where(c => c.At >= from && db.Contacts.Any(x => x.Id == c.ContactId))
+            .Select(c => new { c.Outcome, Texted = c.OutboundId != null }).ToListAsync(ct);
+
         // Pipelines: open leads per stage, with the value they carry
         var pipelines = await db.Pipelines.AsNoTracking().Include(p => p.Stages).OrderBy(p => p.Position).ToListAsync(ct);
         var perStage = await db.Leads.AsNoTracking()
@@ -117,7 +123,9 @@ public static class DashboardEndpoints
                 traffic.Where(t => t.Key == MessageDirection.In).Sum(t => t.Count), traffic.Where(t => t.Key == MessageDirection.Out).Sum(t => t.Count)),
             new JourneyNumbers(activeJourneys, inProgress, Outcome("Queued"), Outcome("Deferred"), Outcome("Blocked"), Outcome("Notified")),
             waiting, new TexterNumbers(ws.TexterEnabled, Qualify(QualifyStatus.Asking), Qualify(QualifyStatus.Qualified),
-                Qualify(QualifyStatus.HandedOver))));
+                Qualify(QualifyStatus.HandedOver)),
+            new CallNumbers(calls.Count(c => c.Outcome == CallOutcome.Missed), calls.Count(c => c.Texted),
+                calls.Count(c => c.Outcome == CallOutcome.Answered))));
     }
 
     internal static double? Median(IReadOnlyList<double> values)
