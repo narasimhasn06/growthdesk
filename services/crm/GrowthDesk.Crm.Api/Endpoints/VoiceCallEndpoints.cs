@@ -83,7 +83,9 @@ public static class VoiceCallEndpoints
         // a seat sees calls of its own contacts; calls with no contact (no number given) only managers see
         var q = db.Calls.AsNoTracking().Where(c => c.At >= since
             && (c.ContactId == null ? access.CanManage : db.Contacts.Any(x => x.Id == c.ContactId)));
-        if (waiting == true) q = q.Where(c => c.FollowUp && c.FollowedUpAt == null);
+        if (waiting == true)   // a sent follow-up counts as dealt with, as on the call list
+            q = q.Where(c => c.FollowUp && c.FollowedUpAt == null && (c.DraftId == null
+                || !db.ReplyDrafts.Any(d => d.Id == c.DraftId && (d.Status == DraftStatus.Approved || d.Status == DraftStatus.Edited))));
         return Results.Ok(await RowsAsync(db, q.OrderByDescending(c => c.At).Take(200), ct));
     }
 

@@ -135,7 +135,10 @@ function CallItem({ c, info }: { c: CallSummaryRow; info: WorkspaceInfo }) {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['calls', info.slug] }),
   })
   const voice = c.agent != null
-  const waiting = c.followUp && !c.followedUpAt
+  // a sent follow-up counts as dealt with, the same way the call list sees it; Mark done stays for the call back
+  const sent = c.draftStatus === 'Approved' || c.draftStatus === 'Edited'
+  const owed = c.followUp && !c.followedUpAt
+  const waiting = owed && !sent
   const draft = draftLabel(c.draftStatus, c.draftChannel)
   return (
     <li className="space-y-1.5 py-3 text-sm">
@@ -160,7 +163,7 @@ function CallItem({ c, info }: { c: CallSummaryRow; info: WorkspaceInfo }) {
         {c.timeframe && <span>Timeframe: {c.timeframe}</span>}
         {c.analysedBy && <span>Summary by {c.analysedBy === 'ai' ? 'AI' : 'rules'}</span>}
         {voice && <button className="font-medium text-brand hover:underline" onClick={() => setOpen(o => !o)}>{open ? 'Hide transcript' : 'Transcript'}</button>}
-        {waiting && info.canEdit && (
+        {owed && info.canEdit && (
           <button className="font-medium text-brand hover:underline" disabled={done.isPending} onClick={() => done.mutate()}>
             {done.isPending ? 'Saving…' : 'Mark done'}
           </button>
