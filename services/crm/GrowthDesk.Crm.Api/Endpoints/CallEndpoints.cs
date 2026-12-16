@@ -11,7 +11,8 @@ namespace GrowthDesk.Crm.Api.Endpoints;
 public sealed record CallSettingsView(bool Enabled, string ForwardTo, string Text, string DefaultText, string? Number,
     int MissedLast7Days, int TextedBackLast7Days, int AnsweredLast7Days);
 public sealed record CallSettingsBody(bool? Enabled, string? ForwardTo, string? Text);
-public sealed record CallRow(Guid Id, string Outcome, string? Reason, int? DurationSeconds, DateTime At, string? TextBack, string From);
+public sealed record CallRow(Guid Id, string Outcome, string? Reason, int? DurationSeconds, DateTime At, string? TextBack, string From,
+    string? Agent);
 public sealed record SimulateCallBody(string? From, string? Name, bool? Answered);
 
 /// Day 12: calls. /internal/calls/* from the Messaging service (Twilio Voice webhooks; shared key, not routed by the
@@ -115,7 +116,7 @@ public static class CallEndpoints
         // The contact query applies the seat filter: a seat sees the calls of its own contacts only.
         if (!await db.Contacts.AnyAsync(c => c.Id == id, ct)) return CrmResults.NotFound("Contact");
         var rows = await db.Calls.AsNoTracking().Where(c => c.ContactId == id).OrderByDescending(c => c.At).Take(50)
-            .Select(c => new CallRow(c.Id, c.Outcome.ToString(), c.Reason, c.DurationSeconds, c.At, c.TextBack, c.From)).ToListAsync(ct);
+            .Select(c => new CallRow(c.Id, c.Outcome.ToString(), c.Reason, c.DurationSeconds, c.At, c.TextBack, c.From, c.Agent)).ToListAsync(ct);
         return Results.Ok(rows);
     }
 

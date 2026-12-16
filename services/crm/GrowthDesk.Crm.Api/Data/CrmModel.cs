@@ -69,6 +69,18 @@ public sealed class Workspace
     public string MissedCallForwardTo { get; set; } = "";
     public string MissedCallText { get; set; } = "";
     public DateTime? MissedCallSetUpAt { get; set; }
+    // Day 13: the voice booking agent (ElevenLabs) and the booking calendar. VoiceAgentId ties the ElevenLabs agent to
+    // this workspace; bookings are BookingMinutes long, on the days in BookingDays (bit n = DayOfWeek n), between
+    // BookingStartHour and BookingEndHour in the workspace's time zone, at least BookingNoticeHours ahead.
+    public bool VoiceEnabled { get; set; }
+    public string VoiceAgentId { get; set; } = "";
+    public string BookingTitle { get; set; } = "";
+    public int BookingMinutes { get; set; } = 60;
+    public int BookingDays { get; set; } = 62;          // Monday to Friday
+    public int BookingStartHour { get; set; } = 9;
+    public int BookingEndHour { get; set; } = 17;
+    public int BookingNoticeHours { get; set; } = 2;
+    public DateTime? VoiceSetUpAt { get; set; }
 }
 
 public sealed class WorkspaceMember : IWorkspaceOwned
@@ -545,4 +557,29 @@ public sealed class CallLog : IWorkspaceOwned
     public DateTime At { get; set; }
     public string? TextBack { get; set; }           // "Queued", "Deferred until Thu 08:00", "Skipped: ...", "Blocked: ..."
     public Guid? OutboundId { get; set; }
+    public string? Agent { get; set; }              // Day 13: "Voice agent" when the AI receptionist took the call
+}
+
+public enum BookingStatus { Booked, Cancelled }
+
+/// Day 13: an appointment in the workspace's calendar (a property valuation at Harbourline). Made by the voice agent
+/// (By "Voice agent", ExternalId the ElevenLabs conversation) or by the team. Only one Booked row may start at a
+/// given time: the calendar has one diary. OutboundId is the confirmation text.
+public sealed class Booking : IWorkspaceOwned
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid WorkspaceId { get; set; }
+    public Guid ContactId { get; set; }
+    public Contact? Contact { get; set; }
+    public string Title { get; set; } = "";
+    public DateTime StartsAt { get; set; }          // UTC
+    public int Minutes { get; set; }
+    public BookingStatus Status { get; set; }
+    public string By { get; set; } = "";
+    public string? Notes { get; set; }              // the address or what it is about, in the caller's words
+    public string? ExternalId { get; set; }
+    public Guid? OutboundId { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public DateTime? CancelledAt { get; set; }
+    public string? CancelledBy { get; set; }
 }

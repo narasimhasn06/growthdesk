@@ -6,6 +6,7 @@ import { money, ws, type ContactBody, type ContactDetail, type WorkspaceInfo } f
 import { formatDate, formatDateTime, formatPhone } from '../lib/format'
 import { enrollmentTone, type EnrollmentRow } from '../lib/journeys'
 import { callLength, type CallRow } from '../lib/calls'
+import { VOICE_BY, dayKey, dayLabel, textLabel, timeLabel, type BookingRow } from '../lib/bookings'
 import { WorkspaceGate } from '../components/WorkspaceGate'
 import { ContactForm } from '../components/ContactForm'
 import { ConsentCard } from '../components/ConsentCard'
@@ -96,6 +97,7 @@ function Contact({ info }: { info: WorkspaceInfo }) {
       </Card>
       <ConsentCard info={info} contactId={c.id} hasEmail={!!c.email} hasPhone={!!c.phone} />
       <ContactJourneys slug={info.slug} contactId={c.id} />
+      <ContactBookings slug={info.slug} contactId={c.id} timeZone={info.timeZone} />
       <ContactCalls slug={info.slug} contactId={c.id} />
     </section>
   )
@@ -128,6 +130,36 @@ function ContactJourneys({ slug, contactId }: { slug: string; contactId: string 
   )
 }
 
+/** Day 13: this contact's bookings, newest first. */
+function ContactBookings({ slug, contactId, timeZone }: { slug: string; contactId: string; timeZone: string }) {
+  const q = useQuery({ queryKey: ['bookings', slug, 'contact', contactId], queryFn: () => api<BookingRow[]>(ws(slug, `/contacts/${contactId}/bookings`)) })
+  if (q.data?.length === 0) return null
+  return (
+    <Card title="Bookings">
+      {q.isLoading && <SkeletonRows rows={2} />}
+      {q.error && <ErrorNote message={(q.error as Error).message} />}
+      {q.data && q.data.length > 0 && (
+        <ul className="divide-y divide-line">
+          {q.data.map(b => (
+            <li key={b.id} className="space-y-1 py-2 text-sm">
+              <p className="flex flex-wrap items-center gap-2">
+                <span className={`font-medium ${b.status === 'Cancelled' ? 'line-through' : ''}`}>
+                  {b.title}, {dayLabel(dayKey(new Date(b.startsAt), timeZone))} at {timeLabel(b.startsAt, timeZone)}
+                </span>
+                {b.status === 'Cancelled' ? <Chip tone="warn">Cancelled</Chip> : <Chip tone="ok">Booked</Chip>}
+                <Chip tone={b.by === VOICE_BY ? 'info' : 'neutral'}>{b.by}</Chip>
+              </p>
+              {b.notes && <p className="text-label text-muted">{b.notes}</p>}
+              {b.status === 'Booked' && <p className="text-label text-muted">{textLabel(b.textStatus)}</p>}
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="mt-2 text-sm"><Link to="/bookings" className="font-medium text-brand hover:underline">Open the diary</Link></p>
+    </Card>
+  )
+}
+
 /** Day 12: calls from this contact to the workspace's number, and what happened to the missed-call text. */
 function ContactCalls({ slug, contactId }: { slug: string; contactId: string }) {
   const q = useQuery({ queryKey: ['contact', slug, contactId, 'calls'], queryFn: () => api<CallRow[]>(ws(slug, `/contacts/${contactId}/calls`)) })
@@ -141,7 +173,7 @@ function ContactCalls({ slug, contactId }: { slug: string; contactId: string }) 
           {q.data.map(call => (
             <li key={call.id} className="space-y-1 py-2 text-sm">
               <p className="flex flex-wrap items-center gap-2">
-                <Chip tone={call.outcome === 'Missed' ? 'warn' : 'ok'}>{call.outcome === 'Missed' ? 'Missed call' : 'Answered'}</Chip>
+                <Chip tone={call.outcome === 'Missed' ? 'warn' : 'ok'}>{call.outcome === 'Missed' ? 'Missed call' : call.agent ? `Answered by ${call.agent.toLowerCase()}` : 'Answered'}</Chip>
                 <span className="text-muted">{formatDateTime(call.at)}</span>
                 {call.reason && <span className="text-muted">· {call.reason}</span>}
                 {call.durationSeconds != null && <span className="text-muted">· {callLength(call.durationSeconds)}</span>}

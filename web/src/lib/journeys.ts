@@ -74,6 +74,8 @@ export type Dashboard = {
   texter: { enabled: boolean; asking: number; qualified: number; handedOver: number }
   /** Day 12: calls to the workspace's number in the period */
   calls: { missed: number; textedBack: number; answered: number }
+  /** Day 13: upcoming bookings, and those made (by the voice agent) or cancelled in the period */
+  bookings: { upcoming: number; made: number; byVoice: number; cancelled: number }
 }
 
 /** 42 → "42 s", 150 → "2.5 min", 7200 → "2 h". */

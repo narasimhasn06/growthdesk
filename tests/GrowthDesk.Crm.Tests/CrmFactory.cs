@@ -13,6 +13,8 @@ public sealed class CrmFactory : WebApplicationFactory<Program>
 {
     private const string SigningKey = "test-only-signing-key-at-least-32-bytes-long!";
     public const string InternalKey = "test-only-internal-key-0123456789";   // Day 6: the Messaging service's calls
+    public const string VoiceKey = "test-only-voice-key-0123456789abcdef";   // Day 13: the ElevenLabs agent's tools
+    public const string VoiceAgentId = "agent_testharbourline13";             // Day 13: Harbourline's voice agent
 
     public CrmFactory()
     {
@@ -22,6 +24,8 @@ public sealed class CrmFactory : WebApplicationFactory<Program>
         Environment.SetEnvironmentVariable("Internal__Key", InternalKey);   // no Messaging:BaseUrl, so sends stay dry runs
         Environment.SetEnvironmentVariable("Journeys__PollSeconds", "0");   // Day 9: tests run journey passes themselves
         Environment.SetEnvironmentVariable("Outbox__PollSeconds", "0");     // Day 10: tests run send passes themselves
+        Environment.SetEnvironmentVariable("Voice__ToolKey", VoiceKey);
+        Environment.SetEnvironmentVariable("ElevenLabs__HarbourlineAgentId", VoiceAgentId);
         Environment.SetEnvironmentVariable("ConnectionStrings__Crm",
             Environment.GetEnvironmentVariable("TEST_DB")
             ?? throw new InvalidOperationException("Set TEST_DB to a Postgres connection string for growthdesk_test."));

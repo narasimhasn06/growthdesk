@@ -8,6 +8,7 @@ export type CallSettings = {
 export type CallRow = {
   id: string; outcome: 'Answered' | 'Missed'; reason: string | null; durationSeconds: number | null
   at: string; textBack: string | null; from: string
+  agent: string | null   // Day 13: "Voice agent" when the AI receptionist took the call
 }
 
 export type CallResult = { outcome: string; reason: string; callId: string | null; contactId: string | null; textBack: string | null }

@@ -4,6 +4,7 @@ import { api, apiDelete, apiPost, apiSend, type ApiError } from '../lib/api'
 import { ws, type AuditRow, type Member, type MemberRole, type Pipeline, type Stage, type StageKind, type WorkspaceInfo } from '../lib/crm'
 import { formatDateTime, formatPhone } from '../lib/format'
 import type { CallSettings } from '../lib/calls'
+import { hourLabel, minuteChoices, weekdays, type BookingSettings } from '../lib/bookings'
 import { Field, WorkspaceGate } from '../components/WorkspaceGate'
 import { Button, Card, Chip, ErrorNote, PageHeader, SkeletonRows, fieldClass } from '../components/ui'
 
@@ -17,6 +18,7 @@ function Workspace({ info }: { info: WorkspaceInfo }) {
       <PageHeader title={info.name} subtitle={`${info.industry} · ${info.timeZone} · ${info.currency} · you are ${info.myRole}`} />
       <Members info={info} />
       <Calls info={info} />
+      <VoiceAgent info={info} />
       <Pipelines info={info} />
       {info.canManage && <Audit info={info} />}
     </section>
@@ -283,6 +285,105 @@ function CallsForm({ info, c }: { info: WorkspaceInfo; c: CallSettings }) {
         <div className="flex flex-wrap items-center gap-3">
           <Button disabled={!dirty || save.isPending} onClick={() => save.mutate()}>{save.isPending ? 'Saving…' : 'Save'}</Button>
           {save.isSuccess && !dirty && <span role="status" className="text-ok">Saved. The next call uses it.</span>}
+        </div>
+      ) : <p className="text-label text-muted">Only a workspace manager can change these.</p>}
+    </div>
+  )
+}
+
+/** Day 13: the voice booking agent (ElevenLabs) and the hours its diary offers. */
+function VoiceAgent({ info }: { info: WorkspaceInfo }) {
+  const q = useQuery({ queryKey: ['bookings', info.slug, 'settings'], queryFn: () => api<BookingSettings>(ws(info.slug, '/bookings/settings')) })
+  return (
+    <Card title="Voice booking agent">
+      {q.isLoading && <SkeletonRows rows={2} />}
+      {q.error && <ErrorNote message={(q.error as Error).message} />}
+      {q.data && <VoiceAgentForm key={JSON.stringify(q.data)} info={info} v={q.data} />}
+    </Card>
+  )
+}
+
+function VoiceAgentForm({ info, v }: { info: WorkspaceInfo; v: BookingSettings }) {
+  const qc = useQueryClient()
+  const initial = { enabled: v.enabled, agentId: v.agentId, title: v.title, minutes: v.minutes, days: v.days,
+    startHour: v.startHour, endHour: v.endHour, noticeHours: v.noticeHours }
+  const [form, setForm] = useState(initial)
+  const dirty = JSON.stringify(form) !== JSON.stringify(initial)
+  const save = useMutation({
+    mutationFn: () => apiSend<BookingSettings>('PUT', ws(info.slug, '/bookings/settings'), form),
+    onSuccess: data => qc.setQueryData(['bookings', info.slug, 'settings'], data),
+  })
+  const readOnly = !info.canManage
+  const error = save.error as ApiError | null
+  const toggleDay = (d: number) => setForm(f => ({ ...f, days: f.days.includes(d) ? f.days.filter(x => x !== d) : [...f.days, d].sort() }))
+  const hours = Array.from({ length: 25 }, (_, h) => h)
+  return (
+    <div className="space-y-4 text-sm">
+      <p className="text-muted">
+        An AI receptionist on ElevenLabs answers calls. It says the call is recorded, looks the caller up, offers free
+        times from this diary and books or cancels them; each booking goes on the Bookings page with a confirmation text
+        and a team alert. Its tools call {v.hookPath}/… with a shared key{v.toolKeySet ? '' : ', which is not set on this server yet, so they are refused'}.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <Chip tone={v.enabled ? 'ok' : 'neutral'}>{v.enabled ? 'On' : 'Off'}</Chip>
+        <Chip tone={v.toolKeySet ? 'ok' : 'warn'}>{v.toolKeySet ? 'Tool key set' : 'No tool key'}</Chip>
+        <Chip tone="info">{v.upcomingCount} upcoming bookings</Chip>
+        <Chip>{v.byVoiceLast7Days} by voice in 7 days</Chip>
+      </div>
+      <label className="flex items-start gap-3">
+        <input type="checkbox" className="mt-1 size-4 accent-brand" checked={form.enabled} disabled={readOnly}
+          onChange={e => setForm(f => ({ ...f, enabled: e.target.checked }))} />
+        <span>
+          <span className="font-medium">Let the voice agent book</span>
+          <span className="block text-muted">Off: the agent says the diary can't be reached and offers a call back.</span>
+        </span>
+      </label>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="ElevenLabs agent ID" hint="From the agent's page in ElevenLabs; starts with agent_">
+          <input className={fieldClass} maxLength={64} value={form.agentId} placeholder="agent_…" disabled={readOnly}
+            onChange={e => setForm(f => ({ ...f, agentId: e.target.value.trim() }))} />
+        </Field>
+        <Field label="What is booked" hint={`Empty: ${v.defaultTitle}`}>
+          <input className={fieldClass} maxLength={60} value={form.title} placeholder={v.defaultTitle} disabled={readOnly}
+            onChange={e => setForm(f => ({ ...f, title: e.target.value }))} />
+        </Field>
+        <Field label="Length">
+          <select className={fieldClass} value={form.minutes} disabled={readOnly} onChange={e => setForm(f => ({ ...f, minutes: Number(e.target.value) }))}>
+            {minuteChoices.map(m => <option key={m} value={m}>{m} minutes</option>)}
+          </select>
+        </Field>
+        <Field label="Notice" hint="How far ahead a booking must be">
+          <select className={fieldClass} value={form.noticeHours} disabled={readOnly} onChange={e => setForm(f => ({ ...f, noticeHours: Number(e.target.value) }))}>
+            {[0, 1, 2, 4, 12, 24, 48].map(n => <option key={n} value={n}>{n === 0 ? 'None' : `${n} hours`}</option>)}
+          </select>
+        </Field>
+        <Field label="From">
+          <select className={fieldClass} value={form.startHour} disabled={readOnly} onChange={e => setForm(f => ({ ...f, startHour: Number(e.target.value) }))}>
+            {hours.slice(0, 24).map(h => <option key={h} value={h}>{hourLabel(h)}</option>)}
+          </select>
+        </Field>
+        <Field label="Until">
+          <select className={fieldClass} value={form.endHour} disabled={readOnly} onChange={e => setForm(f => ({ ...f, endHour: Number(e.target.value) }))}>
+            {hours.slice(1).map(h => <option key={h} value={h}>{hourLabel(h)}</option>)}
+          </select>
+        </Field>
+      </div>
+      <fieldset>
+        <legend className="mb-1 font-medium">Days ({info.timeZone})</legend>
+        <div className="flex flex-wrap gap-3">
+          {[1, 2, 3, 4, 5, 6, 0].map(d => (
+            <label key={d} className="flex items-center gap-1.5">
+              <input type="checkbox" className="size-4 accent-brand" checked={form.days.includes(d)} disabled={readOnly} onChange={() => toggleDay(d)} />
+              {weekdays[d]}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      {error && <ErrorNote message={error.message} details={error.details} />}
+      {!readOnly ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <Button disabled={!dirty || save.isPending} onClick={() => save.mutate()}>{save.isPending ? 'Saving…' : 'Save'}</Button>
+          {save.isSuccess && !dirty && <span role="status" className="text-ok">Saved. The agent's next call uses it.</span>}
         </div>
       ) : <p className="text-label text-muted">Only a workspace manager can change these.</p>}
     </div>

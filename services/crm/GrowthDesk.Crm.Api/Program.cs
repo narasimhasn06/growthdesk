@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using GrowthDesk.Crm.Api.Ai;
 using GrowthDesk.Crm.Api.Bot;
+using GrowthDesk.Crm.Api.Bookings;
 using GrowthDesk.Crm.Api.Calls;
 using GrowthDesk.Crm.Api.Consent;
 using GrowthDesk.Crm.Api.Data;
@@ -85,6 +86,7 @@ builder.Services.AddHostedService<TexterWorker>();
 
 // Day 12: calls
 builder.Services.AddScoped<CallService>();
+builder.Services.AddScoped<BookingService>();   // Day 13: the booking diary and the voice agent's tools
 
 var app = builder.Build();
 
@@ -118,9 +120,11 @@ workspace.MapDashboardEndpoints();
 workspace.MapBotEndpoints();     // Day 10: the WhatsApp and Telegram menu bot
 workspace.MapTexterEndpoints();  // Day 11: the AI texter
 workspace.MapCallEndpoints();    // Day 12: missed-call text-back
+workspace.MapBookingEndpoints(); // Day 13: bookings and the voice agent's settings
 app.MapHookEndpoints();   // public: /api/hooks/{ws}, guarded by the source key
 app.MapConsentHooks();    // public: /api/hooks/{ws}/opt-out, an n8n/API source key
 app.MapCallHooks();       // Day 12: /internal/calls/* (Messaging service, Twilio Voice)
+app.MapVoiceHooks();      // Day 13: public /api/hooks/voice/*, the ElevenLabs agent's tools (X-Voice-Key)
 app.MapInboxHooks();      // Day 6: /internal/inbox/* (Messaging service, shared key) and /api/hooks/{ws}/chat/* (widget)
 
 using (var scope = app.Services.CreateScope())
@@ -134,5 +138,6 @@ await JourneySeeder.UpgradeToDay9Async(app.Services);
 await BotSeeder.UpgradeToDay10Async(app.Services);
 await TexterSeeder.UpgradeToDay11Async(app.Services);
 await CallSeeder.UpgradeToDay12Async(app.Services);
+await BookingSeeder.UpgradeToDay13Async(app.Services, app.Configuration);
 
 app.Run();

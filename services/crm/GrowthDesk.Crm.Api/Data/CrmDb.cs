@@ -31,6 +31,7 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
     public DbSet<JourneyEnrollment> JourneyEnrollments => Set<JourneyEnrollment>();
     public DbSet<JourneyEvent> JourneyEvents => Set<JourneyEvent>();
     public DbSet<CallLog> Calls => Set<CallLog>();
+    public DbSet<Booking> Bookings => Set<Booking>();
 
     // Read by the query filters at query time (EF parameterises DbContext properties).
     public Guid CurrentWorkspaceId => access.WorkspaceId;
@@ -73,6 +74,15 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
             // Day 12: missed-call text-back. MissedCallEnabled has no database default (off).
             e.Property(x => x.MissedCallForwardTo).HasMaxLength(20).HasDefaultValue("");
             e.Property(x => x.MissedCallText).HasMaxLength(320).HasDefaultValue("");
+            // Day 13: the voice booking agent. VoiceEnabled has no database default (off). One agent, one workspace.
+            e.Property(x => x.VoiceAgentId).HasMaxLength(64).HasDefaultValue("");
+            e.HasIndex(x => x.VoiceAgentId).IsUnique().HasFilter("\"VoiceAgentId\" <> ''");
+            e.Property(x => x.BookingTitle).HasMaxLength(60).HasDefaultValue("");
+            e.Property(x => x.BookingMinutes).HasDefaultValue(60);
+            e.Property(x => x.BookingDays).HasDefaultValue(62);
+            e.Property(x => x.BookingStartHour).HasDefaultValue(9);
+            e.Property(x => x.BookingEndHour).HasDefaultValue(17);
+            e.Property(x => x.BookingNoticeHours).HasDefaultValue(2);
         });
 
         b.Entity<WorkspaceMember>(e =>
@@ -415,7 +425,26 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
             e.Property(x => x.Outcome).HasConversion<string>().HasMaxLength(10);
             e.Property(x => x.Reason).HasMaxLength(60);
             e.Property(x => x.TextBack).HasMaxLength(200);
+            e.Property(x => x.Agent).HasMaxLength(30);   // Day 13
             e.HasOne<Contact>().WithMany().HasForeignKey(x => x.ContactId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
+        });
+
+        // Day 13: bookings. The partial unique index is the diary: two Booked rows can't start at the same moment,
+        // even when two callers take the same slot at once.
+        b.Entity<Booking>(e =>
+        {
+            e.ToTable("bookings");
+            e.HasIndex(x => new { x.WorkspaceId, x.StartsAt }).IsUnique().HasFilter("\"Status\" = 'Booked'");
+            e.HasIndex(x => new { x.WorkspaceId, x.ContactId, x.StartsAt });
+            e.Property(x => x.Title).HasMaxLength(60);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(10);
+            e.Property(x => x.By).HasMaxLength(80);
+            e.Property(x => x.Notes).HasMaxLength(300);
+            e.Property(x => x.ExternalId).HasMaxLength(64);
+            e.Property(x => x.CancelledBy).HasMaxLength(80);
+            e.HasOne(x => x.Contact).WithMany().HasForeignKey(x => x.ContactId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
             e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
         });

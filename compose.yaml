@@ -40,6 +40,10 @@ services:
       Journeys__N8nWebhookUrl: ${N8N_JOURNEY_WEBHOOK_URL:-http://n8n:5678/webhook/growthdesk-journey}
       Journeys__N8nWebhookKey: ${N8N_JOURNEY_WEBHOOK_KEY:-}
       Journeys__AppBaseUrl: ${APP_BASE_URL:-http://localhost:5174}
+      # Day 13: the voice booking agent. The agent's tools send VOICE_TOOL_KEY (an ElevenLabs workspace secret) to
+      # /api/hooks/voice/*; the start-up step ties Harbourline to the agent ID. Empty key = the tools are refused.
+      Voice__ToolKey: ${VOICE_TOOL_KEY:-}
+      ElevenLabs__HarbourlineAgentId: ${ELEVENLABS_HARBOURLINE_AGENT_ID:-}
     depends_on: { postgres: { condition: service_healthy } }
 
   messaging-api:
