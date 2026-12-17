@@ -27,6 +27,7 @@ export type CallSummaryRow = {
   at: string; durationSeconds: number | null; title: string | null; summary: string | null; actions: string[]; interest: string | null
   timeframe: string | null; followUp: boolean; followedUpAt: string | null; followedUpBy: string | null; draftId: string | null
   draftStatus: string | null; draftChannel: string | null; reason: string | null; textBack: string | null; analysedBy: string | null
+  aiTokens?: number | null; aiCostUsd?: number | null; analysisNote?: string | null   // Day 15
 }
 export type CallDetail = { call: CallSummaryRow; transcript: string | null; result: string | null; callerName: string | null; intent: string | null }
 

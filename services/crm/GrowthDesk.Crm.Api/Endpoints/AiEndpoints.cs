@@ -117,7 +117,7 @@ public static class AiEndpoints
                 ? ("Allowed", "Their chat window was open in the last 24 hours.")
                 : ("Blocked", "They have no web chat open in the last 24 hours.");
         var cc = ChannelMap.ToConsent(channel)!.Value;
-        var (d, _, _) = await consent.CheckAsync(contact, cc, now, ct, await consent.LastInboundAsync(contact.Id, cc, ct));
+        var (d, _, _) = await consent.CheckNowAsync(contact, cc, now, ct);
         return (d.Verdict.ToString(), d.Reason);
     }
 
@@ -213,12 +213,14 @@ public static class AiEndpoints
         return Results.Ok(runs.Select(ToView).ToList());
     }
 
-    private static async Task<IResult> RunEval(CrmDb db, WorkspaceAccess access, MessageAnalyzer analyzer, IAuditLog audit,
+    /// Day 15: ?engine=rules runs the keyword rules alone, for the baseline, without switching AI off.
+    private static async Task<IResult> RunEval(string? engine, CrmDb db, WorkspaceAccess access, MessageAnalyzer analyzer, IAuditLog audit,
         TimeProvider clock, ClaimsPrincipal user, CancellationToken ct)
     {
         if (!access.CanManage) return CrmResults.Forbidden("Only a workspace manager can run the evaluation set.");
         var ws = await db.Workspaces.AsNoTracking().SingleAsync(x => x.Id == access.WorkspaceId, ct);
-        var (run, _) = await EvalSet.RunAsync(analyzer, ws, InboxText.Cut(Who(user), 256), clock.GetUtcNow().UtcDateTime, ct);
+        var rulesOnly = string.Equals(engine, "rules", StringComparison.OrdinalIgnoreCase);
+        var (run, _) = await EvalSet.RunAsync(analyzer, ws, InboxText.Cut(Who(user), 256), clock.GetUtcNow().UtcDateTime, ct, rulesOnly);
         db.AiEvalRuns.Add(run);
         await db.SaveChangesAsync(ct);
         await audit.WriteAsync("Evaluate", "AiSettings", ws.Slug, $"{access.AuditTag} {run.Engine}: {run.Score}/100 on {run.Cases} cases");

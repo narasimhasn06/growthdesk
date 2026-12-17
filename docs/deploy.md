@@ -56,6 +56,9 @@ visitor ──► Vercel (web, growthdesk.narasimhasn.com)
 Optional, only once the account is ready: `Twilio__*`, `WhatsApp__*`, `Telegram__*`, `ElevenLabs__*`
 (names as in compose.yaml, with `__` for `:`).
 
+Optional (Day 15): `Ai__InputUsdPerMillion` and `Ai__OutputUsdPerMillion` for the AI cost estimate (unset = the
+provider's list price for its default model); `RateLimits__HooksPerMinute` (60) and `RateLimits__ChatPerMinute` (90).
+
 Neon connection string (one database, every service uses its own schema):
 
 ```

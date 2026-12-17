@@ -172,7 +172,7 @@ public static class InboxEndpoints
         foreach (var ch in new[] { MessageChannel.Email, MessageChannel.Sms, MessageChannel.WhatsApp, MessageChannel.Telegram })
         {
             var cc = ChannelMap.ToConsent(ch)!.Value;
-            var (d, _, _) = await consent.CheckAsync(c, cc, now, ct, await consent.LastInboundAsync(c.Id, cc, ct));
+            var (d, _, _) = await consent.CheckNowAsync(c, cc, now, ct);   // Day 15: "their call" when a call opened the window
             options.Add(new ReplyOption(ch.ToString(), d.Verdict.ToString(), d.Reason, d.NotBeforeUtc));
         }
         var chatOpen = await inbox.OpenChatAsync(c.Id, now, ct);

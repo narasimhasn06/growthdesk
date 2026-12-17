@@ -1,0 +1,94 @@
+import { test, expect } from '@playwright/test'
+import { chooseWorkspace, enterPassword, signInAva, signInVera, users } from './helpers'
+
+// Day 15: the main journeys through the built app, against the real gateway and services with the demo data.
+
+test.describe('signing in', () => {
+  test('a wrong password is refused with a message', async ({ page }) => {
+    await enterPassword(page, users.vera, 'Not-The-Password-1!')
+    await expect(page.getByRole('alert')).toBeVisible()
+    await expect(page).toHaveURL(/\/login$/)
+  })
+
+  test('a signed-out visitor is sent to the sign-in page', async ({ page }) => {
+    await page.goto('/inbox')
+    await expect(page).toHaveURL(/\/login$/)
+  })
+
+  test('Ava needs her authenticator code and sees all three businesses', async ({ page }) => {
+    await signInAva(page)
+    for (const name of ['Harbourline Estates', 'Northpaw Treats', 'Falcon Sports Academy'])
+      await expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
+  })
+})
+
+test.describe('as Ava (admin)', () => {
+  test.beforeEach(async ({ page }) => {
+    await signInAva(page)
+    await chooseWorkspace(page, 'Harbourline Estates')
+  })
+
+  test('the inbox opens a conversation with the reply box and the contact panel', async ({ page }) => {
+    await page.getByRole('link', { name: /^Inbox/ }).first().click()
+    const list = page.getByRole('region', { name: 'Conversations', exact: true })
+    await list.getByRole('listitem').first().getByRole('button').click()
+    const thread = page.getByRole('region', { name: 'Conversation', exact: true })
+    await expect(thread.getByRole('form', { name: 'Reply' })).toBeVisible()
+    await expect(thread.getByLabel('Reply by')).toBeVisible()
+    const details = page.getByRole('complementary', { name: 'Contact details' })
+    await expect(details.getByRole('heading', { name: 'Consent' })).toBeVisible()
+  })
+
+  test('the AI page runs the evaluation set with the rules', async ({ page }) => {
+    await page.getByRole('link', { name: /^AI/ }).first().click()
+    await expect(page.getByRole('heading', { name: 'AI assistant' })).toBeVisible()
+    await page.getByRole('button', { name: 'Rules only' }).click()
+    const evaluation = page.locator('section', { has: page.getByRole('heading', { name: 'Evaluation set' }) })
+    await expect(evaluation.getByRole('cell', { name: 'rules', exact: true }).first()).toBeVisible({ timeout: 60_000 })
+  })
+
+  test('bookings and calls show the diary and the call list', async ({ page }) => {
+    await page.getByRole('link', { name: 'Bookings' }).first().click()
+    await expect(page.getByRole('heading', { name: 'Bookings', level: 1 })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Next week' })).toBeVisible()
+    await expect(page.getByText(/\d+ upcoming/)).toBeVisible()   // the demo diary has bookings
+    await page.getByRole('link', { name: 'Calls' }).first().click()
+    await expect(page.getByRole('heading', { name: 'Calls', level: 1 })).toBeVisible()
+    await expect(page.getByRole('heading', { name: "Today's call list" })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Recent calls' })).toBeVisible()
+  })
+
+  test('the pipeline and contacts load', async ({ page }) => {
+    await page.getByRole('link', { name: 'Pipeline' }).first().click()
+    await expect(page.getByRole('heading', { name: 'Harbourline Estates pipeline' })).toBeVisible()
+    await page.getByRole('link', { name: 'Contacts' }).first().click()
+    await expect(page.getByRole('heading', { name: 'Contacts', level: 1 })).toBeVisible()
+  })
+
+  test('the dark theme sticks after a reload', async ({ page }) => {
+    await page.getByLabel('Theme').selectOption('dark')
+    await expect(page.locator('html')).toHaveClass(/dark/)
+    await page.reload()
+    await expect(page.locator('html')).toHaveClass(/dark/)
+    await page.getByLabel('Theme').selectOption('light')
+  })
+})
+
+test.describe('as Vera (viewer)', () => {
+  test('she can read a conversation but not reply', async ({ page }) => {
+    await signInVera(page)
+    await chooseWorkspace(page, 'Harbourline Estates')
+    await page.getByRole('link', { name: /^Inbox/ }).first().click()
+    await page.getByRole('region', { name: 'Conversations', exact: true }).getByRole('listitem').first().getByRole('button').click()
+    await expect(page.getByText("Your role in this workspace is read-only, so you can't reply.")).toBeVisible()
+  })
+
+  test('on a phone the bottom bar replaces the side menu', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await signInVera(page)
+    const bar = page.getByRole('navigation')
+    await expect(bar).toBeVisible()
+    await bar.getByRole('link', { name: 'Calls' }).click()
+    await expect(page.getByRole('heading', { name: 'Calls', level: 1 })).toBeVisible()
+  })
+})

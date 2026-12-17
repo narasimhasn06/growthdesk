@@ -1,0 +1,32 @@
+name: ZAP baseline scan
+
+# Day 15: OWASP ZAP's passive baseline scan of the live site and API. It only looks (no attacks), so it is safe to run
+# against production. Run it from the Actions tab, and it also runs every Monday. The report is kept as an artifact.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 3 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  zap:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - https://growthdesk.narasimhasn.com
+          - https://growthdesk-ubvh.onrender.com/health
+    steps:
+      - uses: actions/checkout@v7
+      - name: ZAP baseline
+        uses: zaproxy/action-baseline@v0.14.0
+        with:
+          target: ${{ matrix.target }}
+          rules_file_name: .zap/rules.tsv
+          cmd_options: "-a"
+          allow_issue_writing: false
+          fail_action: false
+          artifact_name: zap-${{ strategy.job-index }}

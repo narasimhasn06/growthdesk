@@ -37,7 +37,7 @@ public static class SendPolicy
         var basis = consent is null ? $"Replying to their {inboundKind ?? $"{Name(channel)} message"} from {Ago(since!.Value)}" : "Consent on record";
         if (!HasQuietHours(channel)) return new(SendVerdict.Allowed, $"{basis}; email has no quiet hours.", null);
         if (liveWindow && replying && since!.Value <= LiveWindow)
-            return new(SendVerdict.Allowed, $"{basis}; they wrote {Ago(since.Value)}, so texting hours don't apply.", null);
+            return new(SendVerdict.Allowed, $"{basis}; they {(inboundKind == "call" ? "called" : "wrote")} {Ago(since.Value)}, so texting hours don't apply.", null);
 
         var local = TimeZoneInfo.ConvertTimeFromUtc(Utc(nowUtc), zone);
         if (InWindow(local, startHour, endHour))

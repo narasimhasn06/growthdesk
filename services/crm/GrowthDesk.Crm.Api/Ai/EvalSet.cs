@@ -101,7 +101,7 @@ public static class EvalSet
 
     /// Runs the cases through the analyser, three at a time, as if each were the first message of a new thread.
     public static async Task<(AiEvalRun Run, List<EvalRow> Rows)> RunAsync(MessageAnalyzer analyzer, Workspace ws, string by,
-        DateTime now, CancellationToken ct)
+        DateTime now, CancellationToken ct, bool rulesOnly = false)
     {
         var cases = For(ws.Slug);
         var results = new MessageAnalysis[cases.Count];
@@ -113,7 +113,7 @@ public static class EvalSet
             {
                 var input = new AnalysisInput(ws.Name, ws.Industry, ws.AiTone, c.Channel,
                     [new ThreadLine(MessageDirection.In, c.Channel, null, c.Text)], ["Sam", "Taylor", "Sam Taylor"], WantReply: true);
-                results[i] = await analyzer.AnalyzeAsync(input, ct);
+                results[i] = await analyzer.AnalyzeAsync(input, ct, useAi: !rulesOnly);
             }
             finally { gate.Release(); }
         }));

@@ -103,7 +103,8 @@ public static class ChannelEndpoints
     {
         var (form, refused) = await TwilioFormAsync(request, twilio.Value, o.Value, logs, ct);
         if (refused is not null) return refused;
-        var (to, from, sid) = (form!.GetValueOrDefault("To"), form.GetValueOrDefault("From"), form.GetValueOrDefault("CallSid"));
+        ArgumentNullException.ThrowIfNull(form);   // never null once the request passed the checks
+        var (to, from, sid) = (form.GetValueOrDefault("To"), form.GetValueOrDefault("From"), form.GetValueOrDefault("CallSid"));
         CallPlan plan;
         try { plan = await crm.CallIncomingAsync(to, from, ct); }
         catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or System.Text.Json.JsonException)
@@ -128,7 +129,8 @@ public static class ChannelEndpoints
     {
         var (form, refused) = await TwilioFormAsync(request, twilio.Value, o.Value, logs, ct);
         if (refused is not null) return refused;
-        var (to, from, sid) = (form!.GetValueOrDefault("To"), form.GetValueOrDefault("From"), form.GetValueOrDefault("CallSid"));
+        ArgumentNullException.ThrowIfNull(form);   // never null once the request passed the checks
+        var (to, from, sid) = (form.GetValueOrDefault("To"), form.GetValueOrDefault("From"), form.GetValueOrDefault("CallSid"));
         var status = form.GetValueOrDefault("DialCallStatus") ?? "no-answer";
         var answered = status == "completed";
         int? seconds = int.TryParse(form.GetValueOrDefault("DialCallDuration"), out var d) ? d : null;

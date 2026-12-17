@@ -54,7 +54,7 @@ public sealed record PostCallResult(string Outcome, string Reason, Guid? CallId 
 /// booking already filed, or a new one), with the caller matched by number (or made a contact) and the transcript;
 /// AnalyseAsync then writes the summary and action items (CallAnalyzer) and, when the caller is waiting for the team,
 /// a follow-up draft in the AI approval queue: by email when they have an email the send check allows, else by SMS.
-public sealed class VoiceCallService(CrmDb db, WorkspaceAccess access, CallAnalyzer analyzer, InboxService inbox, ConsentService consent,
+public sealed class VoiceCallService(CrmDb db, CallAnalyzer analyzer, InboxService inbox, ConsentService consent,
     CallAiQueue queue, TimeProvider clock, ILogger<VoiceCallService> log)
 {
     public async Task<PostCallResult> FileAsync(Workspace ws, PostCall pc, CancellationToken ct)
@@ -137,6 +137,10 @@ public sealed class VoiceCallService(CrmDb db, WorkspaceAccess access, CallAnaly
         call.Timeframe = a.Timeframe ?? call.Timeframe;
         call.AnalysedBy = a.By;
         call.AnalysedAt = now;
+        call.AnalysisNote = a.Note;                                   // Day 15
+        call.AiInputTokens = a.InputTokens > 0 ? a.InputTokens : null;
+        call.AiOutputTokens = a.OutputTokens > 0 ? a.OutputTokens : null;
+        call.AiCostUsd = a.CostUsd;
 
         if (call.FollowUp && contact is { OptedOutAt: null } && ws.AiSuggestReplies)
         {
@@ -154,8 +158,8 @@ public sealed class VoiceCallService(CrmDb db, WorkspaceAccess access, CallAnaly
             }
         }
         await db.SaveChangesAsync(ct);
-        log.LogInformation("Call {Call} analysed by {By}: follow-up {FollowUp}, draft {Draft}", call.Id, a.By, call.FollowUp,
-            call.DraftId?.ToString() ?? "none");
+        log.LogInformation("Call {Call} analysed by {By}: follow-up {FollowUp}, draft {Draft}, AI tokens {In}/{Out}, about ${Cost}{Note}", call.Id, a.By,
+            call.FollowUp, call.DraftId?.ToString() ?? "none", a.InputTokens, a.OutputTokens, a.CostUsd ?? 0m, a.Note is null ? "" : $" ({a.Note})");
     }
 
     /// Email when they have an address the send check doesn't block (consent on record); otherwise SMS, which the call's

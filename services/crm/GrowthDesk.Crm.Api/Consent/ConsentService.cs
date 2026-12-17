@@ -68,16 +68,30 @@ public sealed class ConsentService(CrmDb db, WorkspaceAccess access, TimeProvide
     /// When this contact last wrote to us on this channel (Day 6 inbox), for the reply window.
     /// Day 12: a call from them counts too, for SMS and calls: someone who just rang us may be texted back (and the
     /// outbox's second check at send time must agree with the first).
-    public async Task<DateTime?> LastInboundAsync(Guid contactId, ConsentChannel channel, CancellationToken ct)
+    public async Task<DateTime?> LastInboundAsync(Guid contactId, ConsentChannel channel, CancellationToken ct) =>
+        (await LastInboundWithKindAsync(contactId, channel, ct)).At;
+
+    /// Day 15: the send check for "right now", with the reply window opened by their latest message or call. The reason then
+    /// says what opened it ("Replying to their call from 5 minutes ago"), on the reply box, the consent panel and the AI queue.
+    public async Task<(SendDecision Decision, string Zone, string ZoneFrom)> CheckNowAsync(Contact contact, ConsentChannel channel,
+        DateTime nowUtc, CancellationToken ct)
+    {
+        var (at, kind) = await LastInboundWithKindAsync(contact.Id, channel, ct);
+        return await CheckAsync(contact, channel, nowUtc, ct, at, inboundKind: kind);
+    }
+
+    /// When they last got in touch on this channel and how: Kind is "call" when a call was the latest, else null (a message).
+    public async Task<(DateTime? At, string? Kind)> LastInboundWithKindAsync(Guid contactId, ConsentChannel channel, CancellationToken ct)
     {
         DateTime? called = channel is ConsentChannel.Sms or ConsentChannel.Call
             ? await db.Calls.AsNoTracking().Where(c => c.ContactId == contactId).MaxAsync(c => (DateTime?)c.At, ct)
             : null;
-        if (ChannelMap.ToMessage(channel) is not { } ch) return called;   // calls have no inbox messages
+        if (ChannelMap.ToMessage(channel) is not { } ch) return (called, called is null ? null : "call");   // calls have no inbox messages
         var wrote = await db.InboxMessages.AsNoTracking()
             .Where(m => m.ContactId == contactId && m.Channel == ch && m.Direction == MessageDirection.In)
             .MaxAsync(m => (DateTime?)m.At, ct);
-        return wrote is null ? called : called is null ? wrote : (wrote > called ? wrote : called);
+        if (called is not null && (wrote is null || called > wrote)) return (called, "call");
+        return (wrote, null);
     }
 
     /// Messages still waiting for this contact are blocked straight away (the worker would block them anyway),

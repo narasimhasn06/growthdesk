@@ -162,12 +162,26 @@ namespace GrowthDesk.Crm.Api.Data.Migrations
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)");
 
+                    b.Property<decimal?>("AiCostUsd")
+                        .HasPrecision(12, 6)
+                        .HasColumnType("numeric(12,6)");
+
+                    b.Property<int?>("AiInputTokens")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("AiOutputTokens")
+                        .HasColumnType("integer");
+
                     b.Property<DateTime?>("AnalysedAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("AnalysedBy")
                         .HasMaxLength(10)
                         .HasColumnType("character varying(10)");
+
+                    b.Property<string>("AnalysisNote")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
 
                     b.Property<DateTime>("At")
                         .HasColumnType("timestamp with time zone");

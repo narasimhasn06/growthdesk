@@ -58,7 +58,7 @@ public static class ConsentEndpoints
         string zone = "UTC", from = "workspace";
         foreach (var ch in ConsentService.Channels)
         {
-            var (decision, z, f) = await consent.CheckAsync(c, ch, now, ct);
+            var (decision, z, f) = await consent.CheckNowAsync(c, ch, now, ct);   // Day 15: a recent message or call opens the reply window here too
             (zone, from) = (z, f);
             latest.TryGetValue(ch, out var r);
             channels.Add(new ChannelConsentView(ch.ToString(), r?.Status.ToString() ?? "None", r?.Source, r?.At, r?.By,
@@ -178,8 +178,7 @@ public static class ConsentEndpoints
         if (body.Length is < 1 or > 1000) return CrmResults.Invalid("body", "Write a message of up to 1,000 characters.");
 
         var now = clock.GetUtcNow().UtcDateTime;
-        var lastIn = await consent.LastInboundAsync(c.Id, ch, ct);   // Day 6: a reply to someone who just wrote in
-        var (decision, _, _) = await consent.CheckAsync(c, ch, now, ct, lastIn);
+        var (decision, _, _) = await consent.CheckNowAsync(c, ch, now, ct);   // Day 6: a reply to someone who just wrote in (Day 15: or rang)
         var m = new OutboundMessage
         {
             ContactId = c.Id, Channel = ch, Body = body, CreatedAt = now, CreatedBy = Who(user),

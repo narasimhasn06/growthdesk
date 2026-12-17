@@ -14,8 +14,11 @@ public sealed record CallFacts(string Business, string Industry, string Tone, st
 
 /// The analysis: a short summary, up to four action items, whether the caller waits for the team, how keen they sound,
 /// their timeframe, and a follow-up message (Subject for email; Sms is the short version). By is "ai" or "rules".
+/// Day 15: the tokens the AI used and their estimated cost (also when its answer was unusable), and Note: why the rules
+/// wrote it (AI off, the hourly cap, an AI error), so a "by rules" summary always says why.
 public sealed record CallAnalysis(string Summary, IReadOnlyList<string> Actions, bool FollowUp, CallInterest Interest, string? Timeframe,
-    string? Subject, string EmailBody, string SmsBody, string By);
+    string? Subject, string EmailBody, string SmsBody, string By, int InputTokens = 0, int OutputTokens = 0, decimal? CostUsd = null,
+    string? Note = null);
 
 /// Day 14: reads a voice-agent call. With AI on (and under the shared hourly cap) the model writes the summary, action
 /// items and follow-up from the masked transcript, as JSON; otherwise, or when it fails, the rules below do. Either
@@ -29,12 +32,14 @@ public sealed partial class CallAnalyzer(IChatClient chat, AiBudget budget, IOpt
     public async Task<CallAnalysis> AnalyseAsync(CallFacts f, CancellationToken ct)
     {
         var rules = Rules(f);
-        if (!Enabled || f.Transcript.Length == 0) return rules;
+        if (!Enabled) return rules with { Note = "AI is off: no AI provider and key are set." };
+        if (f.Transcript.Length == 0) return rules with { Note = "No transcript arrived, so there was nothing for the AI to read." };
         if (!budget.TryTake())
         {
             log.LogWarning("Call analysis paused: {Max} AI calls in the last hour; rules used", budget.Max);
-            return rules;
+            return rules with { Note = $"The hourly AI cap ({budget.Max} calls) was reached." };
         }
+        UsageDetails? usage = null;
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -42,15 +47,25 @@ public sealed partial class CallAnalyzer(IChatClient chat, AiBudget budget, IOpt
             var response = await chat.GetResponseAsync(
                 [new ChatMessage(ChatRole.System, SystemPrompt(f)), new ChatMessage(ChatRole.User, UserPrompt(f))],
                 new ChatOptions { ResponseFormat = ChatResponseFormat.Json, MaxOutputTokens = 1200, Temperature = 0.2f }, timeout.Token);
-            if (Parse(response.Text, f, rules) is { } ai) return ai;
+            usage = response.Usage;
+            if (Parse(response.Text, f, rules) is { } ai) return WithUsage(ai, usage, null);
             log.LogWarning("Call analysis got no usable JSON; rules used");
+            return WithUsage(rules, usage, "The AI's answer wasn't usable JSON.");
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException or InvalidOperationException)
         {
             if (ct.IsCancellationRequested) throw;
             log.LogWarning("Call analysis failed: {Reason}; rules used", ex.Message);
+            return WithUsage(rules, usage, ex is OperationCanceledException ? "The AI took too long to answer." : Cut($"AI error: {ex.Message}", 200));
         }
-        return rules;
+    }
+
+    /// Day 15: the tokens and estimated cost of the AI call, on whichever analysis was kept.
+    private CallAnalysis WithUsage(CallAnalysis a, UsageDetails? usage, string? note)
+    {
+        if (usage is null) return a with { Note = note };
+        int input = (int)Math.Min(usage.InputTokenCount ?? 0, int.MaxValue), output = (int)Math.Min(usage.OutputTokenCount ?? 0, int.MaxValue);
+        return a with { InputTokens = input, OutputTokens = output, CostUsd = AiCost.Usd(input, output, Meta?.ProviderName ?? "", options.Value), Note = note };
     }
 
     /// Without AI: ElevenLabs' own summary, and the follow-up the call obviously needs.

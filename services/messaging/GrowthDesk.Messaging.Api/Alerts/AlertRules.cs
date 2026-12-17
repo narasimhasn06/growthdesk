@@ -23,6 +23,22 @@ public static class AlertRules
 
     public static bool QueueNeedsAlert(int waiting, int maxItems) => waiting > maxItems;
 
+    /// Day 15: the approval-queue email repeats every QueueRemindHours while the queue stays backed up, not every hour,
+    /// unless it has grown by at least maxItems more drafts since the last email (then it goes at once).
+    public const int QueueRemindHours = 6;
+
+    public static bool QueueReminderDue(DateTime? lastSentAt, int? lastWaiting, DateTime now, int waiting, int maxItems) =>
+        lastSentAt is not { } last
+        || now - last >= TimeSpan.FromHours(QueueRemindHours)
+        || (lastWaiting is { } before && waiting - before >= Math.Max(1, maxItems));
+
+    /// The count in an earlier approval-queue subject ("... backing up: 7 replies waiting"), or null.
+    public static int? WaitingFromSubject(string subject)
+    {
+        var m = Regex.Match(subject, @"(\d+) repl(?:y|ies) waiting");
+        return m.Success && int.TryParse(m.Groups[1].Value, out var n) ? n : null;
+    }
+
     /// Day 8: the oldest AI draft has waited at least maxHours.
     public static bool QueueTooOld(DateTime oldestUtc, DateTime nowUtc, int maxHours) => nowUtc - oldestUtc >= TimeSpan.FromHours(maxHours);
 

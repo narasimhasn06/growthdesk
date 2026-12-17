@@ -61,12 +61,29 @@ builder.Services.AddCors(o =>
 // Unset (as on Render) they stay at 5 sign-in calls and 120 requests per minute per IP.
 var loginPerMinute = builder.Configuration.GetValue("RateLimits:LoginPerMinute", 5);
 var requestsPerMinute = builder.Configuration.GetValue("RateLimits:RequestsPerMinute", 120);
+// Day 15: the routes anyone can call without signing in get their own, tighter limits per visitor: lead forms, intake
+// webhooks and the voice agent's tools (hooks), and the website chat widget (chat). Partners' webhooks to
+// /api/channels/hooks keep the general limit, since Meta and Telegram send from a few shared addresses.
+var hooksPerMinute = builder.Configuration.GetValue("RateLimits:HooksPerMinute", 60);
+var chatPerMinute = builder.Configuration.GetValue("RateLimits:ChatPerMinute", 90);
 builder.Services.AddRateLimiter(o =>
 {
     o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     o.AddPolicy("login", ctx => RateLimitPartition.GetFixedWindowLimiter(
         ClientAddress.For(ctx, proxyHops > 0),
         _ => new FixedWindowRateLimiterOptions { PermitLimit = loginPerMinute, Window = TimeSpan.FromMinutes(1) }));
+    o.AddPolicy("hooks", ctx => RateLimitPartition.GetFixedWindowLimiter(
+        ClientAddress.For(ctx, proxyHops > 0),
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = hooksPerMinute, Window = TimeSpan.FromMinutes(1) }));
+    o.AddPolicy("chat", ctx => RateLimitPartition.GetFixedWindowLimiter(
+        ClientAddress.For(ctx, proxyHops > 0),
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = chatPerMinute, Window = TimeSpan.FromMinutes(1) }));
+    // Day 15: a refused caller is told when to try again
+    o.OnRejected = (ctx, _) =>
+    {
+        ctx.HttpContext.Response.Headers.RetryAfter = "60";
+        return ValueTask.CompletedTask;
+    };
     o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(ctx => RateLimitPartition.GetFixedWindowLimiter(
         ClientAddress.For(ctx, proxyHops > 0),
         _ => new FixedWindowRateLimiterOptions { PermitLimit = requestsPerMinute, Window = TimeSpan.FromMinutes(1) }));

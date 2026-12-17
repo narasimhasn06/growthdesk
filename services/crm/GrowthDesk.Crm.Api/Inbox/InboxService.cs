@@ -258,8 +258,7 @@ public sealed class InboxService(CrmDb db, WorkspaceAccess access, ConsentServic
         }
 
         var consentChannel = ChannelMap.ToConsent(channel)!.Value;
-        var lastIn = await consent.LastInboundAsync(contact.Id, consentChannel, ct);
-        var (check, _, _) = await consent.CheckAsync(contact, consentChannel, now, ct, lastIn);
+        var (check, _, _) = await consent.CheckNowAsync(contact, consentChannel, now, ct);
         var outbound = NewOutbound(contact, consentChannel, body, subject, by, check, now);
         db.Outbound.Add(outbound);
         var message = Mirror(outbound, conversation);

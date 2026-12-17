@@ -297,13 +297,14 @@ public sealed class MessageAnalyzer(IChatClient chat, AiBudget budget, IOptions<
     public string Model => Meta?.DefaultModelId ?? "";
     public bool Enabled => Provider.Length > 0;
 
-    public async Task<MessageAnalysis> AnalyzeAsync(AnalysisInput input, CancellationToken ct)
+    /// useAi false (Day 15): the keyword rules alone, as with AI off; the evaluation set's rules baseline.
+    public async Task<MessageAnalysis> AnalyzeAsync(AnalysisInput input, CancellationToken ct, bool useAi = true)
     {
         var last = input.Thread.LastOrDefault(l => l.Direction == MessageDirection.In)
             ?? input.Thread.LastOrDefault() ?? new ThreadLine(MessageDirection.In, input.Channel, null, "");
         var lastText = $"{last.Subject} {last.Body}".Trim();
 
-        if (Enabled && budget.TryTake())
+        if (useAi && Enabled && budget.TryTake())
         {
             try
             {
@@ -324,7 +325,7 @@ public sealed class MessageAnalyzer(IChatClient chat, AiBudget budget, IOptions<
                 log.LogWarning("AI message analysis failed ({Provider}): {Reason}; rules labels used", Provider, ex.Message);
             }
         }
-        else if (Enabled)
+        else if (useAi && Enabled)
         {
             log.LogWarning("AI message analysis paused: {Max} calls in the last hour; rules labels used", budget.Max);
         }

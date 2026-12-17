@@ -13,7 +13,7 @@ namespace GrowthDesk.Crm.Api.Endpoints;
 public sealed record CallSummaryRow(Guid Id, Guid? ContactId, string? ContactName, string From, string Outcome, string? Agent, DateTime At,
     int? DurationSeconds, string? Title, string? Summary, IReadOnlyList<string> Actions, string? Interest, string? Timeframe, bool FollowUp,
     DateTime? FollowedUpAt, string? FollowedUpBy, Guid? DraftId, string? DraftStatus, string? DraftChannel, string? Reason, string? TextBack,
-    string? AnalysedBy);
+    string? AnalysedBy, int? AiTokens = null, decimal? AiCostUsd = null, string? AnalysisNote = null);
 public sealed record CallDetail(CallSummaryRow Call, string? Transcript, string? Result, string? CallerName, string? Intent);
 public sealed record CallListView(bool Enabled, int Hour, string TimeZone, DateOnly? SentOn, bool WebhookSecretSet,
     IReadOnlyList<CallListRow> Rows);
@@ -103,7 +103,8 @@ public static class VoiceCallEndpoints
             return new CallSummaryRow(c.Id, c.ContactId, c.ContactId is { } cid && names.TryGetValue(cid, out var n) ? n : c.CallerName, c.From,
                 c.Outcome.ToString(), c.Agent, c.At, c.DurationSeconds, c.Title, c.Summary, c.Actions, c.Interest?.ToString(), c.Timeframe,
                 c.FollowUp, c.FollowedUpAt, c.FollowedUpBy, c.DraftId, d?.Status.ToString(), d?.Channel.ToString(), c.Reason, c.TextBack,
-                c.AnalysedBy);
+                c.AnalysedBy, c.AiInputTokens is null && c.AiOutputTokens is null ? null : (c.AiInputTokens ?? 0) + (c.AiOutputTokens ?? 0),
+                c.AiCostUsd, c.AnalysisNote);
         }).ToList();
     }
 

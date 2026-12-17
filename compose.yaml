@@ -31,6 +31,9 @@ services:
       Ai__GeminiApiKey: ${GEMINI_API_KEY:-}
       Ai__AnthropicApiKey: ${ANTHROPIC_API_KEY:-}
       Ai__Model: ${AI_MODEL:-}
+      # Day 15: list prices per million tokens for the AI cost estimate (empty = the provider default)
+      Ai__InputUsdPerMillion: ${AI_INPUT_USD_PER_MILLION:-0}
+      Ai__OutputUsdPerMillion: ${AI_OUTPUT_USD_PER_MILLION:-0}
       # Day 6: the outbox sends through the Messaging service; the start-up step gives Harbourline the Twilio
       # number and Falcon the WhatsApp test number
       Messaging__BaseUrl: http://messaging-api:8080
@@ -104,6 +107,8 @@ services:
       Seed__DefaultPassword: ${SEED_DEFAULT_PASSWORD:?set SEED_DEFAULT_PASSWORD in .env}
       RateLimits__LoginPerMinute: ${LOGIN_LIMIT_PER_MINUTE:-5}
       RateLimits__RequestsPerMinute: ${REQUEST_LIMIT_PER_MINUTE:-120}
+      RateLimits__HooksPerMinute: ${HOOKS_LIMIT_PER_MINUTE:-60}      # Day 15: forms, intake webhooks, voice tools
+      RateLimits__ChatPerMinute: ${CHAT_LIMIT_PER_MINUTE:-90}        # Day 15: the website chat widget
       ReverseProxy__Clusters__crm__Destinations__d1__Address: http://crm-api:8080/
       ReverseProxy__Clusters__messaging__Destinations__d1__Address: http://messaging-api:8080/
     ports: ["127.0.0.1:8090:8080"]          # 8080 is ClaimsDesk's gateway

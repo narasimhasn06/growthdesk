@@ -239,7 +239,7 @@ function Evaluation({ info }: { info: WorkspaceInfo }) {
   const [open, setOpen] = useState<number | null>(null)
   const runs = useQuery({ queryKey: ['ai', info.slug, 'eval'], queryFn: () => api<EvalRun[]>(ws(info.slug, '/ai/eval')) })
   const run = useMutation({
-    mutationFn: () => apiPost<EvalRun>(ws(info.slug, '/ai/eval')),
+    mutationFn: (rules: boolean) => apiPost<EvalRun>(ws(info.slug, rules ? '/ai/eval?engine=rules' : '/ai/eval')),
     onSuccess: r => { setOpen(r.id); qc.invalidateQueries({ queryKey: ['ai', info.slug] }) },
   })
   const error = (run.error ?? runs.error) as ApiError | null
@@ -250,10 +250,13 @@ function Evaluation({ info }: { info: WorkspaceInfo }) {
       <p className="mb-3 text-sm text-muted">
         Ten invented messages with known answers: six for this business and four every business gets (an opt-out, a legal threat,
         an angry complaint, a thank-you). The score weighs category and "needs a person" 35% each, urgency and mood 15% each, and
-        takes 10 points off for every reply drafted where a person should have answered. Run it with AI off for the rules baseline.
+        takes 10 points off for every reply drafted where a person should have answered. "Rules only" gives the baseline without AI.
       </p>
       {info.canManage && (
-        <Button disabled={run.isPending} onClick={() => run.mutate()}>{run.isPending ? 'Running… (up to a minute)' : 'Run the evaluation set'}</Button>
+        <div className="flex flex-wrap gap-2">
+          <Button disabled={run.isPending} onClick={() => run.mutate(false)}>{run.isPending && run.variables === false ? 'Running… (up to a minute)' : 'Run the evaluation set'}</Button>
+          <Button variant="quiet" disabled={run.isPending} onClick={() => run.mutate(true)}>{run.isPending && run.variables === true ? 'Running…' : 'Rules only'}</Button>
+        </div>
       )}
       {error && <div className="mt-3"><ErrorNote message={error.message} details={error.details} /></div>}
       {runs.isLoading && <div className="mt-3"><SkeletonRows rows={2} /></div>}

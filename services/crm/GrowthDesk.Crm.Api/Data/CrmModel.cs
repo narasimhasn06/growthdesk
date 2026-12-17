@@ -583,6 +583,11 @@ public sealed class CallLog : IWorkspaceOwned
     public Guid? DraftId { get; set; }
     public string? AnalysedBy { get; set; }          // "ai" or "rules"
     public DateTime? AnalysedAt { get; set; }
+    // Day 15: what the AI analysis used and cost (an estimate from list prices), and why the rules wrote it when they did
+    public int? AiInputTokens { get; set; }
+    public int? AiOutputTokens { get; set; }
+    public decimal? AiCostUsd { get; set; }
+    public string? AnalysisNote { get; set; }
 }
 
 public enum CallInterest { Low, Medium, High }

@@ -439,6 +439,8 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
             e.Property(x => x.Interest).HasConversion<string>().HasMaxLength(8);
             e.Property(x => x.FollowedUpBy).HasMaxLength(80);
             e.Property(x => x.AnalysedBy).HasMaxLength(10);
+            e.Property(x => x.AiCostUsd).HasPrecision(12, 6);   // Day 15
+            e.Property(x => x.AnalysisNote).HasMaxLength(200);
             e.HasIndex(x => new { x.WorkspaceId, x.FollowUp, x.FollowedUpAt });
             e.HasOne<Contact>().WithMany().HasForeignKey(x => x.ContactId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Restrict);

@@ -118,8 +118,25 @@ function RecentCalls({ info }: { info: WorkspaceInfo }) {
       {q.isLoading && <SkeletonRows rows={3} />}
       {q.error && <ErrorNote message={(q.error as Error).message} />}
       {q.data?.length === 0 && <EmptyState title={waiting ? 'Nobody is waiting' : 'No calls in the last 14 days'} />}
+      {q.data && q.data.length > 0 && <AiCostLine rows={q.data} />}
       {q.data && q.data.length > 0 && <ul className="divide-y divide-line">{q.data.map(c => <CallItem key={c.id} c={c} info={info} />)}</ul>}
     </Card>
+  )
+}
+
+/** Day 15: an estimate from list prices per million tokens, shown to 4 decimal places (a call costs a fraction of a cent). */
+const usd = (n: number | null | undefined) => n == null ? '—' : n < 0.0001 && n > 0 ? '< $0.0001' : `$${n.toFixed(4)}`
+
+/** Day 15: what the AI summaries of the calls shown cost, on average and in total. */
+function AiCostLine({ rows }: { rows: CallSummaryRow[] }) {
+  const priced = rows.filter(r => r.aiCostUsd != null)
+  if (priced.length === 0) return null
+  const total = priced.reduce((s, r) => s + (r.aiCostUsd ?? 0), 0)
+  const tokens = priced.reduce((s, r) => s + (r.aiTokens ?? 0), 0)
+  return (
+    <p className="mb-2 text-label text-muted">
+      AI cost of these summaries: {usd(total)} for {priced.length} call{priced.length === 1 ? '' : 's'} · about {usd(total / priced.length)} and {Math.round(tokens / priced.length).toLocaleString()} tokens a call (estimate from list prices)
+    </p>
   )
 }
 
@@ -161,7 +178,8 @@ function CallItem({ c, info }: { c: CallSummaryRow; info: WorkspaceInfo }) {
       <p className="flex flex-wrap items-center gap-3 text-label text-muted">
         {draft && <Link to="/ai" className="font-medium text-brand hover:underline">{draft}</Link>}
         {c.timeframe && <span>Timeframe: {c.timeframe}</span>}
-        {c.analysedBy && <span>Summary by {c.analysedBy === 'ai' ? 'AI' : 'rules'}</span>}
+        {c.analysedBy && <span title={c.analysisNote ?? undefined}>Summary by {c.analysedBy === 'ai' ? 'AI' : 'rules'}{c.analysedBy !== 'ai' && c.analysisNote ? `: ${c.analysisNote}` : ''}</span>}
+        {c.aiTokens != null && <span>AI: {c.aiTokens.toLocaleString()} tokens · {usd(c.aiCostUsd)}</span>}
         {voice && <button className="font-medium text-brand hover:underline" onClick={() => setOpen(o => !o)}>{open ? 'Hide transcript' : 'Transcript'}</button>}
         {owed && info.canEdit && (
           <button className="font-medium text-brand hover:underline" disabled={done.isPending} onClick={() => done.mutate()}>

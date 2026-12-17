@@ -45,7 +45,8 @@ public sealed class AlertWorker(IServiceScopeFactory scopes, IConfiguration conf
     }
 
     /// Day 8: AI drafts waiting in the CRM's approval queue. One email when more than QueueMaxItems wait, or the oldest has
-    /// waited QueueMaxHours, then at most one an hour (or every ThrottleMinutes, if longer) while it stays that way.
+    /// waited QueueMaxHours, then (Day 15) a reminder every 6 hours while it stays that way, or at once if it grew by
+    /// QueueMaxItems more since the last email.
     private async Task ScanApprovalQueueAsync(MessagingDb db, MailSender mail, AlertSettings s, DateTime now, CancellationToken ct)
     {
         if (!s.Enabled || !s.QueueAlerts) return;
@@ -64,8 +65,10 @@ public sealed class AlertWorker(IServiceScopeFactory scopes, IConfiguration conf
         const string key = "approval-queue";
         var recent = await db.History.AsNoTracking()
             .Where(h => h.Kind == "ApprovalQueue" && h.Key == key)
-            .OrderByDescending(h => h.At).Select(h => new { h.At, h.Result }).Take(20).ToListAsync(ct);
-        if (AlertRules.IsThrottled(AlertRules.LastSent(recent.Select(h => (h.At, h.Result))), now, Math.Max(60, s.ThrottleMinutes))) return;
+            .OrderByDescending(h => h.At).Select(h => new { h.At, h.Result, h.Subject }).Take(20).ToListAsync(ct);
+        var lastSent = recent.FirstOrDefault(h => h.Result == "Sent");
+        if (!AlertRules.QueueReminderDue(lastSent?.At, lastSent is null ? null : AlertRules.WaitingFromSubject(lastSent.Subject), now,
+                waiting, s.QueueMaxItems)) return;
 
         var hours = (int)Math.Floor((now - oldest).TotalHours);
         var subject = $"[GrowthDesk] AI approval queue backing up: {waiting} {(waiting == 1 ? "reply" : "replies")} waiting";
