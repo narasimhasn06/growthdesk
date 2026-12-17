@@ -1,8 +1,8 @@
 # Voice booking agent (Day 13)
 
-Harbourline Estates' AI receptionist, **Chloe**, runs on ElevenLabs Agents. She answers a call, says it is recorded,
+Harbourline Estates' AI receptionist, **Chloe**, runs on ElevenLabs Agents. It answers a call, says it is recorded,
 looks the caller up, offers free valuation times from GrowthDesk's booking diary, and books or cancels them. Every
-booking she makes shows up in four places:
+booking it makes shows up in four places:
 
 - the **Bookings** page (the diary, a week at a time),
 - the contact: a **Bookings** card, and a call in the **Calls** card marked *Answered by voice agent*,
@@ -54,7 +54,7 @@ for the soonest. `slot_id` is the UTC start (`2026-12-17T10:00Z`) exactly as `ch
 
 ## Recording notice
 
-Chloe's first message says the call is recorded and transcribed. If the caller objects, she offers to have the team
+Chloe's first message says the call is recorded and transcribed. If the caller objects, it offers to have the team
 text them instead and ends the call politely; nothing is booked without them hearing the notice.
 
 ## Setting it up

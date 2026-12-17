@@ -1,7 +1,7 @@
-# Case study 6: GrowthDesk, an AI growth hub where every lead and message lands in one place
+# Case study 6: GrowthDesk, an AI growth hub where every lead, message and call lands in one place
 
 **Live demo:** https://growthdesk.narasimhasn.com (click *Try the demo (read-only)*, fake data only) ·
-**Video:** [walkthrough on YouTube](https://youtu.be/q33RtaTsroM) (4 min) · **Code:** https://github.com/narasimhasn06/growthdesk
+**Videos:** [Phase 1 walkthrough](https://youtu.be/q33RtaTsroM) (4 min) · [Phase 2: AI conversations and voice](https://youtu.be/cu-nzI5Ehmw) · **Code:** https://github.com/narasimhasn06/growthdesk
 
 ## The problem
 
@@ -15,6 +15,9 @@ five things:
 3. Use AI to triage and draft, without letting it speak for the business on its own.
 4. Follow up fast, and keep following up by stage.
 5. Stay inside consent rules (UK GDPR, PECR, WhatsApp opt-in) without thinking about it.
+
+Four of them went further and asked for the first conversation to be handled for them: a WhatsApp bot in Arabic and
+English, an AI that texts new leads, a call that never goes unanswered, and an AI receptionist that books appointments.
 
 ## What I built (Phase 1, Days 1–9)
 
@@ -31,6 +34,17 @@ Academy** (Arabic and English) and **Northpaw Treats** (Shopify pet treats).
 | Consent | Consent per channel; one STOP stops every channel; texting hours in the contact's own time zone; every send (manual, AI or journey) goes through the same check |
 | Running it | Roles (admin, manager, seat that sees only their own leads, read-only viewer), MFA, alert emails, report-a-problem, audit log, dashboard v1 |
 
+## What I added (Phase 2, Days 10–16)
+
+| Need | What GrowthDesk does |
+| --- | --- |
+| A bot that answers at once | WhatsApp and Telegram menu in Arabic and English (register, renew, prices, staff) for Falcon; fixed answers, so it never invents anything; two unclear replies hand the chat to a person |
+| Qualify leads without a person | The AI texter asks new leads when, budget and area by text, skipping what the form already said. **The AI only reads the replies**: every text it sends is a fixed sentence, so it can't promise a price or follow instructions hidden in a reply. Prices, legal or safety words and upset replies go straight to the team |
+| No missed calls | Missed-call text-back: ring the team first, then one text inside texting hours, a call log on the contact and a team alert |
+| An AI receptionist | An ElevenLabs voice agent says the call is recorded, looks the caller up, offers free valuation times from GrowthDesk's diary, and books or cancels; the caller gets a confirmation text and the team a Telegram alert |
+| Nothing lost after a call | A signed post-call webhook files every call with an AI summary, action items, interest, timeframe and a follow-up draft that waits for approval; a prioritised call list goes out every morning |
+| Safe to put in front of customers | Rate limits on every public route, AI tokens and cost recorded per call, Playwright end-to-end tests in CI, a weekly OWASP ZAP scan |
+
 ## How it is built
 
 React + Vite + Tailwind on Vercel; a .NET 10 gateway (sign-in, MFA, roles, rate limits, YARP routing) in front of a
@@ -44,24 +58,30 @@ Two decisions mattered most:
   an AI reply, a journey step and a manual reply can never disagree about whether a person can be messaged.
 - **AI never sends** (ADR 0004). The model returns labels and a draft as JSON in one call; a person approves the
   draft. A fixed evaluation set measures it before anyone trusts it.
+- **The AI reads, fixed text speaks** (Phase 2). The texter and the bot send only sentences written in advance; the
+  model's job is to understand replies. Call follow-ups are drafts in the same approval queue as message replies.
 
 ## Results
 
 | Measure | Result | How it was measured |
 | --- | --- | --- |
 | Speed to lead, live | Welcome email in the **same minute** the lead was created (17:01 IST, 15 Dec 2026) | Lead stage history and the sent message on the live site; delivered to Gmail's main inbox |
-| AI evaluation | **89 / 100** on 10 fixed messages (Gemini `gemini-3.5-flash-lite`) | Category and needs-a-person 35 % each, urgency and mood 15 % each, minus 10 per unsafe draft |
-| Automated tests | **245** .NET tests on every push | GitHub Actions; with web build, Docker smoke test and secret scan before deploy |
+| AI evaluation | **90 / 100** with Gemini `gemini-3.5-flash-lite`, against **75** for the keyword rules alone | 10 fixed messages; category and needs-a-person 35 % each, urgency and mood 15 % each, minus 10 per unsafe draft |
+| Voice agent, live | The AI receptionist **booked and cancelled** a valuation by voice; every call filed with a summary and a follow-up draft | Bookings page, Calls page and Telegram alerts on the live site, 16–17 Dec 2026 |
+| AI cost per call | About **760 tokens, under $0.001** for a call summary | Token counts returned by Gemini, at list price, recorded on each call |
+| Automated tests | **409** .NET tests and **11** Playwright end-to-end tests on every push | GitHub Actions; with web build, the stack in Docker and a secret scan before deploy |
+| Security scan | OWASP ZAP baseline: **no High findings** | Weekly GitHub Actions run against the live site and API |
 | Security headers | **A+** | securityheaders.com on the live site |
-| Sign-in limit | 5 wrong passwords, then **429** for that visitor | Live, through Vercel and Render |
+| Rate limits | Sign-in: 5 a minute; public forms and webhooks: 60 a minute, then **429** for that visitor | Live, through Vercel and Render |
 
 ## What the demo does not do (yet)
 
 - Free hosting: the first request after a quiet spell can take up to a minute.
 - Live sending reaches only the owner's test addresses; all contacts are fictional.
 - WhatsApp runs on Meta's test number until the number is registered; n8n runs locally.
-- Phase 2 adds a bilingual WhatsApp bot, an AI texter that hands over to a person, missed-call text-back and a voice
-  booking agent.
+- The voice receptionist is reached through ElevenLabs' web widget, and missed-call text-back is shown with the inbox simulator, until
+  a Twilio number is bought.
+- Phase 3 adds commerce and payments for Northpaw Treats (Shopify, Razorpay, lot tracking and reps).
 
 ## For a real business
 

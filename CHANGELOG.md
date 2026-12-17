@@ -1,0 +1,56 @@
+# Changelog
+
+GrowthDesk is built in phases. Each phase ends with a release, a walkthrough video and an updated case study.
+
+## v2.0.0, 17 Dec 2026: Phase 2, AI conversations and voice (Days 10–16)
+
+Phase 2 answers the conversation and voice jobs: a bilingual bot, an AI that qualifies leads by text, missed-call
+text-back, and an AI receptionist that books valuations and leaves the team a summary of every call.
+
+### Added
+- **Bilingual menu bot (Day 10).** WhatsApp and Telegram menu in Arabic and English for Falcon Sports Academy:
+  registration, renewal, prices, or "talk to staff". Fixed answers, not AI; two unclear replies hand the chat to a
+  person and pause the bot. [docs/bot.md](docs/bot.md)
+- **AI texter (Day 11).** New Harbourline leads are asked three questions by text (when, budget, area), skipping
+  any the form already answered. The AI only reads replies; every text it sends is a fixed sentence. Prices, legal or
+  safety words, an upset reply or two unclear answers hand the lead to the team with an alert.
+  [docs/texter.md](docs/texter.md)
+- **Missed-call text-back (Day 12).** A call rings the team's phone first; if nobody answers, the caller gets one
+  text inside texting hours, the call is logged on the contact, and the team gets an alert. [docs/calls.md](docs/calls.md)
+- **Voice booking agent (Day 13).** An ElevenLabs AI receptionist says the call is recorded, looks the caller up,
+  offers free valuation times from GrowthDesk's diary, and books or cancels. Bookings page, confirmation texts,
+  Telegram alerts. [docs/voice.md](docs/voice.md)
+- **Call summaries and the call list (Day 14).** ElevenLabs' signed post-call webhook files every call with an AI
+  summary, up to four action items, interest and timeframe, and a follow-up draft (email or SMS) in the approval
+  queue. A prioritised call list goes out each morning by email and Telegram and shows on the dashboard.
+- **Hardening (Day 15).** Rate limits on every public route; AI tokens and estimated cost recorded per call; the
+  reason shown whenever the rules wrote a summary; a rules-only baseline for the evaluation set; Playwright end-to-end
+  tests in CI; a weekly OWASP ZAP baseline scan. [docs/hardening.md](docs/hardening.md)
+
+### Changed
+- A call opens the 24-hour reply window like a message, and the reply box, consent panel and AI queue all say so
+  ("Replying to their call").
+- The AI approval-queue email repeats every 6 hours instead of hourly, or at once if the queue grows by 5.
+- Call follow-up drafts greet the caller by name even when the model writes "Hi Customer".
+- New security headers: Cross-Origin-Opener-Policy on the site, Cross-Origin-Resource-Policy on the API.
+
+### Numbers
+- 409 .NET tests and 11 Playwright end-to-end tests; six database migrations (Day10Bot to Day15AiCost).
+- AI evaluation: Gemini 90 / 100 against a rules-only baseline of 75.
+- AI cost of a call summary on the live site: about 760 tokens, under $0.001 a call.
+- ZAP baseline: no High findings.
+
+### Known limits
+- WhatsApp runs on Meta's test number, which is registered on 18 Dec 2026; the two message templates follow.
+- The voice receptionist is reached through ElevenLabs' web widget; its phone number comes with the Twilio number.
+- Missed-call text-back is shown with the inbox simulator until the Twilio number is bought.
+
+## v1.0.0, 15 Dec 2026: Phase 1, CRM and unified inbox (Days 1–9)
+
+- Gateway with sign-in, MFA, roles and rate limits; CRM and Messaging services; CI with tests, Docker smoke test and
+  secret scan; deploy to Render and Vercel.
+- Three workspaces, pipelines and stages; five intake sources with de-duplication and round-robin routing; CSV import.
+- Hot / warm / cool scores with reasons; consent per channel; one STOP stops every channel; texting hours.
+- Unified inbox: email, SMS, WhatsApp, Telegram and a website chat widget, one thread per contact.
+- AI labels, summaries and suggested replies that wait for approval; evaluation set (89 / 100).
+- Journeys: speed-to-lead, stage-triggered and birthday sequences; dashboard v1.
