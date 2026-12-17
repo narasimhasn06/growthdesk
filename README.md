@@ -76,7 +76,8 @@ tables. Decisions are written down as ADRs:
 [0005 journeys in the CRM](docs/adr/0005-journeys-in-the-crm.md)
 
 **Stack:** ASP.NET Core (.NET 10), EF Core + Npgsql, YARP, Microsoft.Extensions.AI, Serilog, React + Vite + Tailwind,
-Postgres, Docker, n8n, GitHub Actions, Render, Vercel, Neon, Cloudflare.
+Postgres, Docker, n8n, Playwright, GitHub Actions, Render, Vercel, Neon, Cloudflare. Integrations: Gemini and Claude,
+ElevenLabs (voice agent), Telegram Bot API, WhatsApp Cloud API, Twilio, Brevo.
 
 ## Run it locally
 
