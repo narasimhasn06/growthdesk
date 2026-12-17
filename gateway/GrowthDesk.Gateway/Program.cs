@@ -104,6 +104,7 @@ app.Use(async (ctx, next) =>
     h["X-Content-Type-Options"] = "nosniff";
     h["X-Frame-Options"] = "DENY";
     h["Referrer-Policy"] = "no-referrer";
+    h["Cross-Origin-Resource-Policy"] = "same-origin";   // Day 15 (ZAP): other sites can't embed API answers; CORS calls are unaffected
     h["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'";   // the API serves JSON only
     h["Cache-Control"] = "no-store";                                              // no personal data in caches
     await next();

@@ -1,2 +1,8 @@
+10055	IGNORE	(CSP style-src unsafe-inline: React style attributes, charts and the screenshot tool need inline styles; scripts stay self only)
+10098	IGNORE	(Access-Control-Allow-Origin * on static files: Vercel default for public assets without cookies; the chat widget script must load on other sites)
 10049	IGNORE	(Non-storable content: the API sends Cache-Control no-store on purpose)
 10027	IGNORE	(Information disclosure in comments: the built JavaScript bundle)
+10015	IGNORE	(Cache-control directives: no-store on the API is deliberate)
+10050	IGNORE	(Retrieved from cache: Vercel CDN serving public static files)
+10109	IGNORE	(Modern web application: informational, a React single-page app)
+90005	IGNORE	(Sec-Fetch headers missing: about the scanner own requests, not the site)
