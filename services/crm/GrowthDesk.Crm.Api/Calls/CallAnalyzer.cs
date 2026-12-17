@@ -179,7 +179,7 @@ public sealed partial class CallAnalyzer(IChatClient chat, AiBudget budget, IOpt
                 ? fu.GetBoolean() : rules.FollowUp;
             var interest = Enum.TryParse<CallInterest>(Str(r, "interest"), true, out var i) ? i : rules.Interest;
             var name = string.IsNullOrWhiteSpace(f.FirstName) || f.FirstName == "Unknown" ? "there" : f.FirstName.Trim();
-            string Fill(string s) => s.Replace("{first_name}", name, StringComparison.OrdinalIgnoreCase).Replace(PiiMask.Customer, name);
+            string Fill(string s) => FillName(s, name);
             return new CallAnalysis(Cut(Fill(summary), 400), actions.Count > 0 ? actions : rules.Actions, followUp,
                 interest, Str(r, "timeframe") is { } t ? Cut(t, 120) : rules.Timeframe, Cut(Fill(Str(r, "subject") ?? rules.Subject ?? ""), 200),
                 Cut(Fill(email ?? rules.EmailBody), 2000), Cut(Fill(sms ?? rules.SmsBody), 320), "ai");
@@ -199,6 +199,14 @@ public sealed partial class CallAnalyzer(IChatClient chat, AiBudget budget, IOpt
 
     public static string Cut(string s, int max) => s.Length <= max ? s : s[..(max - 1)] + "…";
 
+    /// The caller's name in place of the placeholder, the mask, or (Day 15) a greeting the model wrote as "Hi Customer,".
+    internal static string FillName(string s, string name)
+    {
+        s = s.Replace("{first_name}", name, StringComparison.OrdinalIgnoreCase).Replace(PiiMask.Customer, name);
+        return GreetingCustomer().Replace(s, m => $"{m.Groups[1].Value} {name}");
+    }
+
+    [GeneratedRegex(@"\b(Hi|Hello|Dear|Hey)\s+(?:the\s+)?customer\b", RegexOptions.IgnoreCase)] private static partial Regex GreetingCustomer();
     [GeneratedRegex(@"(?<=[.!?])\s+")] private static partial Regex Sentences();
     [GeneratedRegex(@"\+?\d[\d\s\-]{7,}\d")] private static partial Regex Phones();
 }

@@ -102,6 +102,15 @@ public sealed class HardeningRulesTests
         Assert.StartsWith("Replying to their SMS message", message.Reason);
     }
 
+    [Theory]
+    [InlineData("Hi Customer, thanks for calling.", "Hi Sam, thanks for calling.")]
+    [InlineData("Hello customer, we'll call you.", "Hello Sam, we'll call you.")]
+    [InlineData("Hi {first_name}, see you then.", "Hi Sam, see you then.")]
+    [InlineData("Hi [customer], thanks.", "Hi Sam, thanks.")]
+    [InlineData("Our customer service team will call.", "Our customer service team will call.")]
+    public void A_greeting_to_the_customer_gets_their_name(string drafted, string expected) =>
+        Assert.Equal(expected, CallAnalyzer.FillName(drafted, "Sam"));
+
     /// A model that answers with fixed text and reports the tokens it used.
     private sealed class UsageChatClient(string text, long input, long output) : IChatClient
     {
