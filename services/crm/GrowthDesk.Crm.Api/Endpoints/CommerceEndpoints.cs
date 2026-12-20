@@ -25,7 +25,9 @@ public sealed record CommerceEventDetail(CommerceEventRow Event, string? EventId
 public sealed record OrderRow(Guid Id, long ExternalId, string Name, Guid? ContactId, string? Customer, string? Email, decimal Total,
     decimal Refunded, string Currency, string FinancialStatus, string? FulfillmentStatus, bool Cancelled, int Items,
     IReadOnlyList<string> DiscountCodes, DateTime PlacedAt, bool Test);
-public sealed record OrderLineRow(string Title, string? Sku, int Quantity, int Left, decimal Price);   // Left: Day 18, after refunds
+public sealed record LineLot(string Code, int Quantity, bool Recalled);   // Day 19
+public sealed record OrderLineRow(string Title, string? Sku, int Quantity, int Left, decimal Price,   // Left: Day 18, after refunds
+    IReadOnlyList<LineLot> Lots);   // Day 19: the lots the units came from
 public sealed record OrderDetail(OrderRow Order, decimal Subtotal, decimal Discounts, IReadOnlyList<OrderLineRow> Lines);
 public sealed record VariantRow(Guid Id, string Title, string? Sku, decimal Price, int? Stock, string Level);
 public sealed record ProductRow(Guid Id, long ExternalId, string Title, string Status, string? Vendor, string? ProductType,
@@ -237,8 +239,15 @@ public static class CommerceEndpoints
         var o = await db.Orders.AsNoTracking().Include(x => x.Lines).FirstOrDefaultAsync(x => x.Id == id, ct);
         if (o is null) return CrmResults.NotFound("Order");
         var row = (await OrderRowsAsync(db, [o], ct)).Single();
+        // Day 19: the lots each line's units came from
+        var taken = await (from a in db.LotAllocations.AsNoTracking()
+                           join l in db.Lots.AsNoTracking() on a.LotId equals l.Id
+                           where a.OrderId == id
+                           select new { a.OrderLineId, l.Code, a.Quantity, l.Status }).ToListAsync(ct);
         return Results.Ok(new OrderDetail(row, o.Subtotal, o.Discounts,
-            o.Lines.OrderBy(l => l.Left == 0).ThenBy(l => l.Title).Select(l => new OrderLineRow(l.Title, l.Sku, l.Quantity, l.Left, l.Price)).ToList()));
+            o.Lines.OrderBy(l => l.Left == 0).ThenBy(l => l.Title).Select(l => new OrderLineRow(l.Title, l.Sku, l.Quantity, l.Left, l.Price,
+                taken.Where(t => t.OrderLineId == l.Id).OrderBy(t => t.Code, StringComparer.Ordinal)
+                    .Select(t => new LineLot(t.Code, t.Quantity, t.Status == LotStatus.Recalled)).ToList())).ToList()));
     }
 
     /// Customer names come through the contact filter, so a seat sees only its own contacts' names.

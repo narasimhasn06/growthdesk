@@ -1,4 +1,4 @@
-// Day 17: the Shopify webhook pipeline; Day 18: the Admin API (sync, stock).
+// Day 17: the Shopify webhook pipeline; Day 18: the Admin API (sync, stock); Day 19: lots and recalls.
 // Mirrors services/crm/GrowthDesk.Crm.Api/Endpoints/CommerceEndpoints.cs.
 
 export type CurrencyTotal = { currency: string; net: number; orders: number }
@@ -32,7 +32,7 @@ export type OrderRow = {
 }
 export type OrderDetail = {
   order: OrderRow; subtotal: number; discounts: number
-  lines: { title: string; sku: string | null; quantity: number; left: number; price: number }[]
+  lines: { title: string; sku: string | null; quantity: number; left: number; price: number; lots: LineLot[] }[]
 }
 
 export type StockLevel = 'Untracked' | 'Out' | 'Low' | 'Ok'
@@ -71,3 +71,27 @@ export const money = (n: number, currency: string) =>
 
 /** "paid", "partially_refunded" → "Paid", "Partially refunded". */
 export const words = (s: string | null) => s ? s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, ' ') : ''
+
+// Day 19: supplier lots and recalls. Mirrors services/crm/GrowthDesk.Crm.Api/Commerce/Lots.cs.
+
+export type LotState = 'Active' | 'Used up' | 'Expired' | 'Recalled'
+
+export type LotRow = {
+  id: string; code: string; variantId: string; productId: string; product: string; variant: string; sku: string | null
+  supplier: string; supplierRef: string | null; receivedOn: string; bestBefore: string | null
+  received: number; allocated: number; remaining: number; state: LotState; orders: number; customers: number
+  recalledAt: string | null; recallReason: string | null; recalledBy: string | null; notes: string | null; sample: boolean
+}
+export type LotTraceRow = {
+  orderId: string; order: string; placedAt: string; cancelled: boolean; quantity: number
+  contactId: string | null; customer: string | null; email: string | null; phone: string | null
+}
+export type NoticeRow = { contactId: string; customer: string | null; channel: string; verdict: string; reason: string; at: string; by: string }
+export type LotDetail = { lot: LotRow; trace: LotTraceRow[]; notices: NoticeRow[]; defaultSubject: string; defaultMessage: string }
+export type NotifyResult = {
+  queued: number; deferred: number; blocked: number; alreadyNotified: number; noContact: number; notices: NoticeRow[]
+}
+export type LineLot = { code: string; quantity: number; recalled: boolean }
+
+export const lotTone = (s: LotState) => (s === 'Recalled' ? 'bad' : s === 'Expired' ? 'warn' : s === 'Active' ? 'ok' : 'neutral')
+export const verdictTone = (v: string) => (v === 'Allowed' ? 'ok' : v === 'Deferred' ? 'info' : 'bad')

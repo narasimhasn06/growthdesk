@@ -38,6 +38,9 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
     public DbSet<ProductVariant> ProductVariants => Set<ProductVariant>();
     public DbSet<ShopOrder> Orders => Set<ShopOrder>();
     public DbSet<ShopOrderLine> OrderLines => Set<ShopOrderLine>();
+    public DbSet<Lot> Lots => Set<Lot>();                          // Day 19: supplier lots, the trace and the recall
+    public DbSet<LotAllocation> LotAllocations => Set<LotAllocation>();
+    public DbSet<RecallNotice> RecallNotices => Set<RecallNotice>();
 
     // Read by the query filters at query time (EF parameterises DbContext properties).
     public Guid CurrentWorkspaceId => access.WorkspaceId;
@@ -553,6 +556,49 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
             e.Property(x => x.Title).HasMaxLength(255);
             e.Property(x => x.Sku).HasMaxLength(100);
             e.Property(x => x.Price).HasPrecision(12, 2);
+            e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
+        });
+
+        // Day 19: lots. A lot keeps its variant's id without a foreign key, so a variant the store deletes never blocks a
+        // sync and the lot's trace stays for a recall.
+        b.Entity<Lot>(e =>
+        {
+            e.ToTable("lots");
+            e.HasIndex(x => new { x.WorkspaceId, x.Code }).IsUnique();
+            e.HasIndex(x => new { x.WorkspaceId, x.VariantId, x.Status });
+            e.Property(x => x.Code).HasMaxLength(40);
+            e.Property(x => x.Supplier).HasMaxLength(120);
+            e.Property(x => x.SupplierRef).HasMaxLength(80);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.RecallReason).HasMaxLength(300);
+            e.Property(x => x.RecalledBy).HasMaxLength(120);
+            e.Property(x => x.Notes).HasMaxLength(500);
+            e.Ignore(x => x.Remaining);
+            e.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
+        });
+
+        b.Entity<LotAllocation>(e =>
+        {
+            e.ToTable("lot_allocations");
+            e.HasIndex(x => new { x.OrderLineId, x.LotId }).IsUnique();
+            e.HasIndex(x => x.LotId);
+            e.HasIndex(x => x.OrderId);
+            e.HasOne<Lot>().WithMany().HasForeignKey(x => x.LotId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<ShopOrder>().WithMany().HasForeignKey(x => x.OrderId).OnDelete(DeleteBehavior.Cascade);
+            e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
+        });
+
+        b.Entity<RecallNotice>(e =>
+        {
+            e.ToTable("recall_notices");
+            e.HasIndex(x => new { x.LotId, x.ContactId, x.Channel });
+            e.Property(x => x.Channel).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Verdict).HasMaxLength(20);
+            e.Property(x => x.Reason).HasMaxLength(200);
+            e.Property(x => x.By).HasMaxLength(120);
+            e.HasOne<Lot>().WithMany().HasForeignKey(x => x.LotId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Contact>().WithMany().HasForeignKey(x => x.ContactId).OnDelete(DeleteBehavior.Cascade);
             e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
         });
     }

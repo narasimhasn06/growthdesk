@@ -110,6 +110,7 @@ builder.Services.AddHostedService<CommerceWorker>();
 builder.Services.AddHttpClient(ShopifyAdminClient.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(30));
 builder.Services.AddSingleton<IShopifyAdmin, ShopifyAdminClient>();
 builder.Services.AddScoped<CommerceSync>();
+builder.Services.AddScoped<LotService>();   // Day 19: lots, the trace and the recall
 
 var app = builder.Build();
 
@@ -145,6 +146,7 @@ workspace.MapTexterEndpoints();  // Day 11: the AI texter
 workspace.MapCallEndpoints();    // Day 12: missed-call text-back
 workspace.MapBookingEndpoints(); // Day 13: bookings and the voice agent's settings
 workspace.MapVoiceCallEndpoints(); // Day 14: call summaries and the call list
+workspace.MapLotEndpoints();       // Day 19: supplier lots and recalls
 workspace.MapCommerceEndpoints();  // Day 17: the store, orders, products and the webhook log
 app.MapHookEndpoints();   // public: /api/hooks/{ws}, guarded by the source key
 app.MapConsentHooks();    // public: /api/hooks/{ws}/opt-out, an n8n/API source key

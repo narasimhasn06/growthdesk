@@ -1,4 +1,4 @@
-# Commerce: Shopify webhooks (Day 17) and the Admin API (Day 18)
+# Commerce: Shopify webhooks (Day 17), the Admin API (Day 18), lots and recall (Day 19)
 
 Northpaw Treats' Shopify store sends its orders, refunds, products and customers to GrowthDesk by webhook. Each
 delivery is checked, stored once and applied by a worker that retries; the **Commerce** page shows the orders, the
@@ -75,6 +75,11 @@ a signed-in manager sends them. Kinds: `catalog`, `order`, `duplicate`, `refund-
 | POST | `/api/crm/w/{ws}/commerce/sync` | Managers (Day 18): the store, its locations and catalogue through the Admin API |
 | PUT | `/api/crm/w/{ws}/commerce/variants/{id}/stock` | Managers (Day 18): `{ quantity, requestId }`, set in the store |
 | PUT | `/api/crm/w/{ws}/commerce/stock-alert` | Managers (Day 18): `{ lowStockAt }` |
+| GET | `/api/crm/w/{ws}/commerce/lots?variantId=`, `/lots/{id}` | Members (Day 19): lots; one lot with its orders, customers and recall messages |
+| POST | `/api/crm/w/{ws}/commerce/lots` | Managers (Day 19): receive a lot `{ variantId, code?, supplier, supplierRef?, receivedOn, bestBefore?, quantity, notes?, addToStock }` |
+| POST | `/api/crm/w/{ws}/commerce/lots/samples` | Managers (Day 19): two lots per sample-catalogue variant, once a day |
+| POST | `/api/crm/w/{ws}/commerce/lots/{id}/recall` | Managers (Day 19): `{ reason }`; stops the lot being used and alerts the team |
+| POST | `/api/crm/w/{ws}/commerce/lots/{id}/notify` | Managers (Day 19): `{ channel: Email or Sms, subject?, message? }`, through the send check |
 
 The webhook route has no tighter rate limit than the general one (Shopify sends from shared addresses), like the
 partner webhooks on `/api/channels/hooks`.
@@ -112,4 +117,41 @@ organisation as the app (a dev store made there); a client's store would use the
 | `Shopify__Stores__northpaw__AdminToken` | optional (`SHOPIFY_ADMIN_API_TOKEN`) | Only an older admin-made app's fixed `shpat_` token; used instead of the two above |
 
 Without credentials the Commerce page says "Admin API Not set up" and the webhooks carry on as before.
+
+## Lots and recall (Day 19)
+
+A **lot** is one supplier batch of one variant: a lot number (typed, or the SKU and the day received, such as
+`NP-SAL-200-261220`), the supplier and their own batch number, the day received, an optional best-before date and the
+quantity. Receiving a lot can also add it to the store's stock through the Admin API, guarded the Day 18 way (only if the
+store still has the level GrowthDesk last saw). Sample products aren't in the store, so their lots are recorded only.
+
+**Allocation, first expiry first.** When an order arrives or changes, each line holds exactly what is left on it:
+
+| What happens | Lots |
+| --- | --- |
+| New order | Units taken from the active lot with the earliest best-before date (no date goes last), then the oldest received; a lot past its date on the order's day is never used |
+| The same order again | Nothing changes |
+| A refund or an edit lowers a line | The newest allocation gives units back first, so the earliest-expiring lot keeps what it sent |
+| Cancelled, or a line removed | Every unit goes back |
+| More ordered than the lots hold | The rest is noted on the delivery ("7 not from a recorded lot"), never invented |
+
+The delivery's note in the webhook log lists the lots used (`lots NP-SAL-200-261220 x3`), and the order's lines show them.
+A product with no lots recorded is not affected. The webhook worker applies one delivery at a time, so two orders never
+take the same units.
+
+**The trace.** A lot's panel on the Lots tab lists every order that took from it, with the customer, their email and
+phone. A lot reads **Active**, **Used up**, **Expired** (past best before) or **Recalled**.
+
+**Recall.** A manager recalls a lot with a reason. It is never allocated again, the team alert goes out (Telegram, Slack,
+as Day 14 set up), and the audit log records it. The customers are then messaged in a second step, after the wording is
+checked: one message per customer (their orders listed), by email or SMS, with `{first_name}`, `{product}`, `{lot}`,
+`{order}` and `{best_before}` filled in.
+
+Each message goes through the send check like any other (Day 5): no address or withdrawn consent blocks it, no consent
+record blocks it unless the customer wrote in the last 24 hours, and SMS waits for texting hours. The verdict for each
+customer (Queued, Deferred or Blocked, with the reason) is kept on the lot, and a customer already queued or waiting on a
+channel isn't sent it twice. **The limit:** a recall is a safety notice, but the send check has no separate consent for
+it, so a customer with no consent on record is blocked. The panel says so and lists their email and phone, so the team
+reaches them another way (a call, or the store's own order email). A per-purpose consent for safety notices is a later
+change, not something to switch off.
 

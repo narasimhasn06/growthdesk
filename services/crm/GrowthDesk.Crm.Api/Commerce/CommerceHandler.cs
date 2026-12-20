@@ -12,6 +12,8 @@ public sealed record Applied(bool Skipped, string Note);
 /// (by the store's updated_at) is skipped. The caller sets the workspace and saves.
 public sealed class CommerceHandler(CrmDb db, TimeProvider clock)
 {
+    private readonly LotAllocator lots = new(db, clock);   // Day 19: which lot each unit sold came from
+
     public async Task<Applied> ApplyAsync(Workspace ws, CommerceEvent ev, CancellationToken ct)
     {
         using var doc = JsonDocument.Parse(ev.Payload);
@@ -64,7 +66,9 @@ public sealed class CommerceHandler(CrmDb db, TimeProvider clock)
         // lines are updated in place by the store's line id: new ones added, changed ones updated, missing ones removed
         var incoming = p.Lines.Take(250).GroupBy(l => l.Id).Select(g => g.First()).ToList();
         var ids = incoming.Select(l => l.Id).ToHashSet();
-        foreach (var gone in order.Lines.Where(l => !ids.Contains(l.ExternalId)).ToList()) db.OrderLines.Remove(gone);
+        var goneLines = order.Lines.Where(l => !ids.Contains(l.ExternalId)).ToList();
+        foreach (var gone in goneLines) db.OrderLines.Remove(gone);
+        var current = new List<ShopOrderLine>();
         foreach (var l in incoming)
         {
             var line = order.Lines.FirstOrDefault(x => x.ExternalId == l.Id);
@@ -73,6 +77,7 @@ public sealed class CommerceHandler(CrmDb db, TimeProvider clock)
                 line = new ShopOrderLine { ExternalId = l.Id, OrderId = order.Id, WorkspaceId = ws.Id };
                 db.OrderLines.Add(line);
             }
+            current.Add(line);
             line.ProductExternalId = l.ProductId;
             line.VariantExternalId = l.VariantId;
             line.Sku = l.Sku is null ? null : CommerceRules.Cut(l.Sku, 100);
@@ -89,10 +94,13 @@ public sealed class CommerceHandler(CrmDb db, TimeProvider clock)
             order.Refunded += newRefunds.Sum(r => r.Amount);
         }
 
+        // Day 19: each line holds exactly what is left on it from the lots, first expiry first; a cancellation gives all back
+        var lotNote = await lots.ReconcileAsync(order, current, goneLines, ct);
+
         var who = contact is null ? "no email or phone, so no contact" : created ? $"new contact {Name(contact)}" : Name(contact);
         var state = p.CancelledAt is not null ? "cancelled" : p.FinancialStatus;
         return new Applied(false, $"Order {order.Name} {(isNew ? "added" : "updated")}: {order.Total:0.00} {order.Currency}, " +
-            $"{incoming.Sum(l => l.CurrentQuantity ?? l.Quantity)} items, {state}; {who}.");
+            $"{incoming.Sum(l => l.CurrentQuantity ?? l.Quantity)} items, {state}; {who}{(lotNote is null ? "" : $"; {lotNote}")}.");
     }
 
     private async Task<Applied> RefundAsync(ShopifyRefund r, CancellationToken ct)
