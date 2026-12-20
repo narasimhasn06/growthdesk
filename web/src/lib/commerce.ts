@@ -1,0 +1,55 @@
+// Day 17: the Shopify webhook pipeline. Mirrors services/crm/GrowthDesk.Crm.Api/Endpoints/CommerceEndpoints.cs.
+
+export type CommerceOverview = {
+  shopDomain: string; secretSet: boolean; hookPath: string; publicBaseUrl: string; topics: string[]
+  orders: number; ordersLast30Days: number; revenueLast30Days: number; currency: string; products: number; customers: number
+  pending: number; failed: number; dead: number; lastEventAt: string | null
+}
+
+export type EventStatus = 'Pending' | 'Done' | 'Skipped' | 'Failed' | 'Dead'
+
+export type CommerceEventRow = {
+  id: string; topic: string; status: EventStatus; attempts: number; receivedAt: string; triggeredAt: string | null
+  processedAt: string | null; nextAttemptAt: string | null; note: string | null; resourceId: string | null
+  test: boolean; sample: boolean; deliveryId: string
+}
+export type CommerceEventDetail = { event: CommerceEventRow; eventId: string | null; shop: string; payload: string }
+
+export type OrderRow = {
+  id: string; externalId: number; name: string; contactId: string | null; customer: string | null; email: string | null
+  total: number; refunded: number; currency: string; financialStatus: string; fulfillmentStatus: string | null
+  cancelled: boolean; items: number; discountCodes: string[]; placedAt: string; test: boolean
+}
+export type OrderDetail = {
+  order: OrderRow; subtotal: number; discounts: number
+  lines: { title: string; sku: string | null; quantity: number; price: number }[]
+}
+
+export type ProductRow = {
+  id: string; externalId: number; title: string; status: string; vendor: string | null; productType: string | null
+  tags: string[]; deleted: boolean; stock: number; shopUpdatedAt: string | null
+  variants: { title: string; sku: string | null; price: number; stock: number | null }[]
+}
+
+export type SampleKind = 'catalog' | 'order' | 'duplicate' | 'refund-first' | 'older-update' | 'unknown'
+export type SampleSent = { label: string; result: { outcome: string; eventId: string | null; note: string | null } }
+
+/** The sample buttons, each with what it shows about the pipeline. */
+export const samples: { kind: SampleKind; label: string; shows: string }[] = [
+  { kind: 'catalog', label: 'Sample catalogue', shows: 'Four products with variants, SKUs and stock' },
+  { kind: 'order', label: 'Sample order', shows: 'A new order; the customer becomes a contact' },
+  { kind: 'duplicate', label: 'Same delivery twice', shows: 'Stored once; the second answer is "Duplicate"' },
+  { kind: 'refund-first', label: 'Refund before its order', shows: 'The refund fails, waits a minute, then lands' },
+  { kind: 'older-update', label: 'Late, older update', shows: 'The older product update is skipped' },
+  { kind: 'unknown', label: 'Unused event', shows: 'Logged and skipped, still answered 200' },
+]
+
+export const eventTone = (s: EventStatus) =>
+  s === 'Done' ? 'ok' : s === 'Failed' ? 'warn' : s === 'Dead' ? 'bad' : s === 'Pending' ? 'info' : 'neutral'
+
+/** "$1,234.50" in the order's currency. */
+export const money = (n: number, currency: string) =>
+  new Intl.NumberFormat('en-US', { style: 'currency', currency: currency || 'USD' }).format(n)
+
+/** "paid", "partially_refunded" → "Paid", "Partially refunded". */
+export const words = (s: string | null) => s ? s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, ' ') : ''

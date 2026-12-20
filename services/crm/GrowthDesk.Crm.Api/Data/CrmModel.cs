@@ -87,6 +87,10 @@ public sealed class Workspace
     public int CallListHour { get; set; } = 8;
     public DateOnly? CallListSentOn { get; set; }
     public DateTime? CallListSetUpAt { get; set; }
+    // Day 17: the Shopify store this workspace sells through (its myshopify.com domain). Webhooks from any other store
+    // are refused; the signing secret lives in configuration (Shopify:Stores:{slug}:WebhookSecret), not the database.
+    public string ShopDomain { get; set; } = "";
+    public DateTime? CommerceSetUpAt { get; set; }
 }
 
 public sealed class WorkspaceMember : IWorkspaceOwned

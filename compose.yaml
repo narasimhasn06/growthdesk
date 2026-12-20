@@ -49,6 +49,11 @@ services:
       # Day 14: ElevenLabs' post-call webhook secret (shown once when the webhook is made). Empty = webhooks refused.
       Voice__WebhookSecret: ${VOICE_WEBHOOK_SECRET:-}
       ElevenLabs__HarbourlineAgentId: ${ELEVENLABS_HARBOURLINE_AGENT_ID:-}
+      # Day 17: Northpaw's Shopify store. Webhooks to /api/hooks/shopify/northpaw are checked with the store's signing secret
+      # (Shopify admin > Settings > Notifications > Webhooks, "Your webhooks will be signed with ..."). Empty = all refused.
+      Shopify__Stores__northpaw__Domain: ${SHOPIFY_STORE_DOMAIN:-}
+      Shopify__Stores__northpaw__WebhookSecret: ${SHOPIFY_WEBHOOK_SECRET:-}
+      Commerce__PublicBaseUrl: ${PUBLIC_WEBHOOK_BASE_URL:-}
     depends_on: { postgres: { condition: service_healthy } }
 
   messaging-api:

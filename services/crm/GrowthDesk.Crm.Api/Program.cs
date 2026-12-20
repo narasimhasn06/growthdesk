@@ -3,6 +3,7 @@ using GrowthDesk.Crm.Api.Ai;
 using GrowthDesk.Crm.Api.Bot;
 using GrowthDesk.Crm.Api.Bookings;
 using GrowthDesk.Crm.Api.Calls;
+using GrowthDesk.Crm.Api.Commerce;
 using GrowthDesk.Crm.Api.Consent;
 using GrowthDesk.Crm.Api.Data;
 using GrowthDesk.Crm.Api.Endpoints;
@@ -32,6 +33,8 @@ using Serilog;
 // Day 10: a bilingual WhatsApp and Telegram menu bot. Day 11: the AI texter, which asks a new lead three questions and
 // hands the thread to a person on rules, with team alerts to Telegram and Slack through the Messaging service.
 // Day 12: missed-call text-back - calls to the Twilio number ring the team first; a missed one gets an SMS.
+// Day 17: commerce (ADR 0006) - Shopify webhooks checked, stored once per delivery and applied by a worker with
+// retries: orders, refunds, products and customers, with marketing consent as Shopify reports it.
 var builder = WebApplication.CreateBuilder(args);
 builder.AddGrowthDeskLogging<CrmDb>("crm");
 builder.Services.AddScoped<WorkspaceAccess>();
@@ -95,6 +98,13 @@ builder.Services.AddScoped<CallListService>();
 builder.Services.AddHostedService<CallAiWorker>();
 builder.Services.AddHostedService<CallListWorker>();
 
+// Day 17: the Shopify webhook pipeline (Commerce/CommercePipeline.cs)
+builder.Services.AddSingleton<CommerceSignal>();
+builder.Services.AddSingleton<CommerceProcessor>();
+builder.Services.AddScoped<CommerceInbox>();
+builder.Services.AddScoped<CommerceHandler>();
+builder.Services.AddHostedService<CommerceWorker>();
+
 var app = builder.Build();
 
 app.UseCorrelationId();
@@ -129,11 +139,13 @@ workspace.MapTexterEndpoints();  // Day 11: the AI texter
 workspace.MapCallEndpoints();    // Day 12: missed-call text-back
 workspace.MapBookingEndpoints(); // Day 13: bookings and the voice agent's settings
 workspace.MapVoiceCallEndpoints(); // Day 14: call summaries and the call list
+workspace.MapCommerceEndpoints();  // Day 17: the store, orders, products and the webhook log
 app.MapHookEndpoints();   // public: /api/hooks/{ws}, guarded by the source key
 app.MapConsentHooks();    // public: /api/hooks/{ws}/opt-out, an n8n/API source key
 app.MapCallHooks();       // Day 12: /internal/calls/* (Messaging service, Twilio Voice)
 app.MapVoiceHooks();      // Day 13: public /api/hooks/voice/*, the ElevenLabs agent's tools (X-Voice-Key)
 app.MapPostCallHook();    // Day 14: public /api/hooks/voice/post-call, ElevenLabs' post-call webhook (HMAC signed)
+app.MapShopifyHooks();    // Day 17: public /api/hooks/shopify/{ws}, Shopify's webhooks (HMAC signed with the store's secret)
 app.MapInboxHooks();      // Day 6: /internal/inbox/* (Messaging service, shared key) and /api/hooks/{ws}/chat/* (widget)
 
 using (var scope = app.Services.CreateScope())
@@ -149,5 +161,6 @@ await TexterSeeder.UpgradeToDay11Async(app.Services);
 await CallSeeder.UpgradeToDay12Async(app.Services);
 await BookingSeeder.UpgradeToDay13Async(app.Services, app.Configuration);
 await CallSeeder.UpgradeToDay14Async(app.Services);
+await CommerceSeeder.UpgradeToDay17Async(app.Services, app.Configuration);
 
 app.Run();

@@ -1,3 +1,4 @@
+using GrowthDesk.Crm.Api.Commerce;
 using GrowthDesk.Shared.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -32,6 +33,11 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
     public DbSet<JourneyEvent> JourneyEvents => Set<JourneyEvent>();
     public DbSet<CallLog> Calls => Set<CallLog>();
     public DbSet<Booking> Bookings => Set<Booking>();
+    public DbSet<CommerceEvent> CommerceEvents => Set<CommerceEvent>();   // Day 17: the Shopify webhook pipeline
+    public DbSet<Product> Products => Set<Product>();
+    public DbSet<ProductVariant> ProductVariants => Set<ProductVariant>();
+    public DbSet<ShopOrder> Orders => Set<ShopOrder>();
+    public DbSet<ShopOrderLine> OrderLines => Set<ShopOrderLine>();
 
     // Read by the query filters at query time (EF parameterises DbContext properties).
     public Guid CurrentWorkspaceId => access.WorkspaceId;
@@ -84,6 +90,9 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
             e.Property(x => x.BookingEndHour).HasDefaultValue(17);
             e.Property(x => x.BookingNoticeHours).HasDefaultValue(2);
             e.Property(x => x.CallListHour).HasDefaultValue(8);   // Day 14; CallListEnabled has no database default (off)
+            // Day 17: one store, one workspace
+            e.Property(x => x.ShopDomain).HasMaxLength(120).HasDefaultValue("");
+            e.HasIndex(x => x.ShopDomain).IsUnique().HasFilter("\"ShopDomain\" <> ''");
         });
 
         b.Entity<WorkspaceMember>(e =>
@@ -462,6 +471,82 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
             e.Property(x => x.CancelledBy).HasMaxLength(80);
             e.HasOne(x => x.Contact).WithMany().HasForeignKey(x => x.ContactId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
+        });
+
+        // Day 17: the Shopify webhook pipeline. The unique delivery id is the duplicate check: a delivery Shopify sends
+        // twice is stored once. The worker reads by (Status, NextAttemptAt).
+        b.Entity<CommerceEvent>(e =>
+        {
+            e.ToTable("commerce_events");
+            e.HasIndex(x => new { x.WorkspaceId, x.Source, x.DeliveryId }).IsUnique();
+            e.HasIndex(x => new { x.Status, x.NextAttemptAt });
+            e.HasIndex(x => new { x.WorkspaceId, x.ReceivedAt });
+            e.Property(x => x.Source).HasMaxLength(20);
+            e.Property(x => x.DeliveryId).HasMaxLength(100);
+            e.Property(x => x.EventId).HasMaxLength(100);
+            e.Property(x => x.Topic).HasMaxLength(60);
+            e.Property(x => x.Shop).HasMaxLength(120);
+            e.Property(x => x.ResourceId).HasMaxLength(40);
+            e.Property(x => x.Payload).HasColumnType("jsonb");
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(10);
+            e.Property(x => x.Note).HasMaxLength(500);
+            e.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
+        });
+
+        b.Entity<Product>(e =>
+        {
+            e.ToTable("products");
+            e.HasIndex(x => new { x.WorkspaceId, x.ExternalId }).IsUnique();
+            e.Property(x => x.Title).HasMaxLength(255);
+            e.Property(x => x.Handle).HasMaxLength(255);
+            e.Property(x => x.Vendor).HasMaxLength(120);
+            e.Property(x => x.ProductType).HasMaxLength(120);
+            e.Property(x => x.Status).HasMaxLength(20);
+            e.HasMany(x => x.Variants).WithOne().HasForeignKey(v => v.ProductId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
+        });
+
+        b.Entity<ProductVariant>(e =>
+        {
+            e.ToTable("product_variants");
+            e.HasIndex(x => new { x.WorkspaceId, x.ExternalId }).IsUnique();
+            e.HasIndex(x => new { x.WorkspaceId, x.Sku });
+            e.Property(x => x.Title).HasMaxLength(255);
+            e.Property(x => x.Sku).HasMaxLength(100);
+            e.Property(x => x.Price).HasPrecision(12, 2);
+            e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
+        });
+
+        b.Entity<ShopOrder>(e =>
+        {
+            e.ToTable("orders");
+            e.HasIndex(x => new { x.WorkspaceId, x.ExternalId }).IsUnique();
+            e.HasIndex(x => new { x.WorkspaceId, x.PlacedAt });
+            e.HasIndex(x => x.ContactId);
+            e.Property(x => x.Name).HasMaxLength(40);
+            e.Property(x => x.Email).HasMaxLength(256);
+            e.Property(x => x.Currency).HasMaxLength(3);
+            e.Property(x => x.FinancialStatus).HasMaxLength(30);
+            e.Property(x => x.FulfillmentStatus).HasMaxLength(30);
+            e.Property(x => x.Subtotal).HasPrecision(12, 2);
+            e.Property(x => x.Discounts).HasPrecision(12, 2);
+            e.Property(x => x.Total).HasPrecision(12, 2);
+            e.Property(x => x.Refunded).HasPrecision(12, 2);
+            e.HasMany(x => x.Lines).WithOne().HasForeignKey(l => l.OrderId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Contact>().WithMany().HasForeignKey(x => x.ContactId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
+        });
+
+        b.Entity<ShopOrderLine>(e =>
+        {
+            e.ToTable("order_lines");
+            e.Property(x => x.Title).HasMaxLength(255);
+            e.Property(x => x.Sku).HasMaxLength(100);
+            e.Property(x => x.Price).HasPrecision(12, 2);
             e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
         });
     }

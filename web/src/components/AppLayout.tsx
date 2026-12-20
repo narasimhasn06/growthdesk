@@ -17,6 +17,7 @@ const nav = [
   { to: '/calls', label: 'Calls' },
   { to: '/ai', label: 'AI' },
   { to: '/journeys', label: 'Journeys' },
+  { to: '/commerce', label: 'Commerce' },
   { to: '/pipeline', label: 'Pipeline' },
   { to: '/contacts', label: 'Contacts' },
   { to: '/intake', label: 'Intake' },
