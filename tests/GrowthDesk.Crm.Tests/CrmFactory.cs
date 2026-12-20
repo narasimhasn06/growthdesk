@@ -1,7 +1,11 @@
 using System.Net.Http.Headers;
 using System.Security.Claims;
 using System.Text;
+using GrowthDesk.Crm.Api.Commerce;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 
@@ -17,6 +21,12 @@ public sealed class CrmFactory : WebApplicationFactory<Program>
     public const string VoiceAgentId = "agent_testharbourline13";             // Day 13: Harbourline's voice agent
     public const string WebhookSecret = "wsec_test_only_post_call_secret";    // Day 14: ElevenLabs' post-call webhook
     public const string ShopifySecret = "shpss_test_only_northpaw_secret";    // Day 17: Northpaw's store signing secret
+
+    /// Day 18: the Shopify Admin API, faked for every host the tests start (Sync and stock never reach Shopify).
+    public FakeShopifyAdmin Shopify { get; } = new();
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder) =>
+        builder.ConfigureTestServices(s => s.AddSingleton<IShopifyAdmin>(Shopify));
 
     public CrmFactory()
     {

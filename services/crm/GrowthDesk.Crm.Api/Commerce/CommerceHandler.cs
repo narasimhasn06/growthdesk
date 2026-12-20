@@ -21,7 +21,8 @@ public sealed class CommerceHandler(CrmDb db, TimeProvider clock)
             "orders/create" or "orders/updated" or "orders/paid" or "orders/cancelled" or "orders/fulfilled" or "orders/partially_fulfilled"
                 => await OrderAsync(ws, ShopifyPayloads.Order(root), ct),
             "refunds/create" => await RefundAsync(ShopifyPayloads.Refund(root), ct),
-            "products/create" or "products/update" => await ProductAsync(ShopifyPayloads.Product(root), ct),
+            "products/create" or "products/update" => (await UpsertProductAsync(ShopifyPayloads.Product(root), false, ct)).Applied,
+            "inventory_levels/update" => await InventoryAsync(ws, ShopifyPayloads.InventoryLevel(root), ct),   // Day 18
             "products/delete" => await ProductDeletedAsync(ShopifyPayloads.Id(root), ct),
             "customers/create" or "customers/update" => await CustomerAsync(ws, ShopifyPayloads.Customer(root), ct),
             _ => new Applied(true, $"GrowthDesk doesn't use {ev.Topic} events."),
@@ -77,6 +78,7 @@ public sealed class CommerceHandler(CrmDb db, TimeProvider clock)
             line.Sku = l.Sku is null ? null : CommerceRules.Cut(l.Sku, 100);
             line.Title = CommerceRules.Cut(l.Title, 255);
             line.Quantity = l.Quantity;
+            line.CurrentQuantity = l.CurrentQuantity;   // Day 18: what is left after refunds and edits
             line.Price = l.Price;
         }
         // refunds listed on the order count once, whether refunds/create got here first or not
@@ -90,7 +92,7 @@ public sealed class CommerceHandler(CrmDb db, TimeProvider clock)
         var who = contact is null ? "no email or phone, so no contact" : created ? $"new contact {Name(contact)}" : Name(contact);
         var state = p.CancelledAt is not null ? "cancelled" : p.FinancialStatus;
         return new Applied(false, $"Order {order.Name} {(isNew ? "added" : "updated")}: {order.Total:0.00} {order.Currency}, " +
-            $"{incoming.Sum(l => l.Quantity)} items, {state}; {who}.");
+            $"{incoming.Sum(l => l.CurrentQuantity ?? l.Quantity)} items, {state}; {who}.");
     }
 
     private async Task<Applied> RefundAsync(ShopifyRefund r, CancellationToken ct)
@@ -106,12 +108,14 @@ public sealed class CommerceHandler(CrmDb db, TimeProvider clock)
 
     // ---- products ----
 
-    private async Task<Applied> ProductAsync(ShopifyProduct p, CancellationToken ct)
+    /// A product and its variants from a webhook or (Day 18) from the Admin API. A webhook older than the copy held is
+    /// skipped; a sync is the store as it is now, so it always applies, stock included.
+    public async Task<(Applied Applied, bool Added)> UpsertProductAsync(ShopifyProduct p, bool fromSync, CancellationToken ct)
     {
         var now = clock.GetUtcNow().UtcDateTime;
         var product = await db.Products.Include(x => x.Variants).FirstOrDefaultAsync(x => x.ExternalId == p.Id, ct);
-        if (product is not null && CommerceRules.IsOlder(p.UpdatedAt, product.ShopUpdatedAt))
-            return new Applied(true, $"\"{product.Title}\": older than the copy held (store time {product.ShopUpdatedAt:u}), so nothing changed.");
+        if (!fromSync && product is not null && CommerceRules.IsOlder(p.UpdatedAt, product.ShopUpdatedAt))
+            return (new Applied(true, $"\"{product.Title}\": older than the copy held (store time {product.ShopUpdatedAt:u}), so nothing changed."), false);
         var isNew = product is null;
         if (product is null)
         {
@@ -145,11 +149,50 @@ public sealed class CommerceHandler(CrmDb db, TimeProvider clock)
             held.Title = CommerceRules.Cut(v.Title, 255);
             held.Sku = v.Sku is null ? null : CommerceRules.Cut(v.Sku, 100);
             held.Price = v.Price;
-            held.InventoryQuantity = v.InventoryQuantity;
-            held.InventoryItemId = v.InventoryItemId;
+            held.InventoryItemId = v.InventoryItemId ?? held.InventoryItemId;
+            // a product webhook carries the stock as it was when the product changed: it doesn't undo a newer stock change
+            // (Day 18, inventory_levels/update or a level set from GrowthDesk); a sync is the store's stock now
+            if (fromSync)
+            {
+                held.InventoryQuantity = v.InventoryQuantity;
+                held.InventoryUpdatedAt = now;
+            }
+            else if (!CommerceRules.IsOlder(p.UpdatedAt, held.InventoryUpdatedAt))
+            {
+                held.InventoryQuantity = v.InventoryQuantity;
+            }
         }
         var stock = product.Variants.Sum(v => v.InventoryQuantity ?? 0);
-        return new Applied(false, $"\"{product.Title}\" {(isNew ? "added" : "updated")}: {product.Variants.Count} variants, {stock} in stock, {product.Status}.");
+        return (new Applied(false, $"\"{product.Title}\" {(isNew ? "added" : "updated")}: {product.Variants.Count} variants, {stock} in stock, {product.Status}."),
+            isNew);
+    }
+
+    /// Day 18: inventory_levels/update - the available stock of one inventory item at one location. GrowthDesk follows the
+    /// store's location it found on Sync; before a sync it takes any location (a store with one location, as the demo has).
+    private async Task<Applied> InventoryAsync(Workspace ws, ShopifyInventoryLevel l, CancellationToken ct)
+    {
+        var variant = await db.ProductVariants.FirstOrDefaultAsync(v => v.InventoryItemId == l.InventoryItemId, ct);
+        if (variant is null)
+            return new Applied(true, $"No product here uses inventory item {l.InventoryItemId} yet; its stock comes with the product.");
+        var title = await db.Products.Where(p => p.Id == variant.ProductId).Select(p => p.Title).FirstAsync(ct);
+        var name = variant.Title is "" or "Default Title" ? $"\"{title}\"" : $"\"{title}\" ({variant.Title})";
+        if (ws.ShopLocationId is { } followed && l.LocationId is { } at && at != followed)
+            return new Applied(true, $"{name}: stock at another location ({at}); GrowthDesk follows {ws.ShopLocationName}.");
+        if (l.Available is null)
+            return new Applied(true, $"{name}: Shopify doesn't track this item's stock.");
+        if (CommerceRules.IsOlder(l.UpdatedAt, variant.InventoryUpdatedAt))
+            return new Applied(true, $"{name}: a stock change older than the one held (store time {variant.InventoryUpdatedAt:u}), so nothing changed.");
+
+        var before = variant.InventoryQuantity;
+        variant.InventoryQuantity = l.Available;
+        variant.InventoryUpdatedAt = l.UpdatedAt ?? clock.GetUtcNow().UtcDateTime;
+        var level = CommerceRules.Stock(l.Available, ws.LowStockAt) switch
+        {
+            StockLevel.Out => " Out of stock.",
+            StockLevel.Low => $" Low on stock (at or below {ws.LowStockAt}).",
+            _ => "",
+        };
+        return new Applied(false, $"{name}: stock {(before is null ? "unknown" : before.ToString())} to {l.Available}.{level}");
     }
 
     private async Task<Applied> ProductDeletedAsync(long id, CancellationToken ct)

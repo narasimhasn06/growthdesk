@@ -180,6 +180,9 @@ namespace GrowthDesk.Crm.Api.Data.Migrations
                     b.Property<int?>("InventoryQuantity")
                         .HasColumnType("integer");
 
+                    b.Property<DateTime?>("InventoryUpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<decimal>("Price")
                         .HasPrecision(12, 2)
                         .HasColumnType("numeric(12,2)");
@@ -205,6 +208,8 @@ namespace GrowthDesk.Crm.Api.Data.Migrations
 
                     b.HasIndex("WorkspaceId", "ExternalId")
                         .IsUnique();
+
+                    b.HasIndex("WorkspaceId", "InventoryItemId");
 
                     b.HasIndex("WorkspaceId", "Sku");
 
@@ -308,6 +313,9 @@ namespace GrowthDesk.Crm.Api.Data.Migrations
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
+
+                    b.Property<int?>("CurrentQuantity")
+                        .HasColumnType("integer");
 
                     b.Property<long>("ExternalId")
                         .HasColumnType("bigint");
@@ -1917,6 +1925,11 @@ namespace GrowthDesk.Crm.Api.Data.Migrations
                     b.Property<DateTime?>("JourneysSetUpAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int>("LowStockAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(10);
+
                     b.Property<bool>("MissedCallEnabled")
                         .HasColumnType("boolean");
 
@@ -1959,12 +1972,42 @@ namespace GrowthDesk.Crm.Api.Data.Migrations
                     b.Property<DateTime?>("ScoringSetUpAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("ShopCurrency")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasDefaultValue("");
+
                     b.Property<string>("ShopDomain")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)")
                         .HasDefaultValue("");
+
+                    b.Property<long?>("ShopLocationId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("ShopLocationName")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasDefaultValue("");
+
+                    b.Property<int>("ShopLocations")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ShopName")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasDefaultValue("");
+
+                    b.Property<DateTime?>("ShopSyncedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Slug")
                         .IsRequired()

@@ -53,6 +53,11 @@ services:
       # (Shopify admin > Settings > Notifications > Webhooks, "Your webhooks will be signed with ..."). Empty = all refused.
       Shopify__Stores__northpaw__Domain: ${SHOPIFY_STORE_DOMAIN:-}
       Shopify__Stores__northpaw__WebhookSecret: ${SHOPIFY_WEBHOOK_SECRET:-}
+      # Day 18: the Admin API. A Dev Dashboard app's client id and secret (GrowthDesk exchanges them for a 24-hour token),
+      # or a fixed token from an older admin-made app. Empty = Sync and stock changes are off; webhooks still work.
+      Shopify__Stores__northpaw__ClientId: ${SHOPIFY_CLIENT_ID:-}
+      Shopify__Stores__northpaw__ClientSecret: ${SHOPIFY_CLIENT_SECRET:-}
+      Shopify__Stores__northpaw__AdminToken: ${SHOPIFY_ADMIN_API_TOKEN:-}
       Commerce__PublicBaseUrl: ${PUBLIC_WEBHOOK_BASE_URL:-}
     depends_on: { postgres: { condition: service_healthy } }
 

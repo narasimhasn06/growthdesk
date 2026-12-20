@@ -5,9 +5,9 @@ import { api, apiPost, apiSend, type ApiError } from '../lib/api'
 import { ws, type WorkspaceInfo } from '../lib/crm'
 import { formatDateTime } from '../lib/format'
 import {
-  eventTone, money, samples, words,
+  eventTone, levelLabel, levelTone, money, samples, words,
   type CommerceEventDetail, type CommerceEventRow, type CommerceOverview, type EventStatus, type OrderDetail, type OrderRow,
-  type ProductRow, type SampleKind, type SampleSent,
+  type ProductRow, type SampleKind, type SampleSent, type SyncResult, type VariantRow,
 } from '../lib/commerce'
 import { Field, WorkspaceGate } from '../components/WorkspaceGate'
 import { Button, Card, Chip, EmptyState, ErrorNote, PageHeader, SkeletonRows, fieldClass } from '../components/ui'
@@ -19,7 +19,7 @@ export default function CommercePage() {
 type Tab = 'orders' | 'products' | 'log'
 
 /** Day 17: the workspace's Shopify store. Webhooks are checked, stored once and applied by a worker that retries;
- *  the webhook log shows every delivery and what happened to it. */
+ *  the webhook log shows every delivery and what happened to it. Day 18: the Admin API syncs the store and sets stock. */
 function Commerce({ info }: { info: WorkspaceInfo }) {
   const [tab, setTab] = useState<Tab>('orders')
   const overview = useQuery({
@@ -39,8 +39,14 @@ function Commerce({ info }: { info: WorkspaceInfo }) {
         <>
           <div className="flex flex-wrap gap-2 text-sm">
             <Chip tone="info">{o.ordersLast30Days} orders in 30 days</Chip>
-            <Chip tone="ok">{money(o.revenueLast30Days, o.currency)} net in 30 days</Chip>
+            {o.netLast30Days.length === 0 && <Chip tone="ok">{money(0, o.currency)} net in 30 days</Chip>}
+            {o.netLast30Days.map(n => (
+              <Chip key={n.currency} tone={n.currency === o.currency ? 'ok' : 'neutral'}>
+                {money(n.net, n.currency)} net in 30 days{o.netLast30Days.length > 1 && ` (${n.orders} ${n.orders === 1 ? 'order' : 'orders'})`}
+              </Chip>
+            ))}
             <Chip>{o.products} products</Chip>
+            {o.lowStock > 0 && <Chip tone="warn">{o.lowStock} low on stock</Chip>}
             <Chip>{o.customers} customers</Chip>
             {o.pending > 0 && <Chip tone="info">{o.pending} waiting</Chip>}
             {o.failed > 0 && <Chip tone="warn">{o.failed} to retry</Chip>}
@@ -62,7 +68,7 @@ function Commerce({ info }: { info: WorkspaceInfo }) {
         ))}
       </div>
       {tab === 'orders' && <Orders info={info} hasStore={!!o?.shopDomain} />}
-      {tab === 'products' && <Products info={info} />}
+      {tab === 'products' && <Products info={info} currency={o?.currency ?? info.currency} canSetStock={!!o?.adminApi && !!o.syncedAt} />}
       {tab === 'log' && <WebhookLog info={info} />}
     </section>
   )
@@ -105,6 +111,7 @@ function StoreCard({ o, info }: { o: CommerceOverview; info: WorkspaceInfo }) {
             </span>
           </div>
         )}
+        {o.shopDomain && <AdminApi o={o} info={info} />}
         <div>
           <p className="text-label text-muted">Webhook URL (Shopify admin › Settings › Notifications › Webhooks, JSON)</p>
           <p className="mt-1 flex flex-wrap items-center gap-2">
@@ -120,6 +127,60 @@ function StoreCard({ o, info }: { o: CommerceOverview; info: WorkspaceInfo }) {
         </p>
       </div>
     </Card>
+  )
+}
+
+/** Day 18: the Admin API. Sync reads the store's name, currency, location and catalogue; the low-stock level is the
+ *  workspace's own. */
+function AdminApi({ o, info }: { o: CommerceOverview; info: WorkspaceInfo }) {
+  const qc = useQueryClient()
+  const [lowAt, setLowAt] = useState(String(o.lowStockAt))
+  const sync = useMutation({
+    mutationFn: () => apiPost<SyncResult>(ws(info.slug, '/commerce/sync')),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['commerce', info.slug] }),
+  })
+  const alert = useMutation({
+    mutationFn: () => apiSend<{ lowStockAt: number }>('PUT', ws(info.slug, '/commerce/stock-alert'), { lowStockAt: Number(lowAt) }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['commerce', info.slug] }),
+  })
+  const syncError = sync.error as ApiError | null
+  const alertError = alert.error as ApiError | null
+  const r = sync.data
+  return (
+    <div className="space-y-2 rounded-lg border border-line p-3">
+      <p className="flex flex-wrap items-center gap-2">
+        <span className="font-medium">Admin API</span>
+        <Chip tone={o.adminApi ? 'ok' : 'warn'}>{o.adminApi ? 'Connected' : 'Not set up: no sync or stock changes'}</Chip>
+        {info.canManage && o.adminApi && (
+          <Button variant="quiet" disabled={sync.isPending} onClick={() => sync.mutate()}>{sync.isPending ? 'Syncing…' : 'Sync now'}</Button>
+        )}
+      </p>
+      {o.syncedAt ? (
+        <p className="text-label text-muted">
+          {o.shopName || o.shopDomain} · {o.shopCurrency || o.currency} · stock at {o.locationName || 'no location'}
+          {o.locations > 1 && ` (1 of ${o.locations} locations)`} · synced {formatDateTime(o.syncedAt)}
+        </p>
+      ) : (
+        o.adminApi && <p className="text-label text-muted">Not synced yet: Sync reads the store's currency, location and whole catalogue.</p>
+      )}
+      {r && (
+        <p className="text-label" role="status">
+          {r.added} products added, {r.updated} updated ({r.variants} variants, {r.pages} {r.pages === 1 ? 'page' : 'pages'})
+          {r.capped && ' · stopped at 500 products'}.
+        </p>
+      )}
+      {syncError && <ErrorNote message={syncError.message} details={syncError.details} />}
+      <div className="flex flex-wrap items-end gap-2">
+        <Field label="Low on stock at" hint="A variant with this many or fewer is flagged">
+          <input className={`${fieldClass} w-24`} type="number" min={0} max={10000} value={lowAt} disabled={!info.canManage}
+            onChange={e => setLowAt(e.target.value)} />
+        </Field>
+        {info.canManage && String(o.lowStockAt) !== lowAt && (
+          <Button variant="quiet" disabled={alert.isPending} onClick={() => alert.mutate()}>{alert.isPending ? 'Saving…' : 'Save'}</Button>
+        )}
+      </div>
+      {alertError && <ErrorNote message={alertError.message} details={alertError.details} />}
+    </div>
   )
 }
 
@@ -216,7 +277,16 @@ function OrderLine({ o, info, open, toggle }: { o: OrderRow; info: WorkspaceInfo
             {detail.data && (
               <div className="space-y-1 text-sm">
                 {detail.data.lines.map((l, i) => (
-                  <p key={i}>{l.quantity} × {l.title} {l.sku && <span className="text-label text-muted">{l.sku}</span>} · {money(l.price, o.currency)}</p>
+                  <p key={i} className={l.left === 0 ? 'text-muted' : ''}>
+                    <span className={l.left === 0 ? 'line-through' : ''}>
+                      {l.left} × {l.title} {l.sku && <span className="text-label text-muted">{l.sku}</span>} · {money(l.price, o.currency)}
+                    </span>
+                    {l.left < l.quantity && (
+                      <span className="ml-2 text-label text-warn">
+                        {l.left === 0 ? `removed (${l.quantity} ordered)` : `${l.quantity - l.left} of ${l.quantity} removed`}
+                      </span>
+                    )}
+                  </p>
                 ))}
                 <p className="text-label text-muted">
                   Subtotal {money(detail.data.subtotal, o.currency)} · discounts {money(detail.data.discounts, o.currency)} · Shopify id {o.externalId}
@@ -230,11 +300,11 @@ function OrderLine({ o, info, open, toggle }: { o: OrderRow; info: WorkspaceInfo
   )
 }
 
-function Products({ info }: { info: WorkspaceInfo }) {
+function Products({ info, currency, canSetStock }: { info: WorkspaceInfo; currency: string; canSetStock: boolean }) {
   const list = useQuery({ queryKey: ['commerce', info.slug, 'products'], queryFn: () => api<ProductRow[]>(ws(info.slug, '/commerce/products')) })
   if (list.isLoading) return <SkeletonRows rows={4} />
   if (list.error) return <ErrorNote message={(list.error as Error).message} />
-  if (!list.data?.length) return <EmptyState title="No products yet" hint="Products arrive when they are created or edited in the store, or try the sample catalogue." />
+  if (!list.data?.length) return <EmptyState title="No products yet" hint="Products arrive when they are created or edited in the store; Sync reads the whole catalogue, or try the sample catalogue." />
   return (
     <div className="grid gap-3 md:grid-cols-2">
       {list.data.map(p => (
@@ -242,20 +312,65 @@ function Products({ info }: { info: WorkspaceInfo }) {
           <p className="flex flex-wrap items-center gap-2">
             <span className={`font-medium ${p.deleted ? 'line-through' : ''}`}>{p.title}</span>
             <Chip tone={p.deleted ? 'bad' : p.status === 'active' ? 'ok' : 'neutral'}>{p.deleted ? 'Deleted in store' : words(p.status)}</Chip>
-            <Chip tone={p.stock <= 10 ? 'warn' : 'neutral'}>{p.stock} in stock</Chip>
+            <Chip>{p.stock} in stock</Chip>
+            {p.sample && <Chip>Sample</Chip>}
           </p>
           {(p.productType || p.tags.length > 0) && <p className="mt-1 text-label text-muted">{[p.productType, ...p.tags].filter(Boolean).join(' · ')}</p>}
           <ul className="mt-2 space-y-1 text-sm">
-            {p.variants.map((v, i) => (
-              <li key={i} className="flex justify-between gap-2">
-                <span>{v.title} {v.sku && <span className="text-label text-muted">{v.sku}</span>}</span>
-                <span className="whitespace-nowrap">{money(v.price, info.currency)} · {v.stock ?? '—'}</span>
-              </li>
+            {p.variants.map(v => (
+              <VariantLine key={v.id} v={v} info={info} currency={currency}
+                editable={info.canManage && canSetStock && !p.sample && !p.deleted && v.level !== 'Untracked'} />
             ))}
           </ul>
         </Card>
       ))}
     </div>
+  )
+}
+
+/** Day 18: one variant's price and stock; a manager can set the stock in the store from here. Shopify changes it only if
+ *  the store still has the level shown, so a sale made meanwhile is never overwritten. */
+function VariantLine({ v, info, currency, editable }: { v: VariantRow; info: WorkspaceInfo; currency: string; editable: boolean }) {
+  const qc = useQueryClient()
+  const [editing, setEditing] = useState(false)
+  const [value, setValue] = useState(String(v.stock ?? 0))
+  const [requestId, setRequestId] = useState(() => crypto.randomUUID())
+  const save = useMutation({
+    mutationFn: () => apiSend<VariantRow>('PUT', ws(info.slug, `/commerce/variants/${v.id}/stock`), { quantity: Number(value), requestId }),
+    onSuccess: () => {
+      setEditing(false)
+      setRequestId(crypto.randomUUID())
+      qc.invalidateQueries({ queryKey: ['commerce', info.slug] })
+    },
+  })
+  const error = save.error as ApiError | null
+  return (
+    <li className="space-y-1">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span>{v.title} {v.sku && <span className="text-label text-muted">{v.sku}</span>}</span>
+        <span className="flex items-center gap-2 whitespace-nowrap">
+          {money(v.price, currency)}
+          <Chip tone={levelTone(v.level)}>{levelLabel(v)}</Chip>
+          {editable && !editing && (
+            <button className="text-label font-medium text-brand hover:underline" onClick={() => { setValue(String(v.stock ?? 0)); setEditing(true) }}>
+              Set
+            </button>
+          )}
+        </span>
+      </div>
+      {editing && (
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <label className="sr-only" htmlFor={`stock-${v.id}`}>New stock for {v.title}</label>
+          <input id={`stock-${v.id}`} className={`${fieldClass} w-24`} type="number" min={0} max={1000000} value={value}
+            onChange={e => setValue(e.target.value)} />
+          <Button disabled={save.isPending || value === '' || Number(value) === v.stock} onClick={() => save.mutate()}>
+            {save.isPending ? 'Saving…' : 'Save to Shopify'}
+          </Button>
+          <Button variant="quiet" onClick={() => { setEditing(false); save.reset() }}>Cancel</Button>
+        </div>
+      )}
+      {error && <ErrorNote message={error.message} details={error.details} />}
+    </li>
   )
 }
 

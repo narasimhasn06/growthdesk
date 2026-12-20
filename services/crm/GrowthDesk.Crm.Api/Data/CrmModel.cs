@@ -91,6 +91,15 @@ public sealed class Workspace
     // are refused; the signing secret lives in configuration (Shopify:Stores:{slug}:WebhookSecret), not the database.
     public string ShopDomain { get; set; } = "";
     public DateTime? CommerceSetUpAt { get; set; }
+    // Day 18: what the Admin API says about the store (filled by Sync), and the stock level that counts as low.
+    // ShopCurrency is the store's own currency; prices and the store's totals are shown in it.
+    public string ShopName { get; set; } = "";
+    public string ShopCurrency { get; set; } = "";
+    public long? ShopLocationId { get; set; }       // the location GrowthDesk sets stock at (the first active one)
+    public string ShopLocationName { get; set; } = "";
+    public int ShopLocations { get; set; }          // active locations in the store
+    public DateTime? ShopSyncedAt { get; set; }
+    public int LowStockAt { get; set; } = 10;       // a variant with this many or fewer is low on stock
 }
 
 public sealed class WorkspaceMember : IWorkspaceOwned

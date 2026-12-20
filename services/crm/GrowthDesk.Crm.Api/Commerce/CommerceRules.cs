@@ -29,17 +29,38 @@ public static partial class CommerceRules
     [
         "orders/create", "orders/updated", "orders/paid", "orders/cancelled", "orders/fulfilled", "orders/partially_fulfilled",
         "refunds/create", "products/create", "products/update", "products/delete", "customers/create", "customers/update",
+        "inventory_levels/update",   // Day 18
     ];
 
     /// The topics to subscribe to in the Shopify admin (the others arrive as part of these).
     public static readonly string[] SubscribeTo =
-        ["orders/create", "orders/updated", "refunds/create", "products/create", "products/update", "products/delete", "customers/create", "customers/update"];
+        ["orders/create", "orders/updated", "refunds/create", "products/create", "products/update", "products/delete", "customers/create", "customers/update",
+         "inventory_levels/update"];
 
     public static bool Handles(string topic) => Topics.Contains(topic);
 
     /// The configuration key that holds a workspace's store signing secret: Shopify:Stores:{slug}:WebhookSecret.
     public static string SecretKey(string slug) => $"Shopify:Stores:{slug}:WebhookSecret";
     public static string DomainKey(string slug) => $"Shopify:Stores:{slug}:Domain";
+
+    /// Day 18: the Admin API. A Dev Dashboard app's client id and secret (exchanged for a 24-hour token), or a fixed
+    /// token from an older admin-made app. Configuration only, never the database.
+    public static string ClientIdKey(string slug) => $"Shopify:Stores:{slug}:ClientId";
+    public static string ClientSecretKey(string slug) => $"Shopify:Stores:{slug}:ClientSecret";
+    public static string AdminTokenKey(string slug) => $"Shopify:Stores:{slug}:AdminToken";
+
+    /// Day 18: how a variant's stock reads against the workspace's low-stock level.
+    public static StockLevel Stock(int? quantity, int lowAt) => quantity switch
+    {
+        null => StockLevel.Untracked,
+        <= 0 => StockLevel.Out,
+        var q when q <= lowAt => StockLevel.Low,
+        _ => StockLevel.Ok,
+    };
+
+    /// Day 18: a stock level to set from GrowthDesk: a whole number, 0 to 1,000,000.
+    public const int MaxStock = 1_000_000;
+    public static bool StockValid(int? quantity) => quantity is >= 0 and <= MaxStock;
 
     /// Shopify signs the raw body with HMAC-SHA256 and the store's (or app's) secret, base64-encoded.
     /// Compared in constant time; no secret, no header or a malformed header is never valid.
@@ -105,6 +126,8 @@ public static partial class CommerceRules
     public static string Cut(string? text, int max) =>
         string.IsNullOrEmpty(text) ? "" : text.Length <= max ? text : text[..(max - 1)] + "…";
 }
+
+public enum StockLevel { Untracked, Out, Low, Ok }
 
 /// Thrown by a step that can't be applied yet but will be later (a refund before its order): the delivery is retried.
 public sealed class CommerceNotReadyException(string message) : Exception(message);

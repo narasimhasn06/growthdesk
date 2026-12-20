@@ -1,9 +1,19 @@
-// Day 17: the Shopify webhook pipeline. Mirrors services/crm/GrowthDesk.Crm.Api/Endpoints/CommerceEndpoints.cs.
+// Day 17: the Shopify webhook pipeline; Day 18: the Admin API (sync, stock).
+// Mirrors services/crm/GrowthDesk.Crm.Api/Endpoints/CommerceEndpoints.cs.
+
+export type CurrencyTotal = { currency: string; net: number; orders: number }
 
 export type CommerceOverview = {
   shopDomain: string; secretSet: boolean; hookPath: string; publicBaseUrl: string; topics: string[]
-  orders: number; ordersLast30Days: number; revenueLast30Days: number; currency: string; products: number; customers: number
+  orders: number; ordersLast30Days: number; netLast30Days: CurrencyTotal[]; currency: string; products: number; customers: number
   pending: number; failed: number; dead: number; lastEventAt: string | null
+  adminApi: boolean; shopName: string; shopCurrency: string; locationName: string; locations: number; syncedAt: string | null
+  lowStockAt: number; lowStock: number
+}
+
+export type SyncResult = {
+  shopName: string; currency: string; location: string | null; locations: number
+  added: number; updated: number; variants: number; pages: number; capped: boolean
 }
 
 export type EventStatus = 'Pending' | 'Done' | 'Skipped' | 'Failed' | 'Dead'
@@ -22,14 +32,22 @@ export type OrderRow = {
 }
 export type OrderDetail = {
   order: OrderRow; subtotal: number; discounts: number
-  lines: { title: string; sku: string | null; quantity: number; price: number }[]
+  lines: { title: string; sku: string | null; quantity: number; left: number; price: number }[]
 }
+
+export type StockLevel = 'Untracked' | 'Out' | 'Low' | 'Ok'
+export type VariantRow = { id: string; title: string; sku: string | null; price: number; stock: number | null; level: StockLevel }
 
 export type ProductRow = {
   id: string; externalId: number; title: string; status: string; vendor: string | null; productType: string | null
-  tags: string[]; deleted: boolean; stock: number; shopUpdatedAt: string | null
-  variants: { title: string; sku: string | null; price: number; stock: number | null }[]
+  tags: string[]; deleted: boolean; stock: number; shopUpdatedAt: string | null; sample: boolean
+  variants: VariantRow[]
 }
+
+export const levelLabel = (v: VariantRow) =>
+  v.level === 'Out' ? 'Out of stock' : v.level === 'Low' ? `Low: ${v.stock}` : v.level === 'Untracked' ? 'Not tracked' : `${v.stock} in stock`
+
+export const levelTone = (l: StockLevel) => (l === 'Out' ? 'bad' : l === 'Low' ? 'warn' : 'neutral')
 
 export type SampleKind = 'catalog' | 'order' | 'duplicate' | 'refund-first' | 'older-update' | 'unknown'
 export type SampleSent = { label: string; result: { outcome: string; eventId: string | null; note: string | null } }

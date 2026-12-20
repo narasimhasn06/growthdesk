@@ -5,7 +5,8 @@ namespace GrowthDesk.Crm.Api.Commerce;
 
 public sealed record ShopifyCustomer(long? Id, string? Email, string? FirstName, string? LastName, string? Phone,
     string? EmailConsent, DateTime? EmailConsentAt, string? SmsConsent, DateTime? SmsConsentAt);
-public sealed record ShopifyLine(long Id, long? ProductId, long? VariantId, string? Sku, string Title, int Quantity, decimal Price);
+public sealed record ShopifyLine(long Id, long? ProductId, long? VariantId, string? Sku, string Title, int Quantity, decimal Price,
+    int? CurrentQuantity = null);
 public sealed record ShopifyRefund(long Id, long OrderId, decimal Amount);
 public sealed record ShopifyOrder(long Id, string Name, string? Email, string? Phone, string Currency, decimal Subtotal, decimal Discounts,
     decimal Total, string FinancialStatus, string? FulfillmentStatus, DateTime? CancelledAt, DateTime PlacedAt, DateTime? UpdatedAt, bool Test,
@@ -13,6 +14,8 @@ public sealed record ShopifyOrder(long Id, string Name, string? Email, string? P
 public sealed record ShopifyVariant(long Id, string Title, string? Sku, decimal Price, int? InventoryQuantity, long? InventoryItemId);
 public sealed record ShopifyProduct(long Id, string Title, string? Handle, string? Vendor, string? ProductType, string Status,
     IReadOnlyList<string> Tags, DateTime? UpdatedAt, IReadOnlyList<ShopifyVariant> Variants);
+/// Day 18: inventory_levels/update - the available stock of one inventory item at one location.
+public sealed record ShopifyInventoryLevel(long InventoryItemId, long? LocationId, int? Available, DateTime? UpdatedAt);
 
 /// Day 17: reads Shopify's webhook payloads (the REST resource shapes: snake_case, money as strings, ids as numbers).
 /// Missing optional fields read as null or zero; a payload without its id is refused, so the delivery shows as Failed.
@@ -23,7 +26,8 @@ public static class ShopifyPayloads
         var id = Id(o);
         var lines = Array(o, "line_items").Select(l => new ShopifyLine(
             Long(l, "id") ?? 0, Long(l, "product_id"), Long(l, "variant_id"), Str(l, "sku"), Str(l, "title") ?? Str(l, "name") ?? "Item",
-            (int)(Long(l, "quantity") ?? 0), Money(l, "price"))).ToList();
+            (int)(Long(l, "quantity") ?? 0), Money(l, "price"),
+            Long(l, "current_quantity") is { } left ? (int)Math.Max(0, left) : null)).ToList();
         var refunds = Array(o, "refunds").Select(r => Refund(r, id)).ToList();
         var codes = Array(o, "discount_codes").Select(d => Str(d, "code")).OfType<string>().Where(c => c.Length > 0).ToList();
         var placed = Time(o, "created_at") ?? Time(o, "processed_at") ?? DateTime.UtcNow;
@@ -50,6 +54,12 @@ public static class ShopifyPayloads
         return new ShopifyProduct(Id(p), Str(p, "title") ?? "Untitled product", Str(p, "handle"), Str(p, "vendor"), Str(p, "product_type"),
             (Str(p, "status") ?? "active").ToLowerInvariant(), Tags(p), Time(p, "updated_at"), variants);
     }
+
+    /// Day 18: { "inventory_item_id": 1, "location_id": 2, "available": 7, "updated_at": "..." }. "available" is null when
+    /// the item isn't tracked.
+    public static ShopifyInventoryLevel InventoryLevel(JsonElement e) => new(
+        Long(e, "inventory_item_id") ?? throw new JsonException("The payload has no inventory_item_id."),
+        Long(e, "location_id"), Long(e, "available") is { } a ? (int)a : null, Time(e, "updated_at"));
 
     public static ShopifyCustomer Customer(JsonElement c)
     {

@@ -8,21 +8,28 @@ using Microsoft.EntityFrameworkCore;
 
 namespace GrowthDesk.Crm.Api.Endpoints;
 
+/// Day 18: the store's totals per currency, the store's own currency first. A store's orders come in its currency;
+/// samples sent before a sync, or another store's orders, may be in another one, and are never added together.
+public sealed record CurrencyTotal(string Currency, decimal Net, int Orders);
 public sealed record CommerceOverview(string ShopDomain, bool SecretSet, string HookPath, string PublicBaseUrl, IReadOnlyList<string> Topics,
-    int Orders, int OrdersLast30Days, decimal RevenueLast30Days, string Currency, int Products, int Customers, int Pending, int Failed, int Dead,
-    DateTime? LastEventAt);
+    int Orders, int OrdersLast30Days, IReadOnlyList<CurrencyTotal> NetLast30Days, string Currency, int Products, int Customers, int Pending,
+    int Failed, int Dead, DateTime? LastEventAt,
+    // Day 18: the Admin API and stock
+    bool AdminApi, string ShopName, string ShopCurrency, string LocationName, int Locations, DateTime? SyncedAt, int LowStockAt, int LowStock);
 public sealed record CommerceStoreBody(string? ShopDomain);
+public sealed record StockBody(int? Quantity, string? RequestId);
+public sealed record StockAlertBody(int? LowStockAt);
 public sealed record CommerceEventRow(Guid Id, string Topic, string Status, int Attempts, DateTime ReceivedAt, DateTime? TriggeredAt,
     DateTime? ProcessedAt, DateTime? NextAttemptAt, string? Note, string? ResourceId, bool Test, bool Sample, string DeliveryId);
 public sealed record CommerceEventDetail(CommerceEventRow Event, string? EventId, string Shop, string Payload);
 public sealed record OrderRow(Guid Id, long ExternalId, string Name, Guid? ContactId, string? Customer, string? Email, decimal Total,
     decimal Refunded, string Currency, string FinancialStatus, string? FulfillmentStatus, bool Cancelled, int Items,
     IReadOnlyList<string> DiscountCodes, DateTime PlacedAt, bool Test);
-public sealed record OrderLineRow(string Title, string? Sku, int Quantity, decimal Price);
+public sealed record OrderLineRow(string Title, string? Sku, int Quantity, int Left, decimal Price);   // Left: Day 18, after refunds
 public sealed record OrderDetail(OrderRow Order, decimal Subtotal, decimal Discounts, IReadOnlyList<OrderLineRow> Lines);
-public sealed record VariantRow(string Title, string? Sku, decimal Price, int? Stock);
+public sealed record VariantRow(Guid Id, string Title, string? Sku, decimal Price, int? Stock, string Level);
 public sealed record ProductRow(Guid Id, long ExternalId, string Title, string Status, string? Vendor, string? ProductType,
-    IReadOnlyList<string> Tags, bool Deleted, int Stock, IReadOnlyList<VariantRow> Variants, DateTime? ShopUpdatedAt);
+    IReadOnlyList<string> Tags, bool Deleted, int Stock, IReadOnlyList<VariantRow> Variants, DateTime? ShopUpdatedAt, bool Sample);
 public sealed record SampleBody(string? Kind);
 public sealed record SampleSent(string Label, ReceiveResult Result);
 
@@ -48,6 +55,10 @@ public static class CommerceEndpoints
         w.MapGet("/commerce/orders/{id:guid}", Order);
         w.MapGet("/commerce/products", Products);
         w.MapPost("/commerce/samples", Samples);
+        // Day 18: the Admin API
+        w.MapPost("/commerce/sync", Sync);
+        w.MapPut("/commerce/variants/{id:guid}/stock", SetStock);
+        w.MapPut("/commerce/stock-alert", SaveStockAlert);
     }
 
     // ---- Shopify ----
@@ -105,27 +116,43 @@ public static class CommerceEndpoints
 
     // ---- the team ----
 
-    private static async Task<IResult> Overview(CrmDb db, WorkspaceAccess access, IConfiguration config, TimeProvider clock, CancellationToken ct)
+    private static async Task<IResult> Overview(CrmDb db, WorkspaceAccess access, IConfiguration config, TimeProvider clock, IShopifyAdmin admin,
+        CancellationToken ct)
     {
         var ws = await db.Workspaces.AsNoTracking().SingleAsync(w => w.Id == access.WorkspaceId, ct);
         var since = clock.GetUtcNow().UtcDateTime.AddDays(-30);
         var recent = db.Orders.AsNoTracking().Where(o => o.PlacedAt >= since && o.CancelledAt == null);
+        var currency = StoreCurrency(ws);
+        var net = (await recent.GroupBy(o => o.Currency)
+                .Select(g => new { Currency = g.Key, Net = g.Sum(o => o.Total - o.Refunded), Orders = g.Count() }).ToListAsync(ct))
+            .OrderByDescending(x => x.Currency == currency).ThenByDescending(x => x.Orders)
+            .Select(x => new CurrencyTotal(x.Currency, x.Net, x.Orders)).ToList();
+        var lowAt = ws.LowStockAt;
+        var lowStock = await db.ProductVariants.AsNoTracking()
+            .Where(v => v.InventoryQuantity != null && v.InventoryQuantity <= lowAt && db.Products.Any(p => p.Id == v.ProductId && p.DeletedAt == null))
+            .CountAsync(ct);
         var counts = await db.CommerceEvents.AsNoTracking()
             .Where(e => e.Status == CommerceEventStatus.Pending || e.Status == CommerceEventStatus.Failed || e.Status == CommerceEventStatus.Dead)
             .GroupBy(e => e.Status).Select(g => new { g.Key, N = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.N, ct);
         return Results.Ok(new CommerceOverview(
             ws.ShopDomain, !string.IsNullOrEmpty(config[CommerceRules.SecretKey(ws.Slug)]), $"{CommerceRules.HookPrefix}/{ws.Slug}",
             (config["Commerce:PublicBaseUrl"] ?? "").TrimEnd('/'), CommerceRules.SubscribeTo,
-            await db.Orders.CountAsync(ct), await recent.CountAsync(ct), await recent.SumAsync(o => (decimal?)(o.Total - o.Refunded), ct) ?? 0m,
-            ws.Currency, await db.Products.CountAsync(p => p.DeletedAt == null, ct),
+            await db.Orders.CountAsync(ct), await recent.CountAsync(ct), net,
+            currency, await db.Products.CountAsync(p => p.DeletedAt == null, ct),
             await db.Orders.Where(o => o.ContactId != null).Select(o => o.ContactId).Distinct().CountAsync(ct),
             counts.GetValueOrDefault(CommerceEventStatus.Pending), counts.GetValueOrDefault(CommerceEventStatus.Failed),
             counts.GetValueOrDefault(CommerceEventStatus.Dead),
-            await db.CommerceEvents.MaxAsync(e => (DateTime?)e.ReceivedAt, ct)));
+            await db.CommerceEvents.MaxAsync(e => (DateTime?)e.ReceivedAt, ct),
+            admin.Configured(ws.Slug), ws.ShopName, ws.ShopCurrency, ws.ShopLocationName, ws.ShopLocations, ws.ShopSyncedAt, ws.LowStockAt,
+            lowStock));
     }
 
+    /// Prices and the store's totals are shown in the store's own currency once a sync has read it; before that, the
+    /// workspace's.
+    private static string StoreCurrency(Workspace ws) => ws.ShopCurrency.Length == 3 ? ws.ShopCurrency : ws.Currency;
+
     private static async Task<IResult> SaveStore(CommerceStoreBody req, CrmDb db, WorkspaceAccess access, IConfiguration config,
-        TimeProvider clock, IAuditLog audit, CancellationToken ct)
+        TimeProvider clock, IShopifyAdmin admin, IAuditLog audit, CancellationToken ct)
     {
         if (!access.CanManage) return CrmResults.Forbidden("Only a workspace manager can connect a store.");
         string domain;
@@ -135,10 +162,18 @@ public static class CommerceEndpoints
         if (domain.Length > 0 && await db.Workspaces.AnyAsync(w => w.ShopDomain == domain && w.Id != access.WorkspaceId, ct))
             return CrmResults.Conflict("Another workspace is connected to this store.");
         var ws = await db.Workspaces.SingleAsync(w => w.Id == access.WorkspaceId, ct);
+        if (ws.ShopDomain != domain)
+        {
+            // Day 18: what the last store's Admin API said belongs to that store
+            ws.ShopName = ws.ShopCurrency = ws.ShopLocationName = "";
+            ws.ShopLocationId = null;
+            ws.ShopLocations = 0;
+            ws.ShopSyncedAt = null;
+        }
         ws.ShopDomain = domain;
         await db.SaveChangesAsync(ct);
         await audit.WriteAsync("Update", "Store", ws.Slug, $"{access.AuditTag} shop={(domain.Length > 0 ? domain : "none")}");
-        return await Overview(db, access, config, clock, ct);
+        return await Overview(db, access, config, clock, admin, ct);
     }
 
     private static async Task<IResult> Events(CrmDb db, string? status, int? take, CancellationToken ct)
@@ -203,7 +238,7 @@ public static class CommerceEndpoints
         if (o is null) return CrmResults.NotFound("Order");
         var row = (await OrderRowsAsync(db, [o], ct)).Single();
         return Results.Ok(new OrderDetail(row, o.Subtotal, o.Discounts,
-            o.Lines.OrderBy(l => l.Title).Select(l => new OrderLineRow(l.Title, l.Sku, l.Quantity, l.Price)).ToList()));
+            o.Lines.OrderBy(l => l.Left == 0).ThenBy(l => l.Title).Select(l => new OrderLineRow(l.Title, l.Sku, l.Quantity, l.Left, l.Price)).ToList()));
     }
 
     /// Customer names come through the contact filter, so a seat sees only its own contacts' names.
@@ -215,17 +250,96 @@ public static class CommerceEndpoints
         return orders.Select(o => new OrderRow(o.Id, o.ExternalId, o.Name,
             o.ContactId is { } cid && names.ContainsKey(cid) ? cid : null,
             o.ContactId is { } c2 && names.TryGetValue(c2, out var n) ? n : null, o.Email, o.Total, o.Refunded, o.Currency, o.FinancialStatus,
-            o.FulfillmentStatus, o.CancelledAt is not null, o.Lines.Sum(l => l.Quantity), o.DiscountCodes, o.PlacedAt, o.Test)).ToList();
+            o.FulfillmentStatus, o.CancelledAt is not null, o.Lines.Sum(l => l.Left), o.DiscountCodes, o.PlacedAt, o.Test)).ToList();
     }
 
-    private static async Task<IResult> Products(CrmDb db, CancellationToken ct)
+    private static async Task<IResult> Products(CrmDb db, WorkspaceAccess access, CancellationToken ct)
     {
+        var lowAt = await db.Workspaces.AsNoTracking().Where(w => w.Id == access.WorkspaceId).Select(w => w.LowStockAt).SingleAsync(ct);
         var products = await db.Products.AsNoTracking().Include(p => p.Variants)
             .OrderBy(p => p.DeletedAt != null).ThenBy(p => p.Title).Take(500).ToListAsync(ct);
         return Results.Ok(products.Select(p => new ProductRow(p.Id, p.ExternalId, p.Title, p.Status, p.Vendor, p.ProductType, p.Tags,
             p.DeletedAt is not null, p.Variants.Sum(v => v.InventoryQuantity ?? 0),
-            p.Variants.OrderBy(v => v.Title).Select(v => new VariantRow(v.Title, v.Sku, v.Price, v.InventoryQuantity)).ToList(),
-            p.ShopUpdatedAt)).ToList());
+            p.Variants.OrderBy(v => v.Title).Select(v => Variant(v, lowAt)).ToList(),
+            p.ShopUpdatedAt, CommerceSamples.IsSampleProduct(p.ExternalId))).ToList());
+    }
+
+    private static VariantRow Variant(ProductVariant v, int lowAt) =>
+        new(v.Id, v.Title, v.Sku, v.Price, v.InventoryQuantity, CommerceRules.Stock(v.InventoryQuantity, lowAt).ToString());
+
+    // ---- Day 18: the Admin API ----
+
+    private const string NoAdminApi =
+        "The store's Admin API isn't set up: add the GrowthDesk app's client id and secret (Shopify:Stores:<workspace>:ClientId and ClientSecret).";
+
+    /// Reads the store's name, currency, locations and whole catalogue through the Admin API.
+    private static async Task<IResult> Sync(CrmDb db, WorkspaceAccess access, IShopifyAdmin admin, CommerceSync sync, IAuditLog audit,
+        CancellationToken ct)
+    {
+        if (!access.CanManage) return CrmResults.Forbidden("Only a workspace manager can sync the store.");
+        var ws = await db.Workspaces.SingleAsync(w => w.Id == access.WorkspaceId, ct);
+        if (ws.ShopDomain.Length == 0) return CrmResults.Conflict("Connect a Shopify store first.");
+        if (!admin.Configured(ws.Slug)) return CrmResults.Conflict(NoAdminApi);
+        SyncResult result;
+        try { result = await sync.RunAsync(ws, ct); }
+        catch (ShopifyAdminException ex) { return Results.Problem(ex.Message, statusCode: StatusCodes.Status502BadGateway); }
+        await audit.WriteAsync("Sync", "Store", ws.Slug,
+            $"{access.AuditTag} {result.Added} added, {result.Updated} updated, {result.Variants} variants{(result.Capped ? ", capped" : "")}");
+        return Results.Ok(result);
+    }
+
+    /// Sets a variant's available stock at the store's location. Shopify changes it only if the store still has the level
+    /// GrowthDesk last saw, so a sale or an edit in the admin since then is never overwritten blindly.
+    private static async Task<IResult> SetStock(Guid id, StockBody req, CrmDb db, WorkspaceAccess access, IShopifyAdmin admin,
+        TimeProvider clock, IAuditLog audit, CancellationToken ct)
+    {
+        if (!access.CanManage) return CrmResults.Forbidden("Only a workspace manager can set stock.");
+        if (!CommerceRules.StockValid(req.Quantity))
+            return CrmResults.Invalid("quantity", $"Use a whole number from 0 to {CommerceRules.MaxStock:N0}.");
+        var ws = await db.Workspaces.AsNoTracking().SingleAsync(w => w.Id == access.WorkspaceId, ct);
+        if (ws.ShopDomain.Length == 0) return CrmResults.Conflict("Connect a Shopify store first.");
+        if (!admin.Configured(ws.Slug)) return CrmResults.Conflict(NoAdminApi);
+        var variant = await db.ProductVariants.FirstOrDefaultAsync(v => v.Id == id, ct);
+        if (variant is null) return CrmResults.NotFound("Variant");
+        var product = await db.Products.AsNoTracking().FirstAsync(p => p.Id == variant.ProductId, ct);
+        if (CommerceSamples.IsSampleProduct(product.ExternalId))
+            return CrmResults.Conflict("Sample products aren't in the store, so there is no stock to set there.");
+        if (product.DeletedAt is not null) return CrmResults.Conflict("This product was deleted in the store.");
+        if (variant.InventoryItemId is null || ws.ShopLocationId is null)
+            return CrmResults.Conflict("GrowthDesk doesn't know this item's inventory or the store's location yet: press Sync first.");
+
+        var quantity = req.Quantity!.Value;
+        var key = Guid.TryParse(req.RequestId, out var given) ? given.ToString() : Guid.NewGuid().ToString();
+        // with one location the level held is that location's, so it guards the change; with several it is a total
+        var changeFrom = ws.ShopLocations <= 1 ? variant.InventoryQuantity : null;
+        StockSetResult result;
+        try
+        {
+            result = await admin.SetStockAsync(ws.Slug, ws.ShopDomain,
+                new StockChange(variant.InventoryItemId.Value, ws.ShopLocationId.Value, quantity, changeFrom, key, $"growthdesk://stock/{key}"), ct);
+        }
+        catch (ShopifyAdminException ex) { return Results.Problem(ex.Message, statusCode: StatusCodes.Status502BadGateway); }
+        if (result.Outcome == StockSetOutcome.Stale) return CrmResults.Conflict(result.Message);
+        if (result.Outcome == StockSetOutcome.Refused) return CrmResults.Invalid("quantity", result.Message);
+
+        var before = variant.InventoryQuantity;
+        variant.InventoryQuantity = quantity;
+        variant.InventoryUpdatedAt = clock.GetUtcNow().UtcDateTime;
+        await db.SaveChangesAsync(ct);
+        await audit.WriteAsync("Update", "Stock", variant.Sku ?? variant.Id.ToString(),
+            $"{access.AuditTag} \"{product.Title}\" {variant.Title}: {before?.ToString() ?? "unknown"} to {quantity} at {ws.ShopLocationName}");
+        return Results.Ok(Variant(variant, ws.LowStockAt));
+    }
+
+    private static async Task<IResult> SaveStockAlert(StockAlertBody req, CrmDb db, WorkspaceAccess access, IAuditLog audit, CancellationToken ct)
+    {
+        if (!access.CanManage) return CrmResults.Forbidden("Only a workspace manager can change the low-stock level.");
+        if (req.LowStockAt is not (>= 0 and <= 10_000)) return CrmResults.Invalid("lowStockAt", "Use a whole number from 0 to 10,000.");
+        var ws = await db.Workspaces.SingleAsync(w => w.Id == access.WorkspaceId, ct);
+        ws.LowStockAt = req.LowStockAt.Value;
+        await db.SaveChangesAsync(ct);
+        await audit.WriteAsync("Update", "StockAlert", ws.Slug, $"{access.AuditTag} low at {ws.LowStockAt}");
+        return Results.Ok(new { ws.LowStockAt });
     }
 
     /// Sends sample deliveries through the pipeline (see CommerceSamples). For a demo, or to try the live site.
@@ -241,7 +355,7 @@ public static class CommerceEndpoints
             return CrmResults.Conflict("Connect a Shopify store first: samples come from the connected store.");
         var shop = ws.ShopDomain;
         var sent = new List<SampleSent>();
-        foreach (var (label, delivery) in CommerceSamples.Build(kind, shop, clock.GetUtcNow().UtcDateTime, Random.Shared))
+        foreach (var (label, delivery) in CommerceSamples.Build(kind, shop, clock.GetUtcNow().UtcDateTime, Random.Shared, StoreCurrency(ws)))
             sent.Add(new SampleSent(label, await inbox.ReceiveAsync(delivery, ct)));
         await audit.WriteAsync("Sample", "CommerceEvent", kind, $"{access.AuditTag} {sent.Count} deliveries");
         return Results.Ok(sent);

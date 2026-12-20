@@ -35,6 +35,8 @@ using Serilog;
 // Day 12: missed-call text-back - calls to the Twilio number ring the team first; a missed one gets an SMS.
 // Day 17: commerce (ADR 0006) - Shopify webhooks checked, stored once per delivery and applied by a worker with
 // retries: orders, refunds, products and customers, with marketing consent as Shopify reports it.
+// Day 18: the Shopify Admin API - sync the store and its catalogue, set stock (guarded against changes made in the store
+// meanwhile), stock webhooks, low-stock levels, and totals kept per currency.
 var builder = WebApplication.CreateBuilder(args);
 builder.AddGrowthDeskLogging<CrmDb>("crm");
 builder.Services.AddScoped<WorkspaceAccess>();
@@ -104,6 +106,10 @@ builder.Services.AddSingleton<CommerceProcessor>();
 builder.Services.AddScoped<CommerceInbox>();
 builder.Services.AddScoped<CommerceHandler>();
 builder.Services.AddHostedService<CommerceWorker>();
+// Day 18: the Shopify Admin API (Commerce/ShopifyAdmin.cs): sync and stock
+builder.Services.AddHttpClient(ShopifyAdminClient.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(30));
+builder.Services.AddSingleton<IShopifyAdmin, ShopifyAdminClient>();
+builder.Services.AddScoped<CommerceSync>();
 
 var app = builder.Build();
 

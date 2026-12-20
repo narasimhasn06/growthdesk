@@ -31,8 +31,13 @@ public static class CommerceSamples
         ("Hannah", "Brooks"), ("Leo", "Martins"),
     ];
 
-    /// The deliveries for one sample kind, in the order they "arrive", each with a line saying what it shows.
-    public static IReadOnlyList<(string Label, CommerceDelivery Delivery)> Build(string kind, string shop, DateTime now, Random rng)
+    /// Day 18: the sample catalogue's products exist only here, not in the store (so their stock can't be set there).
+    public static bool IsSampleProduct(long externalId) => Catalog.Any(p => p.Id == externalId);
+
+    /// The deliveries for one sample kind, in the order they "arrive", each with a line saying what it shows. Orders are in
+    /// the store's currency (Day 18), so the samples add up with the real orders.
+    public static IReadOnlyList<(string Label, CommerceDelivery Delivery)> Build(string kind, string shop, DateTime now, Random rng,
+        string currency = "USD")
     {
         CommerceDelivery D(string topic, JsonObject body, string? deliveryId = null) =>
             new(deliveryId ?? $"sample-{Guid.NewGuid():N}", null, topic, shop, null, false, body.ToJsonString(), Sample: true);
@@ -43,18 +48,18 @@ public static class CommerceSamples
                 return Catalog.Select(p => ($"products/update \"{p.Title}\"", D("products/update", Product(p, now, null)))).ToList();
             case "order":
             {
-                var (order, name) = Order(rng, now);
+                var (order, name) = Order(rng, now, currency);
                 return [($"orders/create {name}", D("orders/create", order))];
             }
             case "duplicate":
             {
-                var (order, name) = Order(rng, now);
+                var (order, name) = Order(rng, now, currency);
                 var id = $"sample-{Guid.NewGuid():N}";
                 return [($"orders/create {name}", D("orders/create", order, id)), ($"the same delivery again", D("orders/create", order, id))];
             }
             case "refund-first":
             {
-                var (order, name) = Order(rng, now);
+                var (order, name) = Order(rng, now, currency);
                 var orderId = order["id"]!.GetValue<long>();
                 var refund = new JsonObject
                 {
@@ -98,7 +103,7 @@ public static class CommerceSamples
         };
     }
 
-    private static (JsonObject Order, string Name) Order(Random rng, DateTime now)
+    private static (JsonObject Order, string Name) Order(Random rng, DateTime now, string currency)
     {
         var (first, last) = People[rng.Next(People.Length)];
         var email = $"{first}.{last}.{rng.Next(100, 999)}@example.com".ToLowerInvariant();
@@ -115,7 +120,7 @@ public static class CommerceSamples
             lines.Add(new JsonObject
             {
                 ["id"] = id + lines.Count + 1, ["product_id"] = p.Id, ["variant_id"] = v.Id, ["sku"] = v.Sku,
-                ["title"] = $"{p.Title} - {v.Title}", ["quantity"] = qty, ["price"] = Money(v.Price),
+                ["title"] = $"{p.Title} - {v.Title}", ["quantity"] = qty, ["current_quantity"] = qty, ["price"] = Money(v.Price),
             });
         }
         var welcome = rng.Next(2) == 0;
@@ -123,7 +128,7 @@ public static class CommerceSamples
         var subscribed = rng.Next(2) == 0;
         var order = new JsonObject
         {
-            ["id"] = id, ["name"] = name, ["email"] = email, ["currency"] = "USD", ["created_at"] = Time(now), ["updated_at"] = Time(now),
+            ["id"] = id, ["name"] = name, ["email"] = email, ["currency"] = currency, ["created_at"] = Time(now), ["updated_at"] = Time(now),
             ["subtotal_price"] = Money(subtotal - discount), ["total_discounts"] = Money(discount), ["total_price"] = Money(subtotal - discount),
             ["financial_status"] = "paid", ["fulfillment_status"] = null, ["cancelled_at"] = null, ["test"] = false,
             ["discount_codes"] = welcome ? new JsonArray(new JsonObject { ["code"] = "WELCOME10", ["amount"] = Money(discount), ["type"] = "percentage" }) : new JsonArray(),

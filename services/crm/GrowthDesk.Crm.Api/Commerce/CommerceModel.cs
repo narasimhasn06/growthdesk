@@ -61,8 +61,9 @@ public sealed class ProductVariant : IWorkspaceOwned
     public string Title { get; set; } = "";
     public string? Sku { get; set; }
     public decimal Price { get; set; }
-    public int? InventoryQuantity { get; set; }     // the store's total; stock by location comes on Day 18
+    public int? InventoryQuantity { get; set; }     // the store's total (one location: that location's available)
     public long? InventoryItemId { get; set; }
+    public DateTime? InventoryUpdatedAt { get; set; }   // Day 18: the store time of the last stock change applied
 }
 
 /// Day 17: an order from the store, linked to the contact it came from (matched by email, then phone, or created).
@@ -102,6 +103,9 @@ public sealed class ShopOrderLine : IWorkspaceOwned
     public long? VariantExternalId { get; set; }
     public string? Sku { get; set; }
     public string Title { get; set; } = "";
-    public int Quantity { get; set; }
+    public int Quantity { get; set; }               // as ordered
+    public int? CurrentQuantity { get; set; }       // Day 18: what is left after refunds and edits; null = same as Quantity
     public decimal Price { get; set; }
+
+    public int Left => CurrentQuantity ?? Quantity;
 }

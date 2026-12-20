@@ -93,6 +93,11 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
             // Day 17: one store, one workspace
             e.Property(x => x.ShopDomain).HasMaxLength(120).HasDefaultValue("");
             e.HasIndex(x => x.ShopDomain).IsUnique().HasFilter("\"ShopDomain\" <> ''");
+            // Day 18: the store as the Admin API describes it, and the low-stock level
+            e.Property(x => x.ShopName).HasMaxLength(120).HasDefaultValue("");
+            e.Property(x => x.ShopCurrency).HasMaxLength(3).HasDefaultValue("");
+            e.Property(x => x.ShopLocationName).HasMaxLength(120).HasDefaultValue("");
+            e.Property(x => x.LowStockAt).HasDefaultValue(10);
         });
 
         b.Entity<WorkspaceMember>(e =>
@@ -514,6 +519,7 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
             e.ToTable("product_variants");
             e.HasIndex(x => new { x.WorkspaceId, x.ExternalId }).IsUnique();
             e.HasIndex(x => new { x.WorkspaceId, x.Sku });
+            e.HasIndex(x => new { x.WorkspaceId, x.InventoryItemId });   // Day 18: inventory_levels/update finds its variant
             e.Property(x => x.Title).HasMaxLength(255);
             e.Property(x => x.Sku).HasMaxLength(100);
             e.Property(x => x.Price).HasPrecision(12, 2);
