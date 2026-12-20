@@ -59,6 +59,14 @@ services:
       Shopify__Stores__northpaw__ClientSecret: ${SHOPIFY_CLIENT_SECRET:-}
       Shopify__Stores__northpaw__AdminToken: ${SHOPIFY_ADMIN_API_TOKEN:-}
       Commerce__PublicBaseUrl: ${PUBLIC_WEBHOOK_BASE_URL:-}
+      # Day 22: Northpaw's Razorpay test account. The key id and secret create payment links; the webhook secret checks
+      # /api/hooks/razorpay/northpaw (Razorpay Dashboard > Accounts & Settings > Webhooks). Empty = links off / webhooks refused.
+      Razorpay__Accounts__northpaw__KeyId: ${RAZORPAY_KEY_ID:-}
+      Razorpay__Accounts__northpaw__KeySecret: ${RAZORPAY_KEY_SECRET:-}
+      Razorpay__Accounts__northpaw__WebhookSecret: ${RAZORPAY_WEBHOOK_SECRET:-}
+      # Day 22: the access provider. A URL here gets every grant and revoke as signed JSON (Zapier, Make, n8n); empty = GrowthDesk only.
+      Access__Workspaces__northpaw__WebhookUrl: ${ACCESS_WEBHOOK_URL:-}
+      Access__Workspaces__northpaw__WebhookSecret: ${ACCESS_WEBHOOK_SECRET:-}
     depends_on: { postgres: { condition: service_healthy } }
 
   messaging-api:

@@ -1,4 +1,5 @@
 using GrowthDesk.Crm.Api.Commerce;
+using GrowthDesk.Crm.Api.Payments;
 using GrowthDesk.Shared.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -45,6 +46,9 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
     public DbSet<Commission> Commissions => Set<Commission>();
     public DbSet<WholesaleAccount> WholesaleAccounts => Set<WholesaleAccount>();
     public DbSet<DiscountSuggestion> DiscountSuggestions => Set<DiscountSuggestion>();   // Day 21: AI discount suggestions
+    public DbSet<AccessOffer> AccessOffers => Set<AccessOffer>();   // Day 22: what a payment gives access to
+    public DbSet<PaymentRecord> Payments => Set<PaymentRecord>();   // Day 22: Razorpay payment links and what became of them
+    public DbSet<AccessGrant> AccessGrants => Set<AccessGrant>();   // Day 22: access a payment gave, revoked on a full refund
 
     // Read by the query filters at query time (EF parameterises DbContext properties).
     public Guid CurrentWorkspaceId => access.WorkspaceId;
@@ -646,6 +650,60 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
             e.Property(x => x.Notes).HasMaxLength(500);
             e.HasOne<Contact>().WithMany().HasForeignKey(x => x.ContactId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<SalesRep>().WithMany().HasForeignKey(x => x.RepId).OnDelete(DeleteBehavior.SetNull);
+            e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
+        });
+
+        // Day 22: payments and access. A payment link (LinkId) and a Razorpay payment (PaymentId) each belong to one record, and a
+        // record has at most one grant: the business-level duplicate check behind the queue's event-id check.
+        b.Entity<AccessOffer>(e =>
+        {
+            e.ToTable("access_offers");
+            e.HasIndex(x => new { x.WorkspaceId, x.Name }).IsUnique();
+            e.Property(x => x.Name).HasMaxLength(120);
+            e.Property(x => x.Description).HasMaxLength(500);
+            e.Property(x => x.Currency).HasMaxLength(3);
+            e.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
+        });
+        b.Entity<PaymentRecord>(e =>
+        {
+            e.ToTable("payments");
+            e.HasIndex(x => new { x.WorkspaceId, x.LinkId }).IsUnique().HasFilter("\"LinkId\" IS NOT NULL");
+            e.HasIndex(x => new { x.WorkspaceId, x.PaymentId }).IsUnique().HasFilter("\"PaymentId\" IS NOT NULL");
+            e.HasIndex(x => new { x.WorkspaceId, x.CreatedAt });
+            e.Property(x => x.OfferName).HasMaxLength(120);
+            e.Property(x => x.Name).HasMaxLength(120);
+            e.Property(x => x.Email).HasMaxLength(256);
+            e.Property(x => x.Phone).HasMaxLength(32);
+            e.Property(x => x.Currency).HasMaxLength(3);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
+            e.Property(x => x.LinkId).HasMaxLength(40);
+            e.Property(x => x.LinkUrl).HasMaxLength(200);
+            e.Property(x => x.PaymentId).HasMaxLength(40);
+            e.Property(x => x.Method).HasMaxLength(20);
+            e.Property(x => x.LastError).HasMaxLength(300);
+            e.Property(x => x.CreatedBy).HasMaxLength(256);
+            e.HasOne<AccessOffer>().WithMany().HasForeignKey(x => x.OfferId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
+        });
+        b.Entity<AccessGrant>(e =>
+        {
+            e.ToTable("access_grants");
+            e.HasIndex(x => x.PaymentId).IsUnique().HasFilter("\"PaymentId\" IS NOT NULL");
+            e.HasIndex(x => new { x.WorkspaceId, x.Status, x.OfferId });
+            e.Property(x => x.OfferName).HasMaxLength(120);
+            e.Property(x => x.Name).HasMaxLength(120);
+            e.Property(x => x.Email).HasMaxLength(256);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(10);
+            e.Property(x => x.RevokedReason).HasMaxLength(200);
+            e.Property(x => x.RevokedBy).HasMaxLength(256);
+            e.Property(x => x.Provider).HasMaxLength(120);
+            e.Property(x => x.ProviderState).HasMaxLength(10);
+            e.Property(x => x.ProviderNote).HasMaxLength(300);
+            e.HasOne<AccessOffer>().WithMany().HasForeignKey(x => x.OfferId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<PaymentRecord>().WithMany().HasForeignKey(x => x.PaymentId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
             e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
         });
 

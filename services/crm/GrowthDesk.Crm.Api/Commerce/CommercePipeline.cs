@@ -4,8 +4,9 @@ using Npgsql;
 
 namespace GrowthDesk.Crm.Api.Commerce;
 
+/// Day 22: Source says whose webhook it is (Shopify or Razorpay); the duplicate check and the handler go by it.
 public sealed record CommerceDelivery(string DeliveryId, string? EventId, string Topic, string Shop, DateTime? TriggeredAt, bool Test,
-    string Body, bool Sample = false);
+    string Body, bool Sample = false, string Source = CommerceRules.Shopify);
 public sealed record ReceiveResult(string Outcome, Guid? EventId, string? Note = null);
 public sealed record CommerceRunResult(int Done, int Skipped, int Failed, int Dead)
 {
@@ -20,19 +21,20 @@ public sealed class CommerceInbox(CrmDb db, TimeProvider clock, CommerceSignal s
     public async Task<ReceiveResult> ReceiveAsync(CommerceDelivery d, CancellationToken ct)
     {
         var existing = await db.CommerceEvents.AsNoTracking()
-            .Where(e => e.Source == CommerceRules.Shopify && e.DeliveryId == d.DeliveryId).Select(e => (Guid?)e.Id).FirstOrDefaultAsync(ct);
+            .Where(e => e.Source == d.Source && e.DeliveryId == d.DeliveryId).Select(e => (Guid?)e.Id).FirstOrDefaultAsync(ct);
         if (existing is not null) return new ReceiveResult("Duplicate", existing, "This delivery arrived before; it was not stored again.");
 
         var now = clock.GetUtcNow().UtcDateTime;
-        var handled = CommerceRules.Handles(d.Topic);
+        var handled = d.Source == Payments.PaymentRules.Razorpay ? Payments.PaymentRules.Handles(d.Topic) : CommerceRules.Handles(d.Topic);
         var ev = new CommerceEvent
         {
+            Source = d.Source,
             DeliveryId = CommerceRules.Cut(d.DeliveryId, 100), EventId = d.EventId is null ? null : CommerceRules.Cut(d.EventId, 100),
-            Topic = CommerceRules.Cut(d.Topic, 60), Shop = CommerceRules.Cut(d.Shop, 120), ResourceId = CommerceRules.ResourceId(d.Body) is { } r
+            Topic = CommerceRules.Cut(d.Topic, 60), Shop = CommerceRules.Cut(d.Shop, 120), ResourceId = (d.Source == Payments.PaymentRules.Razorpay ? d.EventId : CommerceRules.ResourceId(d.Body)) is { } r
                 ? CommerceRules.Cut(r, 40) : null,
             Test = d.Test, Sample = d.Sample, TriggeredAt = d.TriggeredAt, ReceivedAt = now, Payload = d.Body,
             Status = handled ? CommerceEventStatus.Pending : CommerceEventStatus.Skipped, NextAttemptAt = now,
-            ProcessedAt = handled ? null : now, Note = handled ? null : $"GrowthDesk doesn't use {d.Topic} events.",
+            ProcessedAt = handled ? null : now, Note = handled ? null : $"GrowthDesk doesn't use {d.Source} {d.Topic} events.",
         };
         db.CommerceEvents.Add(ev);
         try
@@ -113,7 +115,9 @@ public sealed class CommerceProcessor(IServiceScopeFactory scopes, ILogger<Comme
         try
         {
             // the delivery's changes and its new status are saved together
-            var applied = await sp.GetRequiredService<CommerceHandler>().ApplyAsync(ws, ev, ct);
+            var applied = ev.Source == Payments.PaymentRules.Razorpay
+                ? await sp.GetRequiredService<Payments.PaymentHandler>().ApplyAsync(ws, ev, ct)   // Day 22
+                : await sp.GetRequiredService<CommerceHandler>().ApplyAsync(ws, ev, ct);
             ev.Attempts++;
             ev.Status = applied.Skipped ? CommerceEventStatus.Skipped : CommerceEventStatus.Done;
             ev.Note = CommerceRules.Cut(applied.Note, 500);

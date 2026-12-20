@@ -3,6 +3,7 @@ using System.Security.Claims;
 using System.Text;
 using GrowthDesk.Crm.Api.Commerce;
 using GrowthDesk.Crm.Api.Data;
+using GrowthDesk.Crm.Api.Payments;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -24,12 +25,22 @@ public sealed class CrmFactory : WebApplicationFactory<Program>
     public const string VoiceAgentId = "agent_testharbourline13";             // Day 13: Harbourline's voice agent
     public const string WebhookSecret = "wsec_test_only_post_call_secret";    // Day 14: ElevenLabs' post-call webhook
     public const string ShopifySecret = "shpss_test_only_northpaw_secret";    // Day 17: Northpaw's store signing secret
+    public const string RazorpaySecret = "rzp_whsec_test_only_northpaw";      // Day 22: Northpaw's Razorpay webhook secret
 
     /// Day 18: the Shopify Admin API, faked for every host the tests start (Sync and stock never reach Shopify).
     public FakeShopifyAdmin Shopify { get; } = new();
 
+    /// Day 22: the Razorpay API and the access provider, faked for every host the tests start.
+    public FakeRazorpay Razorpay { get; } = new();
+    public FakeAccessProvider Access { get; } = new();
+
     protected override void ConfigureWebHost(IWebHostBuilder builder) =>
-        builder.ConfigureTestServices(s => s.AddSingleton<IShopifyAdmin>(Shopify));
+        builder.ConfigureTestServices(s =>
+        {
+            s.AddSingleton<IShopifyAdmin>(Shopify);
+            s.AddSingleton<IRazorpay>(Razorpay);
+            s.AddSingleton<IAccessProvider>(Access);
+        });
 
     private static readonly object QueueLock = new();
     private static bool _queueCleared;
@@ -68,6 +79,7 @@ public sealed class CrmFactory : WebApplicationFactory<Program>
         Environment.SetEnvironmentVariable("Commerce__PollSeconds", "0");   // Day 17: tests run commerce passes themselves
         Environment.SetEnvironmentVariable("Wholesale__PollSeconds", "0");  // Day 20: tests run reorder checks themselves
         Environment.SetEnvironmentVariable("Discounts__PollSeconds", "0");  // Day 21: tests look for suggestions themselves
+        Environment.SetEnvironmentVariable("Razorpay__Accounts__northpaw__WebhookSecret", RazorpaySecret);   // Day 22
         Environment.SetEnvironmentVariable("ConnectionStrings__Crm",
             Environment.GetEnvironmentVariable("TEST_DB")
             ?? throw new InvalidOperationException("Set TEST_DB to a Postgres connection string for growthdesk_test."));

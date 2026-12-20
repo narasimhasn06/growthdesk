@@ -19,6 +19,7 @@ using GrowthDesk.Shared.Logging;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.AI;
 using Serilog;
+using GrowthDesk.Crm.Api.Payments;
 
 // CRM service. Day 3: workspaces (tenants), members and roles, pipelines and stages, contacts and leads.
 // Day 4: lead intake (webhooks, samples, CSV import), E.164 phones, de-duplication, tags, round-robin routing.
@@ -112,6 +113,14 @@ builder.Services.AddSingleton<IShopifyAdmin, ShopifyAdminClient>();
 builder.Services.AddScoped<CommerceSync>();
 builder.Services.AddScoped<LotService>();   // Day 19: lots, the trace and the recall
 builder.Services.AddScoped<WholesaleService>();   // Day 20: reps, commissions, wholesale reorders
+// Day 22: payments and access (Payments/): Razorpay links, its webhooks through the commerce queue, the access provider
+builder.Services.AddHttpClient(RazorpayClient.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(20));
+builder.Services.AddSingleton<IRazorpay, RazorpayClient>();
+builder.Services.AddHttpClient(WebhookAccessProvider.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(10));
+builder.Services.AddSingleton<IAccessProvider, WebhookAccessProvider>();
+builder.Services.AddScoped<AccessKeeper>();
+builder.Services.AddScoped<PaymentHandler>();
+builder.Services.AddScoped<PaymentService>();
 builder.Services.AddHostedService<WholesaleWorker>();
 builder.Services.AddSingleton<DiscountWriter>();      // Day 21: AI discount suggestions
 builder.Services.AddScoped<DiscountService>();
@@ -153,6 +162,7 @@ workspace.MapBookingEndpoints(); // Day 13: bookings and the voice agent's setti
 workspace.MapVoiceCallEndpoints(); // Day 14: call summaries and the call list
 workspace.MapWholesaleEndpoints(); // Day 20: reps, commissions and wholesale accounts
 workspace.MapDiscountEndpoints();  // Day 21: AI discount suggestions
+workspace.MapPaymentEndpoints();   // Day 22: offers, payment links and access
 workspace.MapLotEndpoints();       // Day 19: supplier lots and recalls
 workspace.MapCommerceEndpoints();  // Day 17: the store, orders, products and the webhook log
 app.MapHookEndpoints();   // public: /api/hooks/{ws}, guarded by the source key
@@ -161,6 +171,7 @@ app.MapCallHooks();       // Day 12: /internal/calls/* (Messaging service, Twili
 app.MapVoiceHooks();      // Day 13: public /api/hooks/voice/*, the ElevenLabs agent's tools (X-Voice-Key)
 app.MapPostCallHook();    // Day 14: public /api/hooks/voice/post-call, ElevenLabs' post-call webhook (HMAC signed)
 app.MapShopifyHooks();    // Day 17: public /api/hooks/shopify/{ws}, Shopify's webhooks (HMAC signed with the store's secret)
+app.MapRazorpayHooks();   // Day 22: public /api/hooks/razorpay/{ws}, Razorpay's webhooks (HMAC signed with the webhook secret)
 app.MapInboxHooks();      // Day 6: /internal/inbox/* (Messaging service, shared key) and /api/hooks/{ws}/chat/* (widget)
 
 using (var scope = app.Services.CreateScope())

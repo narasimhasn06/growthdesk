@@ -133,7 +133,7 @@ public static class CommerceEndpoints
         var lowStock = await db.ProductVariants.AsNoTracking()
             .Where(v => v.InventoryQuantity != null && v.InventoryQuantity <= lowAt && db.Products.Any(p => p.Id == v.ProductId && p.DeletedAt == null))
             .CountAsync(ct);
-        var counts = await db.CommerceEvents.AsNoTracking()
+        var counts = await db.CommerceEvents.AsNoTracking().Where(e => e.Source == CommerceRules.Shopify)
             .Where(e => e.Status == CommerceEventStatus.Pending || e.Status == CommerceEventStatus.Failed || e.Status == CommerceEventStatus.Dead)
             .GroupBy(e => e.Status).Select(g => new { g.Key, N = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.N, ct);
         return Results.Ok(new CommerceOverview(
@@ -144,7 +144,7 @@ public static class CommerceEndpoints
             await db.Orders.Where(o => o.ContactId != null).Select(o => o.ContactId).Distinct().CountAsync(ct),
             counts.GetValueOrDefault(CommerceEventStatus.Pending), counts.GetValueOrDefault(CommerceEventStatus.Failed),
             counts.GetValueOrDefault(CommerceEventStatus.Dead),
-            await db.CommerceEvents.MaxAsync(e => (DateTime?)e.ReceivedAt, ct),
+            await db.CommerceEvents.Where(e => e.Source == CommerceRules.Shopify).MaxAsync(e => (DateTime?)e.ReceivedAt, ct),
             admin.Configured(ws.Slug), ws.ShopName, ws.ShopCurrency, ws.ShopLocationName, ws.ShopLocations, ws.ShopSyncedAt, ws.LowStockAt,
             lowStock));
     }
@@ -180,7 +180,7 @@ public static class CommerceEndpoints
 
     private static async Task<IResult> Events(CrmDb db, string? status, int? take, CancellationToken ct)
     {
-        var q = db.CommerceEvents.AsNoTracking();
+        var q = db.CommerceEvents.AsNoTracking().Where(e => e.Source == CommerceRules.Shopify);   // Day 22: Razorpay's are on Payments
         if (!string.IsNullOrEmpty(status))
         {
             if (!Enum.TryParse<CommerceEventStatus>(status, true, out var s) || !Enum.IsDefined(s))
