@@ -44,6 +44,7 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
     public DbSet<SalesRep> SalesReps => Set<SalesRep>();                      // Day 20: reps, commissions, wholesale
     public DbSet<Commission> Commissions => Set<Commission>();
     public DbSet<WholesaleAccount> WholesaleAccounts => Set<WholesaleAccount>();
+    public DbSet<DiscountSuggestion> DiscountSuggestions => Set<DiscountSuggestion>();   // Day 21: AI discount suggestions
 
     // Read by the query filters at query time (EF parameterises DbContext properties).
     public Guid CurrentWorkspaceId => access.WorkspaceId;
@@ -645,6 +646,29 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
             e.Property(x => x.Notes).HasMaxLength(500);
             e.HasOne<Contact>().WithMany().HasForeignKey(x => x.ContactId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<SalesRep>().WithMany().HasForeignKey(x => x.RepId).OnDelete(DeleteBehavior.SetNull);
+            e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
+        });
+
+        b.Entity<DiscountSuggestion>(e =>
+        {
+            e.ToTable("discount_suggestions");
+            e.HasIndex(x => new { x.WorkspaceId, x.Code }).IsUnique();
+            e.HasIndex(x => new { x.WorkspaceId, x.ProductId, x.Status });
+            e.Property(x => x.ProductTitle).HasMaxLength(255);
+            e.Property(x => x.Kind).HasConversion<string>().HasMaxLength(12);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(10);
+            e.Property(x => x.Code).HasMaxLength(40);
+            e.Property(x => x.Reason).HasMaxLength(400);
+            e.Property(x => x.Pitch).HasMaxLength(200);
+            e.Property(x => x.By).HasMaxLength(10);
+            e.Property(x => x.Model).HasMaxLength(80);
+            e.Property(x => x.Note).HasMaxLength(200);
+            e.Property(x => x.AiCostUsd).HasPrecision(12, 6);
+            e.Property(x => x.ReviewedBy).HasMaxLength(120);
+            e.Property(x => x.ReviewNote).HasMaxLength(200);
+            e.Property(x => x.ShopifyDiscountId).HasMaxLength(120);
+            e.HasOne<Product>().WithMany().HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
             e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
         });
     }

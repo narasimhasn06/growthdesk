@@ -2,10 +2,13 @@ using System.Net.Http.Headers;
 using System.Security.Claims;
 using System.Text;
 using GrowthDesk.Crm.Api.Commerce;
+using GrowthDesk.Crm.Api.Data;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 
@@ -28,6 +31,27 @@ public sealed class CrmFactory : WebApplicationFactory<Program>
     protected override void ConfigureWebHost(IWebHostBuilder builder) =>
         builder.ConfigureTestServices(s => s.AddSingleton<IShopifyAdmin>(Shopify));
 
+    private static readonly object QueueLock = new();
+    private static bool _queueCleared;
+
+    /// The approval queue lists the 50 oldest waiting drafts, and the test database keeps every run's drafts, so
+    /// once per run, before any test sends a request, drafts left waiting by earlier runs are marked Superseded.
+    protected override IHost CreateHost(IHostBuilder builder)
+    {
+        var host = base.CreateHost(builder);
+        lock (QueueLock)
+        {
+            if (_queueCleared) return host;
+            using var scope = host.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<CrmDb>();
+            db.ReplyDrafts.IgnoreQueryFilters().Where(d => d.Status == DraftStatus.Pending)
+                .ExecuteUpdate(u => u.SetProperty(d => d.Status, DraftStatus.Superseded)
+                                     .SetProperty(d => d.Note, "Left waiting by an earlier test run."));
+            _queueCleared = true;
+        }
+        return host;
+    }
+
     public CrmFactory()
     {
         // environment variables are read when the service builds its configuration
@@ -43,6 +67,7 @@ public sealed class CrmFactory : WebApplicationFactory<Program>
         Environment.SetEnvironmentVariable("Shopify__Stores__northpaw__WebhookSecret", ShopifySecret);
         Environment.SetEnvironmentVariable("Commerce__PollSeconds", "0");   // Day 17: tests run commerce passes themselves
         Environment.SetEnvironmentVariable("Wholesale__PollSeconds", "0");  // Day 20: tests run reorder checks themselves
+        Environment.SetEnvironmentVariable("Discounts__PollSeconds", "0");  // Day 21: tests look for suggestions themselves
         Environment.SetEnvironmentVariable("ConnectionStrings__Crm",
             Environment.GetEnvironmentVariable("TEST_DB")
             ?? throw new InvalidOperationException("Set TEST_DB to a Postgres connection string for growthdesk_test."));

@@ -12,6 +12,8 @@ public sealed class FakeShopifyAdmin : IShopifyAdmin
     public ShopInfo Shop { get; set; } = Default;
     public List<ShopifyProduct> Catalog { get; } = [];
     public List<StockChange> StockChanges { get; } = [];
+    public List<DiscountRequest> Discounts { get; } = [];
+    public Func<DiscountRequest, DiscountResult>? OnCreateDiscount { get; set; }
     public Func<StockChange, StockSetResult>? OnSetStock { get; set; }
     public string? FailWith { get; set; }
 
@@ -25,6 +27,8 @@ public sealed class FakeShopifyAdmin : IShopifyAdmin
         Shop = Default;
         Catalog.Clear();
         StockChanges.Clear();
+        Discounts.Clear();
+        OnCreateDiscount = null;
         OnSetStock = null;
         FailWith = null;
     }
@@ -49,5 +53,13 @@ public sealed class FakeShopifyAdmin : IShopifyAdmin
     {
         StockChanges.Add(change);
         return Task.FromResult(OnSetStock?.Invoke(change) ?? new StockSetResult(StockSetOutcome.Set, "Stock set."));
+    }
+
+    public Task<DiscountResult> CreateDiscountAsync(string slug, string shop, DiscountRequest request, CancellationToken ct)
+    {
+        if (FailWith is not null) throw new ShopifyAdminException(FailWith);
+        Discounts.Add(request);
+        return Task.FromResult(OnCreateDiscount?.Invoke(request)
+            ?? new DiscountResult(true, $"gid://shopify/DiscountCodeNode/{9_000_000 + Discounts.Count}", "Discount code created in Shopify."));
     }
 }

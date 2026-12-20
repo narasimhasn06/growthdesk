@@ -174,5 +174,7 @@ public sealed class BotTests(CrmFactory factory)
     }
 
     /// A UK mobile in E.164 that no seed contact uses (Falcon's families have UK numbers too).
-    private static string Phone() => $"+447700{Random.Shared.Next(910000, 990000)}";
+    // nine random digits (15 in all, the most E.164 allows): earlier runs' contacts stay in the test database,
+    // so a smaller range starts to repeat numbers after a few runs
+    private static string Phone() => $"+447700{Random.Shared.NextInt64(100_000_000, 1_000_000_000)}";
 }

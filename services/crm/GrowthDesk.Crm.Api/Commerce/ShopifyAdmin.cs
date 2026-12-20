@@ -19,6 +19,11 @@ public sealed record StockChange(long InventoryItemId, long LocationId, int Quan
 public enum StockSetOutcome { Set, Stale, Refused }
 public sealed record StockSetResult(StockSetOutcome Outcome, string Message);
 
+/// Day 21: a percentage-off code for one product, from StartsAt to EndsAt, for every customer.
+public sealed record DiscountRequest(string Code, string Title, int Percent, long ProductId, DateTime StartsAt, DateTime EndsAt);
+/// Day 21: Created with the discount's id, or not, with Shopify's reason (a code already taken, a missing scope).
+public sealed record DiscountResult(bool Created, string? DiscountId, string Message);
+
 /// Day 18: Shopify said no (no credentials, a refused token, an error), in words a person can act on.
 public sealed class ShopifyAdminException(string message) : Exception(message);
 
@@ -30,6 +35,8 @@ public interface IShopifyAdmin
     Task<ShopInfo> ShopAsync(string slug, string shop, CancellationToken ct);
     Task<ProductPage> ProductsAsync(string slug, string shop, string? after, CancellationToken ct);
     Task<StockSetResult> SetStockAsync(string slug, string shop, StockChange change, CancellationToken ct);
+    /// Day 21: needs the write_discounts scope.
+    Task<DiscountResult> CreateDiscountAsync(string slug, string shop, DiscountRequest request, CancellationToken ct);
 }
 
 /// Day 18: the GraphQL documents and the readers for their answers, kept apart from HTTP so they are tested on their own.
@@ -69,6 +76,49 @@ public static class ShopifyGraph
           }
         }
         """;
+
+    // Day 21: an "amount off products" code: a percentage off one product, for every customer, between two times.
+    public const string DiscountMutation = """
+        mutation GrowthDeskDiscount($basicCodeDiscount: DiscountCodeBasicInput!) {
+          discountCodeBasicCreate(basicCodeDiscount: $basicCodeDiscount) {
+            codeDiscountNode { id }
+            userErrors { code field message }
+          }
+        }
+        """;
+
+    public static object DiscountVariables(DiscountRequest r) => new Dictionary<string, object?>
+    {
+        ["basicCodeDiscount"] = new Dictionary<string, object?>
+        {
+            ["title"] = r.Title,
+            ["code"] = r.Code,
+            ["startsAt"] = r.StartsAt.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture),
+            ["endsAt"] = r.EndsAt.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture),
+            ["context"] = new Dictionary<string, object?> { ["all"] = "ALL" },
+            ["customerGets"] = new Dictionary<string, object?>
+            {
+                ["value"] = new Dictionary<string, object?> { ["percentage"] = Math.Round(r.Percent / 100m, 4) },
+                ["items"] = new Dictionary<string, object?>
+                {
+                    ["products"] = new Dictionary<string, object?> { ["productsToAdd"] = new[] { Gid("Product", r.ProductId) } },
+                },
+            },
+            ["appliesOncePerCustomer"] = false,
+        },
+    };
+
+    public static DiscountResult DiscountResultOf(JsonElement data)
+    {
+        var result = data.GetProperty("discountCodeBasicCreate");
+        var errors = result.TryGetProperty("userErrors", out var u) && u.ValueKind == JsonValueKind.Array ? u.EnumerateArray().ToList() : [];
+        if (errors.Count > 0)
+            return new DiscountResult(false, null, "Shopify: " + string.Join(" ", errors.Select(e => Str(e, "message")).OfType<string>().Take(3)));
+        var id = result.TryGetProperty("codeDiscountNode", out var n) && n.ValueKind == JsonValueKind.Object ? Str(n, "id") : null;
+        return id is null
+            ? new DiscountResult(false, null, "Shopify's answer had no discount id.")
+            : new DiscountResult(true, id, "Discount code created in Shopify.");
+    }
 
     public static string Gid(string type, long id) => $"gid://shopify/{type}/{id.ToString(CultureInfo.InvariantCulture)}";
 
@@ -135,9 +185,13 @@ public static class ShopifyGraph
         var messages = errors.EnumerateArray().Select(e => Str(e, "message")).OfType<string>().Take(3);
         var text = string.Join(" ", messages);
         if (text.Contains("access denied", StringComparison.OrdinalIgnoreCase) || text.Contains("required access", StringComparison.OrdinalIgnoreCase))
-            text += " Check the app's scopes in the Dev Dashboard (read_products, read_inventory, write_inventory, read_locations), release the version and approve it on the store.";
+            text += " Check the app's scopes in the Dev Dashboard (read_products, read_inventory, write_inventory, read_locations, write_discounts), release the version and approve it on the store.";
         return ($"Shopify: {(text.Length > 0 ? text : "the query failed.")}", throttled);
     }
+
+    /// Whether an Errors() message is Shopify saying the token lacks a scope.
+    public static bool AccessDenied(string message) =>
+        message.Contains("access denied", StringComparison.OrdinalIgnoreCase) || message.Contains("required access", StringComparison.OrdinalIgnoreCase);
 
     public static ShopInfo Shop(JsonElement data)
     {
@@ -246,6 +300,9 @@ public sealed class ShopifyAdminClient(IHttpClientFactory http, IConfiguration c
     public async Task<StockSetResult> SetStockAsync(string slug, string shop, StockChange change, CancellationToken ct) =>
         ShopifyGraph.StockResult(await GraphAsync(slug, shop, ShopifyGraph.SetStockMutation, ShopifyGraph.StockVariables(change), ct));
 
+    public async Task<DiscountResult> CreateDiscountAsync(string slug, string shop, DiscountRequest request, CancellationToken ct) =>
+        ShopifyGraph.DiscountResultOf(await GraphAsync(slug, shop, ShopifyGraph.DiscountMutation, ShopifyGraph.DiscountVariables(request), ct));
+
     private async Task<JsonElement> GraphAsync(string slug, string shop, string query, object? variables, CancellationToken ct)
     {
         if (!CommerceRules.IsShopDomain(shop)) throw new ShopifyAdminException("The workspace's store address isn't a myshopify.com address.");
@@ -287,6 +344,12 @@ public sealed class ShopifyAdminClient(IHttpClientFactory http, IConfiguration c
             if (throttled && attempt < 4)
             {
                 await Task.Delay(TimeSpan.FromSeconds(2 * attempt), ct);
+                continue;
+            }
+            if (error is not null && ShopifyGraph.AccessDenied(error) && !renewed && !FixedToken(slug))
+            {
+                _tokens.TryRemove(shop, out _);   // a token from before the store approved a new scope: get a new one once
+                renewed = true;
                 continue;
             }
             if (error is not null) throw new ShopifyAdminException(error);

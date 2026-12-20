@@ -88,6 +88,11 @@ a signed-in manager sends them. Kinds: `catalog`, `order`, `duplicate`, `refund-
 | POST | `/api/crm/w/{ws}/commerce/wholesale/check` | Managers (Day 20): the reorder alert now (it also runs every hour) |
 | POST | `/api/crm/w/{ws}/commerce/wholesale/{id}/remind` | Managers (Day 20): `{ channel, message? }`, through the send check |
 | POST | `/api/crm/w/{ws}/commerce/wholesale/samples` | Managers (Day 20): two reps, two trade buyers and their orders |
+| GET | `/api/crm/w/{ws}/commerce/suggestions` | Members (Day 21): discount suggestions, newest first, with the orders that used each code |
+| POST | `/api/crm/w/{ws}/commerce/suggestions/find` | Managers (Day 21): look for new suggestions now (also runs once a day) |
+| POST | `/api/crm/w/{ws}/commerce/suggestions/samples` | Managers (Day 21): three sample suggestions on the sample catalogue (never sent to Shopify) |
+| POST | `/api/crm/w/{ws}/commerce/suggestions/{id}/approve` | Managers (Day 21): `{percent?, days?, code?}`; creates the code in Shopify through the Admin API, or marks it to be created by hand |
+| POST | `/api/crm/w/{ws}/commerce/suggestions/{id}/reject` | Managers (Day 21): `{note?}`; the product rests for 14 days |
 
 The webhook route has no tighter rate limit than the general one (Shopify sends from shared addresses), like the
 partner webhooks on `/api/channels/hooks`.
@@ -197,4 +202,38 @@ check, as Day 19's recall messages go.
 44, 30 and 16 days ago: learned every 14 days, 2 days late, rep Riya, email consent given) and Paws & Co Grooming (every
 30 days set by hand, last order 10 days ago, rep Dev, no consent), and a shop order with code DEV8. Pressing it again adds
 only another DEV8 order.
+
+## AI discount suggestions (Day 21)
+
+GrowthDesk looks at every active product with tracked stock (once a day, `Discounts:PollSeconds`, default 86400; and on
+**Find suggestions now**): its stock, the units sold in the last 30 days and the 30 before (cancelled orders left out, refunds
+taken off), and the units in active lots whose best-before date is within 30 days. The rules (`Commerce/DiscountRules.cs`)
+suggest at most one code per product:
+
+| Kind | When | Percent | Runs |
+|---|---|---|---|
+| Expiring ("Clear before best-before") | At least 5 units in lots won't sell before the date at the current pace, and the date is 4 or more days away | 15%, 20% when 30% or more is left over, 25% when 60% or more | Up to 14 days, ending 2 days before the date |
+| Overstock | 30 or more in stock and 90 or more days of stock at the current pace | 10%, 15% from 180 days or with no sales | 14 days (up to 30) |
+| Slowing | At least 10 sold in the 30 days before, at most half that in the last 30, and more than twice the low-stock line in stock | 10% | 7 days (up to 30) |
+
+Guardrails: a product at or below the low-stock line is never discounted for overstock or slowing sales (stock about to expire
+still is, as it is lost otherwise); no suggestion goes above `Discounts:MaxPercent` (default 30%); a product with a suggestion
+waiting or running gets no other, and one turned down rests for 14 days; a run makes at most 5, most stock at risk first.
+
+With AI on (and under the shared hourly cap), `DiscountWriter` sends the model the product's name and numbers only (no customer
+data) and it writes the reason for the team and the line for customers, and may move the percentage by up to 5 points and shorten
+the run; its answer is clamped to those limits, and the code is always put in the customer line. Otherwise the rules word it.
+Each suggestion records who wrote it, the model, tokens and estimated cost, and why the rules wrote it when they did.
+
+Nothing reaches the store until a manager approves. They may change the percentage (5 to 30), the days (up to the suggestion's
+limit) and the code. On approval GrowthDesk creates an "amount off products" code for that one product in Shopify through the
+Admin API (`discountCodeBasicCreate`; the app needs the **write_discounts** scope). Without the Admin API, or for a sample, it is
+marked **Create by hand** with a link to the store's Discounts page. If Shopify refuses (a code already taken, a missing scope),
+the suggestion stays waiting with Shopify's reason. The list shows, for each code, the orders that used it since it started,
+their sales after refunds and the discount they got.
+
+**Sample suggestions** adds the sample catalogue if it isn't there and gives its four products made-up sales and lots: Salmon
+Crunch Bites gets a 25% clearance (60 near their date, about 7 will sell), Peanut Butter Pup Cookies 15% for overstock (220 in
+stock, 4 sold), Chicken Jerky Strips 10% for slowing sales (30 sold, then 12), and Calming Chamomile Chews none, as it is low
+on stock. Samples are never sent to Shopify.
 

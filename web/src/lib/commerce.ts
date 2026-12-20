@@ -128,3 +128,39 @@ export const commissionTone = (s: CommissionStatus) => (s === 'Paid' ? 'ok' : s 
 export const dueText = (a: AccountRow) =>
   a.daysLeft === null ? '' : a.daysLeft < 0 ? `${-a.daysLeft} ${a.daysLeft === -1 ? 'day' : 'days'} late`
     : a.daysLeft === 0 ? 'due today' : `in ${a.daysLeft} ${a.daysLeft === 1 ? 'day' : 'days'}`
+
+// Day 21: AI discount suggestions. Mirrors services/crm/GrowthDesk.Crm.Api/Commerce/Discounts.cs.
+
+export type SuggestionKind = 'Expiring' | 'Overstock' | 'Slowing'
+export type SuggestionStatus = 'Pending' | 'Live' | 'Manual' | 'Rejected'
+
+export type SuggestionRow = {
+  id: string; productId: string; productTitle: string; kind: SuggestionKind; percent: number; days: number; maxDays: number; code: string
+  reason: string; pitch: string; stock: number; sold30: number; soldPrev30: number; expiringUnits: number; bestBefore: string | null
+  rulePercent: number; by: 'ai' | 'rules'; model: string | null; note: string | null; costUsd: number | null; status: SuggestionStatus
+  running: boolean; createdAt: string; reviewedAt: string | null; reviewedBy: string | null; reviewNote: string | null
+  startsAt: string | null; endsAt: string | null; shopifyDiscountId: string | null; sample: boolean
+  orders: number; sales: number; given: number; currency: string
+}
+
+export type FindResult = { looked: number; made: number; lines: string[]; summary: string }
+export type ApproveResult = { suggestion: SuggestionRow; message: string }
+
+export const kindLabel = (k: SuggestionKind) =>
+  k === 'Expiring' ? 'Clear before best-before' : k === 'Overstock' ? 'Overstock' : 'Sales slowing'
+
+export const kindTone = (k: SuggestionKind) => (k === 'Expiring' ? 'warn' : k === 'Overstock' ? 'info' : 'neutral')
+
+/** "Live", "Create by hand", "Ended", "Rejected", "Waiting". */
+export const suggestionState = (s: SuggestionRow) =>
+  s.status === 'Pending' ? 'Waiting' : s.status === 'Rejected' ? 'Rejected' : !s.running ? 'Ended'
+    : s.status === 'Live' ? 'Live' : s.sample ? 'Approved (sample)' : 'Create by hand'
+
+export const suggestionTone = (s: SuggestionRow) => {
+  const state = suggestionState(s)
+  return state === 'Live' ? 'ok' : state === 'Create by hand' ? 'warn' : state === 'Waiting' ? 'info' : 'neutral'
+}
+
+/** The store's admin page for a new discount: admin.shopify.com/store/{handle}/discounts. */
+export const shopDiscountsUrl = (shopDomain: string) =>
+  `https://admin.shopify.com/store/${encodeURIComponent(shopDomain.replace(/\.myshopify\.com$/i, ''))}/discounts`
