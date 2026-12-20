@@ -1,4 +1,4 @@
-# Commerce: Shopify webhooks (Day 17), the Admin API (Day 18), lots and recall (Day 19)
+# Commerce: Shopify webhooks (Day 17), the Admin API (Day 18), lots and recall (Day 19), wholesale and reps (Day 20)
 
 Northpaw Treats' Shopify store sends its orders, refunds, products and customers to GrowthDesk by webhook. Each
 delivery is checked, stored once and applied by a worker that retries; the **Commerce** page shows the orders, the
@@ -80,6 +80,14 @@ a signed-in manager sends them. Kinds: `catalog`, `order`, `duplicate`, `refund-
 | POST | `/api/crm/w/{ws}/commerce/lots/samples` | Managers (Day 19): two lots per sample-catalogue variant, once a day |
 | POST | `/api/crm/w/{ws}/commerce/lots/{id}/recall` | Managers (Day 19): `{ reason }`; stops the lot being used and alerts the team |
 | POST | `/api/crm/w/{ws}/commerce/lots/{id}/notify` | Managers (Day 19): `{ channel: Email or Sms, subject?, message? }`, through the send check |
+| GET | `/api/crm/w/{ws}/commerce/reps`, `/commissions?repId=&status=` | Members (Day 20): reps with their link and totals; commissions |
+| POST, PUT | `/api/crm/w/{ws}/commerce/reps`, `/reps/{id}` | Managers (Day 20): `{ name, email?, code, commissionPercent, active? }` |
+| POST | `/api/crm/w/{ws}/commerce/commissions/pay` | Managers (Day 20): `{ ids }`; Pending ones become Paid |
+| GET | `/api/crm/w/{ws}/commerce/wholesale`, `/wholesale/candidates` | Members; candidates for managers (Day 20) |
+| POST, PUT | `/api/crm/w/{ws}/commerce/wholesale`, `/wholesale/{id}` | Managers (Day 20): `{ contactId, businessName, repId?, reorderEveryDays?, terms?, notes?, active? }` |
+| POST | `/api/crm/w/{ws}/commerce/wholesale/check` | Managers (Day 20): the reorder alert now (it also runs every hour) |
+| POST | `/api/crm/w/{ws}/commerce/wholesale/{id}/remind` | Managers (Day 20): `{ channel, message? }`, through the send check |
+| POST | `/api/crm/w/{ws}/commerce/wholesale/samples` | Managers (Day 20): two reps, two trade buyers and their orders |
 
 The webhook route has no tighter rate limit than the general one (Shopify sends from shared addresses), like the
 partner webhooks on `/api/channels/hooks`.
@@ -154,4 +162,39 @@ channel isn't sent it twice. **The limit:** a recall is a safety notice, but the
 it, so a customer with no consent on record is blocked. The panel says so and lists their email and phone, so the team
 reaches them another way (a call, or the store's own order email). A per-purpose consent for safety notices is a later
 change, not something to switch off.
+
+## Wholesale and reps (Day 20)
+
+**Reps.** A rep has a code, which is a discount code in the store (create it in Shopify admin → Discounts with the same
+name: RIYA10), and a commission rate from 0 to 50 percent. The Reps tab shows each rep's store link,
+`https://<store>/discount/RIYA10?redirect=/`, as text and as a QR code to print or download: opening it applies the code
+at checkout. GrowthDesk doesn't make the discount in Shopify; if the code isn't there, the link opens the store without it.
+
+**Who an order credits.** When an order arrives or changes:
+
+| Order | Commission |
+| --- | --- |
+| Uses a rep's code (any case) | That rep, "code RIYA10"; a code comes before an account |
+| From a wholesale account with a rep | The account's rep, "account" |
+| A refund or an edit | Re-worked on the net (total less refunds) while Pending |
+| Cancelled, or no longer credits a rep | Void, at 0 |
+| Already Paid | Never changed; the new amount it would earn is noted for the team |
+
+A commission keeps the rate the rep had when the order arrived; a new rate applies to new orders. A manager marks
+Pending commissions Paid in bulk on the Reps tab.
+
+**Wholesale accounts.** A customer who buys for a business (a pet shop, a groomer) is marked as a wholesale account with
+a business name, terms, a rep, and a reorder rhythm: set by hand in days, or learned as the median of the last five gaps
+between their order days (two order days or more). The account reads No orders, Learning, Ok, Due soon (3 days or
+less), Due today or Overdue.
+
+**Reorder alerts.** Every hour (Wholesale:PollSeconds, 3600; 0 switches it off) GrowthDesk checks each workspace with
+wholesale accounts and sends one team alert listing the accounts that fell due, once per due date. "Check reorders now"
+runs the same check. From an account's panel, a manager can send the buyer a reminder by email or SMS through the send
+check, as Day 19's recall messages go.
+
+**Samples.** "Sample wholesale" adds reps Riya Sharma (RIYA10, 10%) and Dev Rao (DEV8, 8%), Harbour Pet Supplies (orders
+44, 30 and 16 days ago: learned every 14 days, 2 days late, rep Riya, email consent given) and Paws & Co Grooming (every
+30 days set by hand, last order 10 days ago, rep Dev, no consent), and a shop order with code DEV8. Pressing it again adds
+only another DEV8 order.
 

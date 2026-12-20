@@ -55,7 +55,18 @@ public sealed class CommerceInbox(CrmDb db, TimeProvider clock, CommerceSignal s
 /// CommerceRules.MaxAttempts tries. The worker calls this every few seconds; the tests call it with their own clock.
 public sealed class CommerceProcessor(IServiceScopeFactory scopes, ILogger<CommerceProcessor> log)
 {
+    // Day 20: one pass at a time in this process. The worker and a request that applies its own samples at once (the
+    // wholesale samples) could otherwise take the same deliveries together, and one of them would fail to save.
+    private readonly SemaphoreSlim _gate = new(1, 1);
+
     public async Task<CommerceRunResult> RunOnceAsync(DateTime nowUtc, CancellationToken ct, Guid? onlyWorkspace = null)
+    {
+        await _gate.WaitAsync(ct);
+        try { return await RunPassAsync(nowUtc, ct, onlyWorkspace); }
+        finally { _gate.Release(); }
+    }
+
+    private async Task<CommerceRunResult> RunPassAsync(DateTime nowUtc, CancellationToken ct, Guid? onlyWorkspace)
     {
         List<Guid> due;
         await using (var scope = scopes.CreateAsyncScope())

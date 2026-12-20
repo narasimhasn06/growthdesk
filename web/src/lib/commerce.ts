@@ -1,4 +1,4 @@
-// Day 17: the Shopify webhook pipeline; Day 18: the Admin API (sync, stock); Day 19: lots and recalls.
+// Day 17: the Shopify webhook pipeline; Day 18: the Admin API (sync, stock); Day 19: lots and recalls; Day 20: reps and wholesale.
 // Mirrors services/crm/GrowthDesk.Crm.Api/Endpoints/CommerceEndpoints.cs.
 
 export type CurrencyTotal = { currency: string; net: number; orders: number }
@@ -95,3 +95,36 @@ export type LineLot = { code: string; quantity: number; recalled: boolean }
 
 export const lotTone = (s: LotState) => (s === 'Recalled' ? 'bad' : s === 'Expired' ? 'warn' : s === 'Active' ? 'ok' : 'neutral')
 export const verdictTone = (v: string) => (v === 'Allowed' ? 'ok' : v === 'Deferred' ? 'info' : 'bad')
+
+// Day 20: reps, commissions and wholesale accounts. Mirrors services/crm/GrowthDesk.Crm.Api/Commerce/Wholesale.cs.
+
+export type RepTotal = { currency: string; orders: number; sales: number; pending: number; paid: number }
+export type RepRow = {
+  id: string; name: string; email: string | null; code: string; commissionPercent: number; active: boolean; sample: boolean
+  link: string | null; orders: number; accounts: number; totals: RepTotal[]
+}
+export type CommissionStatus = 'Pending' | 'Paid' | 'Void'
+export type CommissionRow = {
+  id: string; orderId: string; order: string; placedAt: string; customer: string | null; repId: string; rep: string; repCode: string
+  via: string; percent: number; basis: number; amount: number; currency: string; status: CommissionStatus; note: string | null
+  paidAt: string | null; paidBy: string | null
+}
+export type ReorderState = 'No orders' | 'Learning' | 'Ok' | 'Due soon' | 'Due today' | 'Overdue' | 'Inactive'
+export type AccountRow = {
+  id: string; contactId: string; customer: string | null; email: string | null; phone: string | null; businessName: string
+  repId: string | null; rep: string | null; terms: string | null; notes: string | null; active: boolean; sample: boolean; orders: number
+  lastOrder: string | null; lastOrderOn: string | null; everyDays: number | null; learned: boolean; dueOn: string | null
+  daysLeft: number | null; state: ReorderState; lastAlertedAt: string | null; lastRemindedAt: string | null; defaultReminder: string
+}
+export type CandidateRow = { contactId: string; name: string; email: string | null; orders: number; lastOrderAt: string }
+export type CheckResult = { due: number; alerted: number; summary: string }
+export type ReminderResult = { verdict: string; reason: string; status: string }
+
+export const reorderTone = (s: ReorderState) =>
+  s === 'Overdue' ? 'bad' : s === 'Due today' || s === 'Due soon' ? 'warn' : s === 'Ok' ? 'ok' : 'neutral'
+export const commissionTone = (s: CommissionStatus) => (s === 'Paid' ? 'ok' : s === 'Pending' ? 'info' : 'neutral')
+
+/** "2 days late", "due today", "in 5 days". */
+export const dueText = (a: AccountRow) =>
+  a.daysLeft === null ? '' : a.daysLeft < 0 ? `${-a.daysLeft} ${a.daysLeft === -1 ? 'day' : 'days'} late`
+    : a.daysLeft === 0 ? 'due today' : `in ${a.daysLeft} ${a.daysLeft === 1 ? 'day' : 'days'}`

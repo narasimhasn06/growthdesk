@@ -42,6 +42,7 @@ public sealed class CrmFactory : WebApplicationFactory<Program>
         Environment.SetEnvironmentVariable("CallList__PollSeconds", "0");   // Day 14: tests send the call list themselves
         Environment.SetEnvironmentVariable("Shopify__Stores__northpaw__WebhookSecret", ShopifySecret);
         Environment.SetEnvironmentVariable("Commerce__PollSeconds", "0");   // Day 17: tests run commerce passes themselves
+        Environment.SetEnvironmentVariable("Wholesale__PollSeconds", "0");  // Day 20: tests run reorder checks themselves
         Environment.SetEnvironmentVariable("ConnectionStrings__Crm",
             Environment.GetEnvironmentVariable("TEST_DB")
             ?? throw new InvalidOperationException("Set TEST_DB to a Postgres connection string for growthdesk_test."));

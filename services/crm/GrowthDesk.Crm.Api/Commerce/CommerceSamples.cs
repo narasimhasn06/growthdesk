@@ -145,6 +145,56 @@ public static class CommerceSamples
         return (order, name);
     }
 
+    /// Day 20: one sample order for the wholesale and rep samples: a given buyer (or a random one), given lines by SKU (or
+    /// random ones), placed on a given day, with an optional discount code at a given percent.
+    public static (string Label, CommerceDelivery Delivery) SampleOrder(string shop, DateTime placed, string currency, Random rng,
+        (string First, string Last, string Email, bool Subscribed)? buyer = null, IReadOnlyList<(string Sku, int Quantity)>? lines = null,
+        string? code = null, decimal codePercent = 0m, bool wholesale = false)
+    {
+        var (first, last) = buyer is { } b ? (b.First, b.Last) : People[rng.Next(People.Length)];
+        var email = buyer?.Email ?? $"{first}.{last}.{rng.Next(100, 999)}@example.com".ToLowerInvariant();
+        var subscribed = buyer?.Subscribed ?? rng.Next(2) == 0;
+        var id = 5_000_000_000_000 + rng.NextInt64(1, 999_999_999);
+        var name = $"#{(wholesale ? "W" : "S")}{rng.Next(1000, 9999)}";
+        var picks = lines?.Select(l =>
+            {
+                var p = Catalog.First(x => x.Variants.Any(v => v.Sku == l.Sku));
+                return (p, v: p.Variants.First(v => v.Sku == l.Sku), q: l.Quantity);
+            }).ToList()
+            ?? Catalog.OrderBy(_ => rng.Next()).Take(rng.Next(1, 3)).Select(p => (p, v: p.Variants[rng.Next(p.Variants.Length)], q: rng.Next(1, 4))).ToList();
+        var items = new JsonArray();
+        var subtotal = 0m;
+        foreach (var (p, v, q) in picks)
+        {
+            subtotal += v.Price * q;
+            items.Add(new JsonObject
+            {
+                ["id"] = id + items.Count + 1, ["product_id"] = p.Id, ["variant_id"] = v.Id, ["sku"] = v.Sku,
+                ["title"] = $"{p.Title} - {v.Title}", ["quantity"] = q, ["current_quantity"] = q, ["price"] = Money(v.Price),
+            });
+        }
+        var discount = code is null ? 0m : Math.Round(subtotal * codePercent / 100m, 2);
+        var order = new JsonObject
+        {
+            ["id"] = id, ["name"] = name, ["email"] = email, ["currency"] = currency, ["created_at"] = Time(placed), ["updated_at"] = Time(placed),
+            ["subtotal_price"] = Money(subtotal - discount), ["total_discounts"] = Money(discount), ["total_price"] = Money(subtotal - discount),
+            ["financial_status"] = "paid", ["fulfillment_status"] = null, ["cancelled_at"] = null, ["test"] = false,
+            ["discount_codes"] = code is null ? new JsonArray()
+                : new JsonArray(new JsonObject { ["code"] = code, ["amount"] = Money(discount), ["type"] = "percentage" }),
+            ["line_items"] = items, ["refunds"] = new JsonArray(),
+            ["customer"] = new JsonObject
+            {
+                ["id"] = 7_000_000_000_000 + rng.NextInt64(1, 999_999_999), ["email"] = email, ["first_name"] = first, ["last_name"] = last,
+                ["email_marketing_consent"] = new JsonObject
+                {
+                    ["state"] = subscribed ? "subscribed" : "not_subscribed", ["opt_in_level"] = "single_opt_in", ["consent_updated_at"] = Time(placed),
+                },
+            },
+        };
+        var delivery = new CommerceDelivery($"sample-{Guid.NewGuid():N}", null, "orders/create", shop, null, false, order.ToJsonString(), Sample: true);
+        return ($"orders/create {name}", delivery);
+    }
+
     private static string Money(decimal m) => m.ToString("0.00", CultureInfo.InvariantCulture);
     private static string Time(DateTime utc) => new DateTimeOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc)).ToString("yyyy-MM-ddTHH:mm:sszzz", CultureInfo.InvariantCulture);
 }

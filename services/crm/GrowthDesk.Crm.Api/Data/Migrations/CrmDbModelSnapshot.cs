@@ -107,6 +107,77 @@ namespace GrowthDesk.Crm.Api.Data.Migrations
                     b.ToTable("commerce_events", "crm");
                 });
 
+            modelBuilder.Entity("GrowthDesk.Crm.Api.Commerce.Commission", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)");
+
+                    b.Property<decimal>("Basis")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("PaidAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("PaidBy")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<decimal>("Percent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
+
+                    b.Property<Guid>("RepId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Via")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrderId")
+                        .IsUnique();
+
+                    b.HasIndex("RepId");
+
+                    b.HasIndex("WorkspaceId", "RepId", "Status");
+
+                    b.ToTable("commissions", "crm");
+                });
+
             modelBuilder.Entity("GrowthDesk.Crm.Api.Commerce.Lot", b =>
                 {
                     b.Property<Guid>("Id")
@@ -376,6 +447,50 @@ namespace GrowthDesk.Crm.Api.Data.Migrations
                     b.ToTable("recall_notices", "crm");
                 });
 
+            modelBuilder.Entity("GrowthDesk.Crm.Api.Commerce.SalesRep", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<decimal>("CommissionPercent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<bool>("Sample")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("WorkspaceId", "Code")
+                        .IsUnique();
+
+                    b.ToTable("sales_reps", "crm");
+                });
+
             modelBuilder.Entity("GrowthDesk.Crm.Api.Commerce.ShopOrder", b =>
                 {
                     b.Property<Guid>("Id")
@@ -513,6 +628,64 @@ namespace GrowthDesk.Crm.Api.Data.Migrations
                     b.HasIndex("OrderId");
 
                     b.ToTable("order_lines", "crm");
+                });
+
+            modelBuilder.Entity("GrowthDesk.Crm.Api.Commerce.WholesaleAccount", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("BusinessName")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<Guid>("ContactId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("LastAlertedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("LastRemindedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<int?>("ReorderEveryDays")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("RepId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Sample")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Terms")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<Guid>("WorkspaceId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ContactId");
+
+                    b.HasIndex("RepId");
+
+                    b.HasIndex("WorkspaceId", "ContactId")
+                        .IsUnique();
+
+                    b.ToTable("wholesale_accounts", "crm");
                 });
 
             modelBuilder.Entity("GrowthDesk.Crm.Api.Data.AiEvalRun", b =>
@@ -2411,6 +2584,21 @@ namespace GrowthDesk.Crm.Api.Data.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("GrowthDesk.Crm.Api.Commerce.Commission", b =>
+                {
+                    b.HasOne("GrowthDesk.Crm.Api.Commerce.ShopOrder", null)
+                        .WithMany()
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("GrowthDesk.Crm.Api.Commerce.SalesRep", null)
+                        .WithMany()
+                        .HasForeignKey("RepId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("GrowthDesk.Crm.Api.Commerce.Lot", b =>
                 {
                     b.HasOne("GrowthDesk.Crm.Api.Data.Workspace", null)
@@ -2468,6 +2656,15 @@ namespace GrowthDesk.Crm.Api.Data.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("GrowthDesk.Crm.Api.Commerce.SalesRep", b =>
+                {
+                    b.HasOne("GrowthDesk.Crm.Api.Data.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("WorkspaceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("GrowthDesk.Crm.Api.Commerce.ShopOrder", b =>
                 {
                     b.HasOne("GrowthDesk.Crm.Api.Data.Contact", null)
@@ -2489,6 +2686,20 @@ namespace GrowthDesk.Crm.Api.Data.Migrations
                         .HasForeignKey("OrderId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("GrowthDesk.Crm.Api.Commerce.WholesaleAccount", b =>
+                {
+                    b.HasOne("GrowthDesk.Crm.Api.Data.Contact", null)
+                        .WithMany()
+                        .HasForeignKey("ContactId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("GrowthDesk.Crm.Api.Commerce.SalesRep", null)
+                        .WithMany()
+                        .HasForeignKey("RepId")
+                        .OnDelete(DeleteBehavior.SetNull);
                 });
 
             modelBuilder.Entity("GrowthDesk.Crm.Api.Data.Booking", b =>

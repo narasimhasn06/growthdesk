@@ -13,6 +13,7 @@ public sealed record Applied(bool Skipped, string Note);
 public sealed class CommerceHandler(CrmDb db, TimeProvider clock)
 {
     private readonly LotAllocator lots = new(db, clock);   // Day 19: which lot each unit sold came from
+    private readonly CommissionKeeper commissions = new(db, clock);   // Day 20: what the order earns a rep
 
     public async Task<Applied> ApplyAsync(Workspace ws, CommerceEvent ev, CancellationToken ct)
     {
@@ -96,11 +97,13 @@ public sealed class CommerceHandler(CrmDb db, TimeProvider clock)
 
         // Day 19: each line holds exactly what is left on it from the lots, first expiry first; a cancellation gives all back
         var lotNote = await lots.ReconcileAsync(order, current, goneLines, ct);
+        var commissionNote = await commissions.ReconcileAsync(order, ct);
 
         var who = contact is null ? "no email or phone, so no contact" : created ? $"new contact {Name(contact)}" : Name(contact);
         var state = p.CancelledAt is not null ? "cancelled" : p.FinancialStatus;
         return new Applied(false, $"Order {order.Name} {(isNew ? "added" : "updated")}: {order.Total:0.00} {order.Currency}, " +
-            $"{incoming.Sum(l => l.CurrentQuantity ?? l.Quantity)} items, {state}; {who}{(lotNote is null ? "" : $"; {lotNote}")}.");
+            $"{incoming.Sum(l => l.CurrentQuantity ?? l.Quantity)} items, {state}; {who}{(lotNote is null ? "" : $"; {lotNote}")}" +
+            $"{(commissionNote is null ? "" : $"; {commissionNote}")}.");
     }
 
     private async Task<Applied> RefundAsync(ShopifyRefund r, CancellationToken ct)
@@ -111,7 +114,9 @@ public sealed class CommerceHandler(CrmDb db, TimeProvider clock)
         order.RefundIds = [.. order.RefundIds, r.Id];
         order.Refunded += r.Amount;
         order.UpdatedAt = clock.GetUtcNow().UtcDateTime;
-        return new Applied(false, $"Refund of {r.Amount:0.00} {order.Currency} on {order.Name}; {order.Refunded:0.00} refunded in all.");
+        var commissionNote = await commissions.ReconcileAsync(order, ct);   // Day 20: the rep's share follows the refund
+        return new Applied(false, $"Refund of {r.Amount:0.00} {order.Currency} on {order.Name}; {order.Refunded:0.00} refunded in all" +
+            $"{(commissionNote is null ? "" : $"; {commissionNote}")}.");
     }
 
     // ---- products ----

@@ -11,17 +11,18 @@ import {
 } from '../lib/commerce'
 import { Field, WorkspaceGate } from '../components/WorkspaceGate'
 import { Lots } from './LotsTab'
+import { Reps, Wholesale } from './WholesaleTab'
 import { Button, Card, Chip, EmptyState, ErrorNote, PageHeader, SkeletonRows, fieldClass } from '../components/ui'
 
 export default function CommercePage() {
   return <WorkspaceGate>{info => <Commerce key={info.slug} info={info} />}</WorkspaceGate>
 }
 
-type Tab = 'orders' | 'products' | 'lots' | 'log'
+type Tab = 'orders' | 'products' | 'lots' | 'wholesale' | 'reps' | 'log'
 
 /** Day 17: the workspace's Shopify store. Webhooks are checked, stored once and applied by a worker that retries;
  *  the webhook log shows every delivery and what happened to it. Day 18: the Admin API syncs the store and sets stock.
- *  Day 19: supplier lots, first expiry first, and the recall. */
+ *  Day 19: supplier lots, first expiry first, and the recall. Day 20: wholesale accounts, reps and commissions. */
 function Commerce({ info }: { info: WorkspaceInfo }) {
   const [tab, setTab] = useState<Tab>('orders')
   const overview = useQuery({
@@ -62,7 +63,7 @@ function Commerce({ info }: { info: WorkspaceInfo }) {
       )}
 
       <div role="tablist" aria-label="Commerce" className="flex gap-1 border-b border-line">
-        {([['orders', 'Orders'], ['products', 'Products'], ['lots', 'Lots'], ['log', 'Webhook log']] as const).map(([key, label]) => (
+        {([['orders', 'Orders'], ['products', 'Products'], ['lots', 'Lots'], ['wholesale', 'Wholesale'], ['reps', 'Reps'], ['log', 'Webhook log']] as const).map(([key, label]) => (
           <button key={key} role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
             className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium ${tab === key ? 'border-brand text-brand' : 'border-transparent text-muted hover:text-ink'}`}>
             {label}{key === 'log' && waiting > 0 && <span className="ml-1 font-semibold text-bad">({waiting})</span>}
@@ -72,6 +73,8 @@ function Commerce({ info }: { info: WorkspaceInfo }) {
       {tab === 'orders' && <Orders info={info} hasStore={!!o?.shopDomain} />}
       {tab === 'products' && <Products info={info} currency={o?.currency ?? info.currency} canSetStock={!!o?.adminApi && !!o.syncedAt} />}
       {tab === 'lots' && <Lots info={info} canAddToStock={!!o?.adminApi && !!o.syncedAt} />}
+      {tab === 'wholesale' && <Wholesale info={info} />}
+      {tab === 'reps' && <Reps info={info} />}
       {tab === 'log' && <WebhookLog info={info} />}
     </section>
   )

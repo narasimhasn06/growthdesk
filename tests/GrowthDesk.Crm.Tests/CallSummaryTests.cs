@@ -82,6 +82,7 @@ public sealed class CallSummaryTests(CrmFactory factory)
     public async Task A_call_that_booked_a_valuation_joins_the_booking_and_needs_no_draft()
     {
         await EnsureAgent();
+        var startMark = Guid.CreateVersion7().ToString();
         var (phone, local) = Phone();
         var conversation = $"conv_{Guid.NewGuid():N}";
         var slot = (await Voice("slots", new { agent_id = CrmFactory.VoiceAgentId })).GetProperty("slots")[0].GetProperty("slot_id").GetString();
@@ -97,7 +98,10 @@ public sealed class CallSummaryTests(CrmFactory factory)
         Assert.Equal(JsonValueKind.Null, call.GetProperty("call").GetProperty("draftId").ValueKind);
         Assert.Contains("Valuation booked for", call.GetProperty("call").GetProperty("actions")[0].GetString());
         var contactId = call.GetProperty("call").GetProperty("contactId").GetString()!;
-        Assert.Single((await Json(AsAdmin, $"{Ws}/contacts/{contactId}/calls")).EnumerateArray());   // one call, not two
+        // One call, not two. The number is random, so an earlier run against the same test database may have used it
+        // already: count only the calls stored during this test. Ids are version 7 GUIDs, which sort by the time they were made.
+        Assert.Single((await Json(AsAdmin, $"{Ws}/contacts/{contactId}/calls")).EnumerateArray(),
+            c => string.CompareOrdinal(c.GetProperty("id").GetString(), startMark) >= 0);
 
         await Voice("cancel", new { agent_id = CrmFactory.VoiceAgentId, phone });   // free the slot again
     }

@@ -41,6 +41,9 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
     public DbSet<Lot> Lots => Set<Lot>();                          // Day 19: supplier lots, the trace and the recall
     public DbSet<LotAllocation> LotAllocations => Set<LotAllocation>();
     public DbSet<RecallNotice> RecallNotices => Set<RecallNotice>();
+    public DbSet<SalesRep> SalesReps => Set<SalesRep>();                      // Day 20: reps, commissions, wholesale
+    public DbSet<Commission> Commissions => Set<Commission>();
+    public DbSet<WholesaleAccount> WholesaleAccounts => Set<WholesaleAccount>();
 
     // Read by the query filters at query time (EF parameterises DbContext properties).
     public Guid CurrentWorkspaceId => access.WorkspaceId;
@@ -599,6 +602,49 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
             e.Property(x => x.By).HasMaxLength(120);
             e.HasOne<Lot>().WithMany().HasForeignKey(x => x.LotId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<Contact>().WithMany().HasForeignKey(x => x.ContactId).OnDelete(DeleteBehavior.Cascade);
+            e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
+        });
+
+        // Day 20: reps and their commissions, wholesale accounts
+        b.Entity<SalesRep>(e =>
+        {
+            e.ToTable("sales_reps");
+            e.HasIndex(x => new { x.WorkspaceId, x.Code }).IsUnique();
+            e.Property(x => x.Name).HasMaxLength(80);
+            e.Property(x => x.Email).HasMaxLength(256);
+            e.Property(x => x.Code).HasMaxLength(30);
+            e.Property(x => x.CommissionPercent).HasPrecision(5, 2);
+            e.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
+        });
+
+        b.Entity<Commission>(e =>
+        {
+            e.ToTable("commissions");
+            e.HasIndex(x => x.OrderId).IsUnique();
+            e.HasIndex(x => new { x.WorkspaceId, x.RepId, x.Status });
+            e.Property(x => x.Via).HasMaxLength(60);
+            e.Property(x => x.Percent).HasPrecision(5, 2);
+            e.Property(x => x.Basis).HasPrecision(12, 2);
+            e.Property(x => x.Amount).HasPrecision(12, 2);
+            e.Property(x => x.Currency).HasMaxLength(3);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(10);
+            e.Property(x => x.Note).HasMaxLength(200);
+            e.Property(x => x.PaidBy).HasMaxLength(120);
+            e.HasOne<ShopOrder>().WithMany().HasForeignKey(x => x.OrderId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<SalesRep>().WithMany().HasForeignKey(x => x.RepId).OnDelete(DeleteBehavior.Restrict);
+            e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
+        });
+
+        b.Entity<WholesaleAccount>(e =>
+        {
+            e.ToTable("wholesale_accounts");
+            e.HasIndex(x => new { x.WorkspaceId, x.ContactId }).IsUnique();
+            e.Property(x => x.BusinessName).HasMaxLength(120);
+            e.Property(x => x.Terms).HasMaxLength(40);
+            e.Property(x => x.Notes).HasMaxLength(500);
+            e.HasOne<Contact>().WithMany().HasForeignKey(x => x.ContactId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<SalesRep>().WithMany().HasForeignKey(x => x.RepId).OnDelete(DeleteBehavior.SetNull);
             e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
         });
     }
