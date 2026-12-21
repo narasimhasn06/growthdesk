@@ -335,7 +335,7 @@ function RepCard({ r, info }: { r: RepRow; info: WorkspaceInfo }) {
           <p className="text-label text-muted">{r.orders} {r.orders === 1 ? 'order' : 'orders'} · {r.accounts} wholesale {r.accounts === 1 ? 'account' : 'accounts'}</p>
           {r.totals.map(t => (
             <p key={t.currency} className="text-sm">
-              {money(t.sales, t.currency)} sales · <span className="text-info">{money(t.pending, t.currency)} pending</span> · {money(t.paid, t.currency)} paid
+              {money(t.sales, t.currency)} goods sold · <span className="text-info">{money(t.pending, t.currency)} pending</span> · {money(t.paid, t.currency)} paid
             </p>
           ))}
           {r.link && (
@@ -416,7 +416,7 @@ function Commissions({ info, reps }: { info: WorkspaceInfo; reps: RepRow[] }) {
             <thead className="text-left text-label text-muted">
               <tr>
                 {info.canManage && <th className={th}><span className="sr-only">Pick</span></th>}
-                <th className={th}>Order</th><th className={th}>Rep</th><th className={th}>Net</th><th className={th}>Commission</th><th className={th}>Status</th>
+                <th className={th}>Order</th><th className={th}>Rep</th><th className={th}>Goods</th><th className={th}>Commission</th><th className={th}>Status</th>
               </tr>
             </thead>
             <tbody>

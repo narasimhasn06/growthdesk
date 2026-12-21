@@ -174,7 +174,7 @@ function History({ rows, shopDomain }: { rows: SuggestionRow[]; shopDomain: stri
                 </td>
                 <td className={td}>
                   {s.status === 'Rejected' ? '—' : `${s.orders} ${s.orders === 1 ? 'order' : 'orders'}`}
-                  {s.orders > 0 && <span className="block text-label text-muted">{money(s.sales, s.currency)} sales · {money(s.given, s.currency)} off</span>}
+                  {s.orders > 0 && <span className="block text-label text-muted">{money(s.sales, s.currency)} goods sold · {money(s.given, s.currency)} off</span>}
                 </td>
                 <td className={td}>
                   <Chip tone={suggestionTone(s)}>{suggestionState(s)}</Chip>

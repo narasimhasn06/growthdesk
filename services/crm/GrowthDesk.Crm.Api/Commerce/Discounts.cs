@@ -38,7 +38,7 @@ public sealed class DiscountService(CrmDb db, WorkspaceAccess access, DiscountWr
         var started = list.Where(s => s.StartsAt is not null).Select(s => s.StartsAt!.Value).DefaultIfEmpty(now).Min();
         var orders = list.Any(s => s.StartsAt is not null)
             ? await db.Orders.AsNoTracking().Where(o => o.PlacedAt >= started && o.CancelledAt == null)
-                .Select(o => new { o.DiscountCodes, o.Total, o.Refunded, o.Discounts, o.PlacedAt, o.Currency }).ToListAsync(ct)
+                .Select(o => new { o.DiscountCodes, Goods = o.Subtotal - (o.RefundedGoods ?? (o.Refunded < o.Subtotal ? o.Refunded : o.Subtotal)), o.Discounts, o.PlacedAt, o.Currency }).ToListAsync(ct)
             : [];
         var currency = StoreCurrency(ws);
         return list.Select(s =>
@@ -49,7 +49,7 @@ public sealed class DiscountService(CrmDb db, WorkspaceAccess access, DiscountWr
                 s.Stock, s.Sold30, s.SoldPrev30, s.ExpiringUnits, s.BestBefore, s.RulePercent, s.By, s.Model, s.Note, s.AiCostUsd,
                 s.Status.ToString(), s.Status is SuggestionStatus.Live or SuggestionStatus.Manual && s.EndsAt > now, s.CreatedAt, s.ReviewedAt,
                 s.ReviewedBy, s.ReviewNote, s.StartsAt, s.EndsAt, s.ShopifyDiscountId, s.Sample, used.Count,
-                used.Sum(o => o.Total - o.Refunded), used.Sum(o => o.Discounts), used.FirstOrDefault()?.Currency ?? currency);
+                used.Sum(o => Math.Max(0m, o.Goods)), used.Sum(o => o.Discounts), used.FirstOrDefault()?.Currency ?? currency);
         }).ToList();
     }
 

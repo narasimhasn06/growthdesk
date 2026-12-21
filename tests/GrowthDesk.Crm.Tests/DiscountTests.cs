@@ -215,7 +215,7 @@ public sealed class DiscountTests(CrmFactory factory)
     private static string OrderJson(long id, DateTime placed, string total, string discounts, string code) => $$"""
         { "id": {{id}}, "name": "#D{{id % 10000}}", "email": "buyer.{{id}}@example.com", "currency": "INR",
           "created_at": "{{Time(placed)}}", "updated_at": "{{Time(placed)}}",
-          "subtotal_price": "200.00", "total_discounts": "{{discounts}}", "total_price": "{{total}}", "financial_status": "paid", "test": true,
+          "subtotal_price": "{{total}}", "total_discounts": "{{discounts}}", "total_price": "{{total}}", "financial_status": "paid", "test": true,
           "discount_codes": [ { "code": "{{code}}", "amount": "{{discounts}}", "type": "percentage" } ],
           "line_items": [ { "id": {{id + 1}}, "title": "Treat box", "quantity": 1, "current_quantity": 1, "price": "200.00" } ],
           "refunds": [],

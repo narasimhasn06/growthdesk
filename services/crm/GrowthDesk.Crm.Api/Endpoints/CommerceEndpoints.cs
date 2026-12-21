@@ -23,7 +23,7 @@ public sealed record CommerceEventRow(Guid Id, string Topic, string Status, int 
     DateTime? ProcessedAt, DateTime? NextAttemptAt, string? Note, string? ResourceId, bool Test, bool Sample, string DeliveryId);
 public sealed record CommerceEventDetail(CommerceEventRow Event, string? EventId, string Shop, string Payload);
 public sealed record OrderRow(Guid Id, long ExternalId, string Name, Guid? ContactId, string? Customer, string? Email, decimal Total,
-    decimal Refunded, string Currency, string FinancialStatus, string? FulfillmentStatus, bool Cancelled, int Items,
+    decimal Refunded, decimal Goods, string Currency, string FinancialStatus, string? FulfillmentStatus, bool Cancelled, int Items,
     IReadOnlyList<string> DiscountCodes, DateTime PlacedAt, bool Test);
 public sealed record LineLot(string Code, int Quantity, bool Recalled);   // Day 19
 public sealed record OrderLineRow(string Title, string? Sku, int Quantity, int Left, decimal Price,   // Left: Day 18, after refunds
@@ -126,7 +126,7 @@ public static class CommerceEndpoints
         var recent = db.Orders.AsNoTracking().Where(o => o.PlacedAt >= since && o.CancelledAt == null);
         var currency = StoreCurrency(ws);
         var net = (await recent.GroupBy(o => o.Currency)
-                .Select(g => new { Currency = g.Key, Net = g.Sum(o => o.Total - o.Refunded), Orders = g.Count() }).ToListAsync(ct))
+                .Select(g => new { Currency = g.Key, Net = g.Sum(o => o.Subtotal - (o.RefundedGoods ?? (o.Refunded < o.Subtotal ? o.Refunded : o.Subtotal))), Orders = g.Count() }).ToListAsync(ct))
             .OrderByDescending(x => x.Currency == currency).ThenByDescending(x => x.Orders)
             .Select(x => new CurrencyTotal(x.Currency, x.Net, x.Orders)).ToList();
         var lowAt = ws.LowStockAt;
@@ -258,7 +258,7 @@ public static class CommerceEndpoints
             .ToDictionaryAsync(c => c.Id, c => $"{c.FirstName} {c.LastName}".Trim(), ct);
         return orders.Select(o => new OrderRow(o.Id, o.ExternalId, o.Name,
             o.ContactId is { } cid && names.ContainsKey(cid) ? cid : null,
-            o.ContactId is { } c2 && names.TryGetValue(c2, out var n) ? n : null, o.Email, o.Total, o.Refunded, o.Currency, o.FinancialStatus,
+            o.ContactId is { } c2 && names.TryGetValue(c2, out var n) ? n : null, o.Email, o.Total, o.Refunded, CommerceRules.Goods(o), o.Currency, o.FinancialStatus,
             o.FulfillmentStatus, o.CancelledAt is not null, o.Lines.Sum(l => l.Left), o.DiscountCodes, o.PlacedAt, o.Test)).ToList();
     }
 

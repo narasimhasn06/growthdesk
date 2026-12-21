@@ -194,6 +194,35 @@ public sealed class WholesaleTests(CrmFactory factory)
         await factory.Services.GetRequiredService<CommerceProcessor>().RunOnceAsync(DateTime.UtcNow, CancellationToken.None, northpaw);
     }
 
+    [Fact]
+    public async Task A_commission_is_earned_on_goods_only_and_a_shipping_refund_leaves_it_alone()
+    {
+        var code = $"G{Random.Shared.Next(100000, 999999)}";
+        var repId = (await Json(await AsAdmin.PostAsJsonAsync($"{Ws}/commerce/reps", new { name = "Goods Test", code, commissionPercent = 10 })))
+            .GetProperty("id").GetString()!;
+        var orderId = NewId();
+        var placed = DateTime.UtcNow;
+        await Send(OrderJson(orderId, Email(orderId), placed, placed, "200.00", code, shipping: "79.00"), "orders/create");
+        await Run();
+        var c = (await Commissions(repId)).Single();
+        Assert.Equal((200.00m, 20.00m), (c.GetProperty("basis").GetDecimal(), c.GetProperty("amount").GetDecimal()));   // not 279
+
+        // shipping given back: the goods are untouched, so is the commission
+        await Send($$"""{ "id": {{NewId()}}, "order_id": {{orderId}}, "refund_line_items": [], "order_adjustments": [ { "kind": "shipping_refund", "amount": "-79.00" } ], "transactions": [ { "kind": "refund", "status": "success", "amount": "79.00" } ] }""", "refunds/create");
+        await Run();
+        Assert.Equal(20.00m, (await Commissions(repId)).Single().GetProperty("amount").GetDecimal());
+
+        // goods given back: the commission follows
+        await Send($$"""{ "id": {{NewId()}}, "order_id": {{orderId}}, "refund_line_items": [ { "quantity": 1, "subtotal": "50.00" } ], "transactions": [ { "kind": "refund", "status": "success", "amount": "50.00" } ] }""", "refunds/create");
+        await Run();
+        Assert.Equal(15.00m, (await Commissions(repId)).Single().GetProperty("amount").GetDecimal());
+
+        var row = (await Json(await AsAdmin.GetAsync($"{Ws}/commerce/orders?take=300"))).EnumerateArray()
+            .First(o => o.GetProperty("externalId").GetInt64() == orderId);
+        Assert.Equal((279.00m, 129.00m, 150.00m), (row.GetProperty("total").GetDecimal(), row.GetProperty("refunded").GetDecimal(),
+            row.GetProperty("goods").GetDecimal()));
+    }
+
     private async Task<JsonElement> Event(JsonElement received) =>
         (await Json(await AsAdmin.GetAsync($"{Ws}/commerce/events/{received.GetProperty("eventId").GetString()}"))).GetProperty("event");
 
@@ -208,17 +237,21 @@ public sealed class WholesaleTests(CrmFactory factory)
     private static string Email(long id) => $"buyer.{id}@example.com";
     private static string Time(DateTime t) => t.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss'Z'");
 
+    private static string Plus(string a, string b) => (decimal.Parse(a, System.Globalization.CultureInfo.InvariantCulture)
+        + decimal.Parse(b, System.Globalization.CultureInfo.InvariantCulture)).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+
     private static string RefundJson(long id, long orderId, string amount) =>
         $$"""{ "id": {{id}}, "order_id": {{orderId}}, "transactions": [ { "kind": "refund", "status": "success", "amount": "{{amount}}" } ] }""";
 
-    private static string OrderJson(long id, string email, DateTime placed, DateTime updated, string total, string? code = null, bool cancelled = false)
+    private static string OrderJson(long id, string email, DateTime placed, DateTime updated, string total, string? code = null, bool cancelled = false,
+        string shipping = "0.00")
     {
         var codes = code is null ? "[]" : $$"""[ { "code": "{{code}}", "amount": "0.00", "type": "percentage" } ]""";
         var cancel = cancelled ? $$""", "cancelled_at": "{{Time(updated)}}" """ : "";
         return $$"""
             { "id": {{id}}, "name": "#R{{id % 10000}}", "email": "{{email}}", "currency": "INR",
               "created_at": "{{Time(placed)}}", "updated_at": "{{Time(updated)}}"{{cancel}},
-              "subtotal_price": "{{total}}", "total_discounts": "0.00", "total_price": "{{total}}", "financial_status": "paid", "test": true,
+              "subtotal_price": "{{total}}", "total_discounts": "0.00", "total_price": "{{Plus(total, shipping)}}", "financial_status": "paid", "test": true,
               "discount_codes": {{codes}},
               "line_items": [ { "id": {{id + 1}}, "title": "Trade box", "quantity": 1, "current_quantity": 1, "price": "{{total}}" } ],
               "refunds": [],

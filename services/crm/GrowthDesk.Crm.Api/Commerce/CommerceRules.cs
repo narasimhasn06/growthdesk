@@ -12,6 +12,21 @@ public static partial class CommerceRules
     public const string Shopify = "Shopify";
     public const string HookPrefix = "/api/hooks/shopify";
 
+    /// Day 23: sales, discount results and commissions count goods only: the order's subtotal (after discounts, before
+    /// shipping and tax) less the goods refunded. Shipping is the courier's money, not something a rep or a code sold.
+    public static decimal Goods(ShopOrder o) => Math.Max(0m, o.Subtotal - GoodsRefunded(o));
+
+    public static decimal GoodsRefunded(ShopOrder o) => o.RefundedGoods ?? Math.Min(o.Refunded, o.Subtotal);
+
+    /// Counts one refund on the order: all of it in Refunded, its goods part (or all of it, when the store didn't say) in
+    /// RefundedGoods, never more goods than the order had.
+    public static void AddRefund(ShopOrder o, decimal amount, decimal? goods)
+    {
+        var before = GoodsRefunded(o);
+        o.Refunded += amount;
+        o.RefundedGoods = Math.Min(o.Subtotal, before + Math.Max(0m, goods ?? amount));
+    }
+
     public const string SignatureHeader = "X-Shopify-Hmac-Sha256";
     public const string TopicHeader = "X-Shopify-Topic";
     public const string ShopHeader = "X-Shopify-Shop-Domain";

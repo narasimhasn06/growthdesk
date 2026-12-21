@@ -7,7 +7,8 @@ public sealed record ShopifyCustomer(long? Id, string? Email, string? FirstName,
     string? EmailConsent, DateTime? EmailConsentAt, string? SmsConsent, DateTime? SmsConsentAt);
 public sealed record ShopifyLine(long Id, long? ProductId, long? VariantId, string? Sku, string Title, int Quantity, decimal Price,
     int? CurrentQuantity = null);
-public sealed record ShopifyRefund(long Id, long OrderId, decimal Amount);
+/// Day 23: Goods is the part of the refund that was goods (its refund line items), not shipping; null when the payload doesn't say.
+public sealed record ShopifyRefund(long Id, long OrderId, decimal Amount, decimal? Goods = null);
 public sealed record ShopifyOrder(long Id, string Name, string? Email, string? Phone, string Currency, decimal Subtotal, decimal Discounts,
     decimal Total, string FinancialStatus, string? FulfillmentStatus, DateTime? CancelledAt, DateTime PlacedAt, DateTime? UpdatedAt, bool Test,
     IReadOnlyList<string> DiscountCodes, IReadOnlyList<ShopifyLine> Lines, IReadOnlyList<ShopifyRefund> Refunds, ShopifyCustomer? Customer);
@@ -43,7 +44,22 @@ public static class ShopifyPayloads
         var amount = Array(r, "transactions")
             .Where(t => Str(t, "kind") == "refund" && Str(t, "status") is null or "success")
             .Sum(t => Money(t, "amount"));
-        return new ShopifyRefund(Id(r), orderId ?? Long(r, "order_id") ?? throw new JsonException("The refund has no order_id."), amount);
+        return new ShopifyRefund(Id(r), orderId ?? Long(r, "order_id") ?? throw new JsonException("The refund has no order_id."), amount,
+            RefundGoods(r, amount));
+    }
+
+    /// Day 23: the goods in a refund. Refund line items say it (their subtotal, after discounts, before tax); without them, the
+    /// money returned less any shipping refund. A payload with neither gives null, and the order counts it as goods.
+    public static decimal? RefundGoods(JsonElement r, decimal amount)
+    {
+        var lines = Array(r, "refund_line_items").ToList();
+        var adjustments = Array(r, "order_adjustments").ToList();
+        decimal goods;
+        if (lines.Count > 0) goods = lines.Sum(l => Money(l, "subtotal"));
+        else if (adjustments.Count > 0)
+            goods = amount - adjustments.Where(a => Str(a, "kind") == "shipping_refund").Sum(a => Math.Abs(Money(a, "amount")));
+        else return null;
+        return Math.Clamp(goods, 0m, Math.Max(amount, 0m));
     }
 
     public static ShopifyProduct Product(JsonElement p)

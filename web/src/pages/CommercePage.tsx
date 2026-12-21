@@ -44,10 +44,10 @@ function Commerce({ info }: { info: WorkspaceInfo }) {
         <>
           <div className="flex flex-wrap gap-2 text-sm">
             <Chip tone="info">{o.ordersLast30Days} orders in 30 days</Chip>
-            {o.netLast30Days.length === 0 && <Chip tone="ok">{money(0, o.currency)} net in 30 days</Chip>}
+            {o.netLast30Days.length === 0 && <Chip tone="ok">{money(0, o.currency)} goods sold in 30 days</Chip>}
             {o.netLast30Days.map(n => (
               <Chip key={n.currency} tone={n.currency === o.currency ? 'ok' : 'neutral'}>
-                {money(n.net, n.currency)} net in 30 days{o.netLast30Days.length > 1 && ` (${n.orders} ${n.orders === 1 ? 'order' : 'orders'})`}
+                {money(n.net, n.currency)} goods sold in 30 days{o.netLast30Days.length > 1 && ` (${n.orders} ${n.orders === 1 ? 'order' : 'orders'})`}
               </Chip>
             ))}
             <Chip>{o.products} products</Chip>
@@ -267,6 +267,7 @@ function OrderLine({ o, info, open, toggle }: { o: OrderRow; info: WorkspaceInfo
         <td className={td}>{o.items}</td>
         <td className={td}>
           {money(o.total, o.currency)}
+          {Math.abs(o.goods - (o.total - o.refunded)) >= 0.005 && <span className="block text-label text-muted">{money(o.goods, o.currency)} goods</span>}
           {o.refunded > 0 && <span className="block text-label text-warn">{money(o.refunded, o.currency)} refunded</span>}
         </td>
         <td className={td}>

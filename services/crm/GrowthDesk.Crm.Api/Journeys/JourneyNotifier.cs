@@ -1,4 +1,5 @@
 using System.Net.Http.Json;
+using GrowthDesk.Crm.Api.Automations;
 
 namespace GrowthDesk.Crm.Api.Journeys;
 
@@ -24,27 +25,28 @@ public sealed class N8nJourneyNotifier(IHttpClientFactory http, IConfiguration c
         var url = config["Journeys:N8nWebhookUrl"];
         var key = config["Journeys:N8nWebhookKey"];
         if (string.IsNullOrWhiteSpace(url) || string.IsNullOrWhiteSpace(key) || key.Length < 16)
-            return ("Skipped", "n8n is not set up for journeys (N8N_JOURNEY_WEBHOOK_KEY in .env): nobody was told.");
+            return ("Skipped", "No automation is set up for journeys (N8N_JOURNEY_WEBHOOK_URL and _KEY): nobody was told.");
+        var who = AutomationRules.Say(AutomationRules.Platform(url));   // Day 23: n8n, Zapier or Make, whichever the URL is
         try
         {
             using var req = new HttpRequestMessage(HttpMethod.Post, url) { Content = JsonContent.Create(notice) };
             req.Headers.Add(Header, key);
             using var res = await http.CreateClient(HttpClientName).SendAsync(req, ct);
             if (res.IsSuccessStatusCode)
-                return ("Notified", $"n8n told {(notice.OwnerName is null ? "the team" : notice.OwnerName)}: {notice.Note}");
+                return ("Notified", $"{who} told {(notice.OwnerName is null ? "the team" : notice.OwnerName)}: {notice.Note}");
             var hint = (int)res.StatusCode switch
             {
-                404 => " Is the \"GrowthDesk journey alerts\" workflow published?",
-                401 or 403 => " The key does not match the workflow's Header Auth credential.",
+                404 => $" Is the \"GrowthDesk journey alerts\" {(who == "Make" ? "scenario on" : who == "Zapier" ? "Zap on" : "workflow published")}?",
+                401 or 403 => " The key does not match the one the workflow checks.",
                 _ => "",
             };
-            log.LogWarning("n8n journey webhook answered {Status}", (int)res.StatusCode);
-            return ("Failed", $"n8n answered {(int)res.StatusCode}.{hint}");
+            log.LogWarning("Journey webhook ({Platform}) answered {Status}", who, (int)res.StatusCode);
+            return ("Failed", $"{who} answered {(int)res.StatusCode}.{hint}");
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
         {
-            log.LogWarning("n8n journey webhook unreachable: {Reason}", ex.Message);
-            return ("Failed", "n8n could not be reached: " + ex.Message);
+            log.LogWarning("Journey webhook ({Platform}) unreachable: {Reason}", who, ex.Message);
+            return ("Failed", $"{who} could not be reached: " + ex.Message);
         }
     }
 }

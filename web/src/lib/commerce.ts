@@ -27,7 +27,7 @@ export type CommerceEventDetail = { event: CommerceEventRow; eventId: string | n
 
 export type OrderRow = {
   id: string; externalId: number; name: string; contactId: string | null; customer: string | null; email: string | null
-  total: number; refunded: number; currency: string; financialStatus: string; fulfillmentStatus: string | null
+  total: number; refunded: number; goods: number; currency: string; financialStatus: string; fulfillmentStatus: string | null
   cancelled: boolean; items: number; discountCodes: string[]; placedAt: string; test: boolean
 }
 export type OrderDetail = {

@@ -21,7 +21,7 @@ public sealed class CommissionKeeper(CrmDb db, TimeProvider clock)
             ? await db.WholesaleAccounts.Where(a => a.ContactId == cid && a.Active).Select(a => a.RepId).FirstOrDefaultAsync(ct)
             : null;
         var who = WholesaleRules.Attribute(order.DiscountCodes, reps, accountRep);
-        var basis = order.Total - order.Refunded;
+        var basis = CommerceRules.Goods(order);   // Day 23: goods only, shipping and tax left out
         var now = clock.GetUtcNow().UtcDateTime;
         var cancelled = order.CancelledAt is not null;
 
@@ -101,13 +101,13 @@ public sealed class WholesaleService(CrmDb db, WorkspaceAccess access, ConsentSe
         var reps = await db.SalesReps.AsNoTracking().OrderByDescending(r => r.Active).ThenBy(r => r.Name).ToListAsync(ct);
         var all = await (from c in db.Commissions.AsNoTracking()
                          join o in db.Orders.AsNoTracking() on c.OrderId equals o.Id
-                         select new { c.RepId, c.Status, c.Amount, c.Currency, o.Total, o.Refunded }).ToListAsync(ct);
+                         select new { c.RepId, c.Status, c.Amount, c.Currency, Goods = o.Subtotal - (o.RefundedGoods ?? (o.Refunded < o.Subtotal ? o.Refunded : o.Subtotal)) }).ToListAsync(ct);
         var accounts = await db.WholesaleAccounts.AsNoTracking().Where(a => a.RepId != null && a.Active)
             .GroupBy(a => a.RepId).Select(g => new { RepId = g.Key, N = g.Count() }).ToListAsync(ct);
         return reps.Select(r =>
         {
             var mine = all.Where(c => c.RepId == r.Id && c.Status != CommissionStatus.Void).ToList();
-            var totals = mine.GroupBy(c => c.Currency).Select(g => new RepTotal(g.Key, g.Count(), g.Sum(c => c.Total - c.Refunded),
+            var totals = mine.GroupBy(c => c.Currency).Select(g => new RepTotal(g.Key, g.Count(), g.Sum(c => Math.Max(0m, c.Goods)),
                     g.Where(c => c.Status == CommissionStatus.Pending).Sum(c => c.Amount), g.Where(c => c.Status == CommissionStatus.Paid).Sum(c => c.Amount)))
                 .OrderByDescending(t => t.Currency == StoreCurrency(ws)).ThenBy(t => t.Currency).ToList();
             return new RepRow(r.Id, r.Name, r.Email, r.Code, r.CommissionPercent, r.Active, r.Sample,

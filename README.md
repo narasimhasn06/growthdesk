@@ -17,8 +17,8 @@ Three fictional businesses share the platform:
 | Falcon Sports Academy | Sports club, Arabic and English | Bilingual WhatsApp and Telegram menu bot, speed-to-lead, trial and renewal reminders |
 | Northpaw Treats | Pet-treat brand on a Shopify development store | Commerce events (Phase 3) |
 
-> Status: v2.0.0. Phase 1 (CRM and unified inbox, Days 1–9) and Phase 2 (AI conversations and voice, Days 10–16) are
-> live. Phase 3 (commerce and payments) is next. Built in public from what 11 Upwork automation and AI job posts ask for.
+> Status: v3.0.0. Phase 1 (CRM and unified inbox, Days 1–9), Phase 2 (AI conversations and voice, Days 10–16) and
+> Phase 3 (commerce and payments, Days 17–23) are live. Built in public from what 11 Upwork automation and AI job posts ask for.
 
 ## What it does
 
@@ -38,11 +38,17 @@ Three fictional businesses share the platform:
 | Voice booking agent | An ElevenLabs AI receptionist says the call is recorded, looks the caller up, books or cancels valuations in GrowthDesk's diary; confirmation text and Telegram alert | 13 | [voice](docs/voice.md) |
 | Call summaries and call list | Signed post-call webhook; AI summary, action items, interest, timeframe and a follow-up draft for approval; a prioritised call list every morning by email and Telegram | 14 | [voice](docs/voice.md) |
 | Hardening | Rate limits on public routes, AI tokens and cost per call, rules baseline for the evaluation set, Playwright end-to-end tests, weekly ZAP scan | 15 | [hardening](docs/hardening.md) |
+| Shopify commerce | Signed order, refund, product and customer webhooks stored once and retried; product and stock sync through the Admin API; low-stock alerts | 17, 18 | [commerce](docs/commerce.md) |
+| Lots and recall | Best-before lots, first-expiry-first allocation, trace a lot to its customers, recall notices through the consent check | 19 | [commerce](docs/commerce.md) |
+| Wholesale and reps | Wholesale accounts with a learned reorder rhythm; reps with codes, links and QR codes; commissions on goods that follow refunds | 20, 23 | [commerce](docs/commerce.md) |
+| AI discount suggestions | Rules find slow stock and expiring lots, the AI writes the pitch, a manager approves, GrowthDesk makes the Shopify code and counts its orders | 21 | [commerce](docs/commerce.md) |
+| Payments and access | Razorpay payment links; signed webhooks never applied twice; payment grants access, a full refund revokes it; access provider for Kajabi, Skool or Whop | 22 | [payments](docs/payments.md) |
+| Automations | The same flows in n8n, Zapier and Make, with a cost comparison; Automations page with a test send | 23 | [automations](docs/automations.md) |
 | Operations | Alert emails with recipients you manage, error throttling, report-a-problem with screenshot, audit log | 1, 8 | |
 
 ## Results so far
 
-- **409 automated .NET tests and 11 Playwright end-to-end tests** run on every push, with web lint and build, the
+- **526 automated .NET tests and 11 Playwright end-to-end tests** run on every push, with web lint and build, the
   whole stack in Docker, a secret scan, then a deploy job: five CI jobs in all. OWASP ZAP scans the live site weekly
   (no High findings).
 - **AI evaluation: 90 / 100** on a fixed set of ten invented messages (category, needs-a-person, urgency, mood),
@@ -121,7 +127,8 @@ variables and DNS: [docs/deploy.md](docs/deploy.md).
 - **WhatsApp** runs on Meta's test number; the two message templates are submitted once the number is registered.
 - **Phone numbers:** the voice receptionist is reached through ElevenLabs' web widget, and missed-call text-back is shown with the inbox
   simulator, until a Twilio number is bought.
-- **n8n runs locally.** On the live site, "tell the team" journey steps are skipped; intake from n8n is shown in the video.
+- **n8n runs locally.** On the live site, "tell the team" journey steps go to Zapier or Make instead (Day 23).
+- **Payments are in Razorpay test mode**, and the Shopify store is a development store: no real money moves.
 - **AI is a draft, never the sender.** Every suggested reply waits for a person; the evaluation score is on ten invented
   messages, not real customer data.
 

@@ -20,6 +20,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.AI;
 using Serilog;
 using GrowthDesk.Crm.Api.Payments;
+using GrowthDesk.Crm.Api.Automations;
 
 // CRM service. Day 3: workspaces (tenants), members and roles, pipelines and stages, contacts and leads.
 // Day 4: lead intake (webhooks, samples, CSV import), E.164 phones, de-duplication, tags, round-robin routing.
@@ -121,6 +122,7 @@ builder.Services.AddSingleton<IAccessProvider, WebhookAccessProvider>();
 builder.Services.AddScoped<AccessKeeper>();
 builder.Services.AddScoped<PaymentHandler>();
 builder.Services.AddScoped<PaymentService>();
+builder.Services.AddScoped<AutomationService>();   // Day 23: n8n, Zapier and Make flows
 builder.Services.AddHostedService<WholesaleWorker>();
 builder.Services.AddSingleton<DiscountWriter>();      // Day 21: AI discount suggestions
 builder.Services.AddScoped<DiscountService>();
@@ -163,6 +165,7 @@ workspace.MapVoiceCallEndpoints(); // Day 14: call summaries and the call list
 workspace.MapWholesaleEndpoints(); // Day 20: reps, commissions and wholesale accounts
 workspace.MapDiscountEndpoints();  // Day 21: AI discount suggestions
 workspace.MapPaymentEndpoints();   // Day 22: offers, payment links and access
+workspace.MapAutomationEndpoints();   // Day 23: automation flows and test sends
 workspace.MapLotEndpoints();       // Day 19: supplier lots and recalls
 workspace.MapCommerceEndpoints();  // Day 17: the store, orders, products and the webhook log
 app.MapHookEndpoints();   // public: /api/hooks/{ws}, guarded by the source key

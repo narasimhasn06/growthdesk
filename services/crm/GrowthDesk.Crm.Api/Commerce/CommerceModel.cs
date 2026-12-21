@@ -80,6 +80,8 @@ public sealed class ShopOrder : IWorkspaceOwned
     public decimal Discounts { get; set; }
     public decimal Total { get; set; }
     public decimal Refunded { get; set; }
+    /// Day 23: the goods part of Refunded (shipping refunds left out); null on orders from before Day 23, read as min(Refunded, Subtotal).
+    public decimal? RefundedGoods { get; set; }
     public List<long> RefundIds { get; set; } = [];   // each refund is counted once, from refunds/create or the order
     public string FinancialStatus { get; set; } = "";  // pending, paid, refunded, partially_refunded...
     public string? FulfillmentStatus { get; set; }

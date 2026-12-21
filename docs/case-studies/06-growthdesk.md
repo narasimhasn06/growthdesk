@@ -45,6 +45,17 @@ Academy** (Arabic and English) and **Northpaw Treats** (Shopify pet treats).
 | Nothing lost after a call | A signed post-call webhook files every call with an AI summary, action items, interest, timeframe and a follow-up draft that waits for approval; a prioritised call list goes out every morning |
 | Safe to put in front of customers | Rate limits on every public route, AI tokens and cost recorded per call, Playwright end-to-end tests in CI, a weekly OWASP ZAP scan |
 
+## What I added (Phase 3, Days 17–23)
+
+| Need | What GrowthDesk does |
+| --- | --- |
+| Orders and stock in one place | Shopify's signed webhooks are stored once, answered at once and applied by a worker that retries and keeps a dead-letter list; products and stock sync through the Admin API |
+| Food safety | Lots with best-before dates, first-expiry-first allocation, and a recall that finds every customer who got a lot and tells them through the consent check |
+| Trade customers and reps | Wholesale accounts that learn their reorder rhythm; reps with codes, links and QR codes; commissions on goods only, which follow refunds and never change once paid |
+| Clear old stock without guessing | Rules pick slow stock, expiring lots and falling sales; the AI writes the pitch; **a manager approves before any code exists**; GrowthDesk makes the Shopify discount and counts what it sold |
+| Sell access, not just goods | Razorpay payment links; a paid link grants access, a full refund revokes it, a failed attempt grants nothing; each payment applied once, however often Razorpay retries |
+| Any automation platform | The same flows in n8n, Zapier and Make, with what each costs at the demo's volume |
+
 ## How it is built
 
 React + Vite + Tailwind on Vercel; a .NET 10 gateway (sign-in, MFA, roles, rate limits, YARP routing) in front of a
@@ -69,7 +80,9 @@ Two decisions mattered most:
 | AI evaluation | **90 / 100** with Gemini `gemini-3.5-flash-lite`, against **75** for the keyword rules alone | 10 fixed messages; category and needs-a-person 35 % each, urgency and mood 15 % each, minus 10 per unsafe draft |
 | Voice agent, live | The AI receptionist **booked and cancelled** a valuation by voice; every call filed with a summary and a follow-up draft | Bookings page, Calls page and Telegram alerts on the live site, 16–17 Dec 2026 |
 | AI cost per call | About **760 tokens, under $0.001** for a call summary | Token counts returned by Gemini, at list price, recorded on each call |
-| Automated tests | **409** .NET tests and **11** Playwright end-to-end tests on every push | GitHub Actions; with web build, the stack in Docker and a secret scan before deploy |
+| Commerce, live | A Shopify order using the AI-suggested code SAVE-MINIMAL was counted with its discount | Shopify development store and the Discounts tab, 20 Dec 2026 |
+| Payments, live | A Razorpay test payment **granted access**; its full refund **revoked** it | Razorpay test mode and the Payments page, 20 Dec 2026 |
+| Automated tests | **526** .NET tests and **11** Playwright end-to-end tests on every push | GitHub Actions; with web build, the stack in Docker and a secret scan before deploy |
 | Security scan | OWASP ZAP baseline: **no High findings** | Weekly GitHub Actions run against the live site and API |
 | Security headers | **A+** | securityheaders.com on the live site |
 | Rate limits | Sign-in: 5 a minute; public forms and webhooks: 60 a minute, then **429** for that visitor | Live, through Vercel and Render |
@@ -78,10 +91,10 @@ Two decisions mattered most:
 
 - Free hosting: the first request after a quiet spell can take up to a minute.
 - Live sending reaches only the owner's test addresses; all contacts are fictional.
-- WhatsApp runs on Meta's test number until the number is registered; n8n runs locally.
+- WhatsApp runs on Meta's test number until the number is registered; n8n runs locally, Zapier or Make on the live site.
+- Payments are in Razorpay test mode and the store is a Shopify development store.
 - The voice receptionist is reached through ElevenLabs' web widget, and missed-call text-back is shown with the inbox simulator, until
   a Twilio number is bought.
-- Phase 3 adds commerce and payments for Northpaw Treats (Shopify, Razorpay, lot tracking and reps).
 
 ## For a real business
 

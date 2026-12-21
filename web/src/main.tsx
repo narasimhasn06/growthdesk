@@ -22,6 +22,7 @@ import AiPage from './pages/AiPage'
 import JourneysPage from './pages/JourneysPage'
 import CommercePage from './pages/CommercePage'
 import PaymentsPage from './pages/PaymentsPage'
+import AutomationsPage from './pages/AutomationsPage'
 import './index.css'
 
 const router = createBrowserRouter([
@@ -38,6 +39,7 @@ const router = createBrowserRouter([
       { path: '/journeys', element: <JourneysPage /> },
       { path: '/commerce', element: <CommercePage /> },
       { path: '/payments', element: <PaymentsPage /> },
+      { path: '/automations', element: <AutomationsPage /> },
       { path: '/pipeline', element: <PipelinePage /> },
       { path: '/contacts', element: <ContactsPage /> },
       { path: '/contacts/:id', element: <ContactPage /> },

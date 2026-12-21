@@ -92,7 +92,7 @@ public sealed class CommerceHandler(CrmDb db, TimeProvider clock)
         if (newRefunds.Count > 0)
         {
             order.RefundIds = [.. order.RefundIds, .. newRefunds.Select(r => r.Id)];
-            order.Refunded += newRefunds.Sum(r => r.Amount);
+            foreach (var nr in newRefunds) CommerceRules.AddRefund(order, nr.Amount, nr.Goods);
         }
 
         // Day 19: each line holds exactly what is left on it from the lots, first expiry first; a cancellation gives all back
@@ -112,7 +112,7 @@ public sealed class CommerceHandler(CrmDb db, TimeProvider clock)
             ?? throw new CommerceNotReadyException($"Order {r.OrderId} hasn't arrived yet, so the refund waits for it.");
         if (order.RefundIds.Contains(r.Id)) return new Applied(true, $"Refund {r.Id} on {order.Name} is counted already.");
         order.RefundIds = [.. order.RefundIds, r.Id];
-        order.Refunded += r.Amount;
+        CommerceRules.AddRefund(order, r.Amount, r.Goods);   // Day 23: goods and shipping counted apart
         order.UpdatedAt = clock.GetUtcNow().UtcDateTime;
         var commissionNote = await commissions.ReconcileAsync(order, ct);   // Day 20: the rep's share follows the refund
         return new Applied(false, $"Refund of {r.Amount:0.00} {order.Currency} on {order.Name}; {order.Refunded:0.00} refunded in all" +

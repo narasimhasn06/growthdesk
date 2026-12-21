@@ -141,4 +141,35 @@ public sealed class CommerceRulesTests
         var late = CommerceSamples.Build("refund-first", "s.myshopify.com", now, new Random(1));
         Assert.Equal(new[] { "refunds/create", "orders/create" }, late.Select(x => x.Delivery.Topic));
     }
+
+    [Fact]
+    public void Goods_leave_shipping_out_and_a_refund_counts_only_its_goods()
+    {
+        // the live SAVE-MINIMAL order: 753.06 of goods after the code, 379 shipping, 1,132.06 paid
+        var o = new ShopOrder { Subtotal = 753.06m, Total = 1132.06m };
+        Assert.Equal(753.06m, CommerceRules.Goods(o));
+
+        using var ship = JsonDocument.Parse("""{ "id": 1, "order_id": 9, "refund_line_items": [], "order_adjustments": [ { "kind": "shipping_refund", "amount": "-379.00" } ], "transactions": [ { "kind": "refund", "status": "success", "amount": "379.00" } ] }""");
+        var shipping = ShopifyPayloads.Refund(ship.RootElement);
+        Assert.Equal((379.00m, (decimal?)0m), (shipping.Amount, shipping.Goods));
+        CommerceRules.AddRefund(o, shipping.Amount, shipping.Goods);
+        Assert.Equal((379.00m, 753.06m), (o.Refunded, CommerceRules.Goods(o)));
+
+        using var line = JsonDocument.Parse("""{ "id": 2, "order_id": 9, "refund_line_items": [ { "quantity": 1, "subtotal": 253.06 } ], "transactions": [ { "kind": "refund", "status": "success", "amount": "253.06" } ] }""");
+        var goods = ShopifyPayloads.Refund(line.RootElement);
+        Assert.Equal(253.06m, goods.Goods);
+        CommerceRules.AddRefund(o, goods.Amount, goods.Goods);
+        Assert.Equal((632.06m, 500.00m), (o.Refunded, CommerceRules.Goods(o)));
+
+        // a refund that says nothing counts as goods; never below zero
+        using var bare = JsonDocument.Parse("""{ "id": 3, "order_id": 9, "transactions": [ { "kind": "refund", "status": "success", "amount": "900.00" } ] }""");
+        var plain = ShopifyPayloads.Refund(bare.RootElement);
+        Assert.Null(plain.Goods);
+        CommerceRules.AddRefund(o, plain.Amount, plain.Goods);
+        Assert.Equal(0m, CommerceRules.Goods(o));
+
+        // an order from before Day 23 (no goods split kept) reads its refunds as goods, up to the subtotal
+        Assert.Equal(150m, CommerceRules.Goods(new ShopOrder { Subtotal = 200m, Total = 279m, Refunded = 50m }));
+        Assert.Equal(0m, CommerceRules.Goods(new ShopOrder { Subtotal = 200m, Total = 279m, Refunded = 279m }));
+    }
 }

@@ -2,6 +2,40 @@
 
 GrowthDesk is built in phases. Each phase ends with a release, a walkthrough video and an updated case study.
 
+## v3.0.0, 21 Dec 2026: Phase 3, commerce and payments (Days 17–23)
+
+Phase 3 answers the commerce jobs for Northpaw Treats, a pet-treat brand on a Shopify development store: orders and
+stock from Shopify, lot tracking and recall, wholesale accounts and reps, AI discount suggestions, payments that grant
+course access, and the automation flows in n8n, Zapier and Make.
+
+### Added
+- **Shopify webhook pipeline (Day 17).** Signed webhooks for orders, refunds, products and customers, stored once by
+  delivery id, answered at once and applied by a worker; retries after 1, 5 and 15 minutes, 1 and 4 hours, then Dead with
+  a Retry button. [docs/commerce.md](docs/commerce.md)
+- **Shopify Admin API (Day 18).** Sync of products and stock, stock changes with a stale check and an idempotency key,
+  low-stock alerts.
+- **Lots and recall (Day 19).** Lots with best-before dates, first-expiry-first allocation of every order line, trace
+  from a lot to its customers, and a recall that tells them through the consent check.
+- **Wholesale and reps (Day 20).** Wholesale accounts with a learned reorder rhythm and reminders; sales reps with codes,
+  store links and QR codes; commissions that follow refunds and stay put once paid.
+- **AI discount suggestions (Day 21).** Rules find slow stock, expiring lots and falling sales; the AI writes the pitch;
+  a manager approves, and GrowthDesk makes the Shopify discount code and counts its orders.
+- **Payments and access (Day 22).** Razorpay payment links (test mode); signed webhooks through the same queue; a paid
+  link grants access, a full refund revokes it, a failed attempt grants nothing; an access provider that stands in for
+  Kajabi, Skool or Whop. [docs/payments.md](docs/payments.md)
+- **Automations (Day 23).** The lead-intake and journey-alert flows built in Zapier and Make as well as n8n, with a cost
+  comparison; an Automations page with each flow's platform and a test send. [docs/automations.md](docs/automations.md)
+
+### Changed
+- Sales, discount results and rep commissions count **goods only**: the subtotal after discounts, less goods refunded;
+  shipping and tax are left out, and a shipping-only refund leaves a commission alone. Paid commissions are unchanged.
+- Journey alerts name the platform they went through (n8n, Zapier or Make) instead of always "n8n".
+
+### Numbers
+- 526 .NET tests; seven database migrations (Day17Commerce to Day23GoodsBasis).
+- Live: a Shopify order with the AI-suggested code SAVE-MINIMAL was counted with its discount; a Razorpay test payment
+  granted access and its full refund revoked it, both through signed webhooks.
+
 ## v2.0.0, 17 Dec 2026: Phase 2, AI conversations and voice (Days 10–16)
 
 Phase 2 answers the conversation and voice jobs: a bilingual bot, an AI that qualifies leads by text, missed-call

@@ -181,12 +181,18 @@ at checkout. GrowthDesk doesn't make the discount in Shopify; if the code isn't 
 | --- | --- |
 | Uses a rep's code (any case) | That rep, "code RIYA10"; a code comes before an account |
 | From a wholesale account with a rep | The account's rep, "account" |
-| A refund or an edit | Re-worked on the net (total less refunds) while Pending |
+| A refund or an edit | Re-worked on the goods left (see below) while Pending |
 | Cancelled, or no longer credits a rep | Void, at 0 |
 | Already Paid | Never changed; the new amount it would earn is noted for the team |
 
 A commission keeps the rate the rep had when the order arrived; a new rate applies to new orders. A manager marks
 Pending commissions Paid in bulk on the Reps tab.
+
+**Goods only (Day 23).** Commissions, rep totals, discount results and the "goods sold in 30 days" figure count goods:
+the order's subtotal after discounts, before shipping and tax, less the goods refunded. Shipping is the courier's money,
+not something a rep or a code sold. A refund's goods come from its refund line items; a shipping-only refund leaves goods
+(and the commission) alone. An order row still shows what the customer paid in total, with the goods under it when they
+differ. Orders from before Day 23 count their refunds as goods, up to the subtotal. Paid commissions stay as they were.
 
 **Wholesale accounts.** A customer who buys for a business (a pet shop, a groomer) is marked as a wholesale account with
 a business name, terms, a rep, and a reorder rhythm: set by hand in days, or learned as the median of the last five gaps
