@@ -4,6 +4,7 @@ The Python twin of the CRM's GrowthDeskChatClient, with the same settings, defau
 call costs and counts the same whichever service makes it. The agents (Day 26) will all go through `Llm.ask`.
 """
 
+import asyncio
 import logging
 import time
 from collections import deque
@@ -18,6 +19,10 @@ log = logging.getLogger("agents.llm")
 
 PRICES = {"Gemini": (0.10, 0.40), "Claude": (1.00, 5.00)}  # US dollars per million tokens: in, out
 
+BUSY = (503, 529)  # the model is overloaded for a moment (529 is Claude's); a 429 is our own quota, so it isn't retried
+WAITS = (1, 3)  # seconds before the second and the third try
+PATIENCE = 15  # seconds after which a slow "busy" is given up on, because someone is waiting at the page
+
 
 @dataclass(frozen=True)
 class Answer:
@@ -26,6 +31,30 @@ class Answer:
     output_tokens: int
     cost_usd: float
     ms: int
+
+
+def provider_problem(provider: str, e: Exception) -> Problem:
+    """The provider's own message stays in the log; the user gets the status only."""
+    if isinstance(e, httpx.HTTPStatusError):
+        log.warning("%s answered %s: %s", provider, e.response.status_code, e.response.text[:200])
+        return Problem(502, f"{provider} answered {e.response.status_code}. Try again in a minute.")
+    log.warning("%s failed: %s", provider, type(e).__name__)
+    return Problem(502, f"{provider} didn't give a usable answer. Try again in a minute.")
+
+
+async def post(http: httpx.AsyncClient, url: str, **request) -> httpx.Response:
+    """A POST to an AI provider, tried again when the model is busy. A failed call isn't billed or counted again."""
+    started = time.monotonic()
+    for wait in WAITS:
+        res = await http.post(url, **request)
+        if res.status_code not in BUSY or time.monotonic() - started > PATIENCE:
+            break
+        log.info("%s is busy (%s), trying again in %s s", res.request.url.host, res.status_code, wait)
+        await asyncio.sleep(wait)
+    else:
+        res = await http.post(url, **request)
+    res.raise_for_status()
+    return res
 
 
 class Llm:
@@ -51,21 +80,16 @@ class Llm:
             return ""
         return self._s.ai_model or (CLAUDE_DEFAULT if self.provider == "Claude" else GEMINI_DEFAULT)
 
-    async def ask(self, system: str, user: str, max_tokens: int = 400) -> Answer:
+    async def ask(self, system: str, user: str, max_tokens: int = 400, json_answer: bool = False) -> Answer:
         if not self.provider:
             raise Problem(409, "AI is off: set AI_PROVIDER and its API key.")
-        self._take_slot()
+        self.take_slot()
         started = self._clock()
         call = self._claude if self.provider == "Claude" else self._gemini
         try:
-            text, tokens_in, tokens_out = await call(system, user, max_tokens)
-        except httpx.HTTPStatusError as e:
-            # The provider's own message stays in the log; the user gets the status only
-            log.warning("%s answered %s: %s", self.provider, e.response.status_code, e.response.text[:200])
-            raise Problem(502, f"{self.provider} answered {e.response.status_code}. Try again in a minute.") from e
+            text, tokens_in, tokens_out = await call(system, user, max_tokens, json_answer)
         except (httpx.HTTPError, ValueError) as e:
-            log.warning("%s failed: %s", self.provider, type(e).__name__)
-            raise Problem(502, f"{self.provider} didn't give a usable answer. Try again in a minute.") from e
+            raise provider_problem(self.provider, e) from e
         if not text.strip():
             raise Problem(502, f"{self.provider} gave an empty answer.")
         cost = self._cost(tokens_in, tokens_out)
@@ -74,7 +98,7 @@ class Llm:
         log.info("AI %s %s: %d in, %d out, about $%.6f, %d ms", *used)
         return Answer(text.strip(), tokens_in, tokens_out, cost, ms)
 
-    def _take_slot(self) -> None:
+    def take_slot(self) -> None:
         now = self._clock()
         while self._calls and now - self._calls[0] >= 3600:
             self._calls.popleft()
@@ -88,19 +112,22 @@ class Llm:
         price_out = self._s.ai_output_usd_per_million or default_out
         return round((tokens_in * price_in + tokens_out * price_out) / 1_000_000, 6)
 
-    async def _gemini(self, system: str, user: str, max_tokens: int) -> tuple[str, int, int]:
-        res = await self._http.post(
+    async def _gemini(self, system: str, user: str, max_tokens: int, json_answer: bool) -> tuple[str, int, int]:
+        # Room for the model's own thinking on top of the answer
+        config = {"maxOutputTokens": max_tokens + 1024, "temperature": 0.2}
+        if json_answer:
+            config["responseMimeType"] = "application/json"
+        res = await post(
+            self._http,
             f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent",
             headers={"x-goog-api-key": self._s.gemini_api_key.get_secret_value()},
             json={
                 "systemInstruction": {"parts": [{"text": system}]},
                 "contents": [{"role": "user", "parts": [{"text": user}]}],
-                # Room for the model's own thinking on top of the answer
-                "generationConfig": {"maxOutputTokens": max_tokens + 1024, "temperature": 0.2},
+                "generationConfig": config,
             },
             timeout=30,
         )
-        res.raise_for_status()
         data = res.json()
         candidates = data.get("candidates") or [{}]
         parts = candidates[0].get("content", {}).get("parts", [])
@@ -110,8 +137,9 @@ class Llm:
         out = usage.get("candidatesTokenCount", 0) + usage.get("thoughtsTokenCount", 0)
         return text, usage.get("promptTokenCount", 0), out
 
-    async def _claude(self, system: str, user: str, max_tokens: int) -> tuple[str, int, int]:
-        res = await self._http.post(
+    async def _claude(self, system: str, user: str, max_tokens: int, json_answer: bool) -> tuple[str, int, int]:
+        res = await post(
+            self._http,
             "https://api.anthropic.com/v1/messages",
             headers={"x-api-key": self._s.anthropic_api_key.get_secret_value(), "anthropic-version": "2023-06-01"},
             json={
@@ -122,7 +150,6 @@ class Llm:
             },
             timeout=30,
         )
-        res.raise_for_status()
         data = res.json()
         text = "".join(b.get("text", "") for b in data.get("content", []) if b.get("type") == "text")
         usage = data.get("usage", {})

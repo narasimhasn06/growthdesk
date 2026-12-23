@@ -49,12 +49,27 @@ jobs:
       - run: npm run lint
       - run: npm run build
 
-  # Day 24: the Python agents service. The image's test stage runs ruff and pytest.
+  # Day 24: the Python agents service. The image's test stage runs ruff and the tests that need no database;
+  # Day 25: then the same image runs all of them against a Postgres with pgvector.
   agents:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:0.8.2-pg17-trixie
+        env:
+          POSTGRES_USER: growthdesk
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: agents_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U growthdesk" --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v7
-      - run: docker build --target test --progress plain services/agents
+      - run: docker build --target test --progress plain -t agents-test services/agents
+      - run: >-
+          docker run --rm --network host
+          -e AGENTS_TEST_DB="host=localhost dbname=agents_test user=growthdesk password=ci-only-password"
+          agents-test pytest
 
   # Day 15: the stack job also runs the Playwright end-to-end tests against the stack it started
   stack:
@@ -89,7 +104,9 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8090/api/agents/ping)" = "401"
           curl -fs http://127.0.0.1:8090/api/agents/ping -H "Authorization: Bearer $token" | jq -e '.service == "agents"'
           curl -fs http://127.0.0.1:8090/api/agents/w/harbourline/status -H "Authorization: Bearer $token" \
-            | jq -e '.workspace == "Harbourline Estates" and .canManage == false'
+            | jq -e '.workspace == "Harbourline Estates" and .canManage == false and .knowledge == true'
+          # Day 25: the knowledge base answers (its tables were made on this first call)
+          curl -fs http://127.0.0.1:8090/api/agents/w/harbourline/documents -H "Authorization: Bearer $token" | jq -e '. == []'
           # Day 4: the intake webhook passes the gateway without a sign-in (a gateway refusal would be 401);
           # the CRM service itself answers 404 for an unknown workspace
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8090/api/hooks/no-such-workspace \

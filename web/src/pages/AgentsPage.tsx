@@ -4,6 +4,7 @@ import { api, apiPost } from '../lib/api'
 import { agentsPath, type AgentsStatus, type AgentsTestResult } from '../lib/agents'
 import type { WorkspaceInfo } from '../lib/crm'
 import { WorkspaceGate } from '../components/WorkspaceGate'
+import { KnowledgeBase } from '../components/KnowledgeBase'
 import { Button, Card, Chip, ErrorNote, PageHeader, SkeletonRows } from '../components/ui'
 
 export default function AgentsPage() {
@@ -69,6 +70,7 @@ function Agents({ info }: { info: WorkspaceInfo }) {
           </Card>
         </div>
       )}
+      {s && <KnowledgeBase slug={info.slug} status={s} />}
     </section>
   )
 }

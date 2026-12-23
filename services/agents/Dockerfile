@@ -15,6 +15,8 @@ RUN pip install -r requirements-dev.txt
 COPY pyproject.toml ./
 COPY app/ app/
 COPY tests/ tests/
+# The knowledge base's tests need a Postgres with pgvector, so they are skipped here and run with `docker run` (see
+# docs/agents.md and the agents job in CI)
 RUN ruff check --no-cache . && pytest
 
 FROM base AS final

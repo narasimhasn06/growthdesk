@@ -21,6 +21,7 @@ class Workspace:
     name: str
     industry: str
     my_role: str  # Manager, Seat or Viewer
+    can_edit: bool
     can_manage: bool
 
 
@@ -44,4 +45,4 @@ class CrmClient:
             log.warning("CRM answered %s", res.status_code)
             raise Problem(502, f"The CRM service answered {res.status_code}.")
         w = res.json()
-        return Workspace(w["slug"], w["name"], w["industry"], w["myRole"], w["canManage"])
+        return Workspace(w["slug"], w["name"], w["industry"], w["myRole"], w["canEdit"], w["canManage"])

@@ -46,11 +46,12 @@ Three fictional businesses share the platform:
 | Payments and access | Razorpay payment links; signed webhooks never applied twice; payment grants access, a full refund revokes it; access provider for Kajabi, Skool or Whop | 22 | [payments](docs/payments.md) |
 | Automations | The same flows in n8n, Zapier and Make, with a cost comparison; Automations page with a test send | 23 | [automations](docs/automations.md) |
 | Python agents service | FastAPI service behind the same gateway, acting only as the signed-in user; the base for the AI agent team | 24 | [agents](docs/agents.md) |
+| Knowledge base | Each workspace's documents, searched by meaning and by words (pgvector); answers name their passages, and one with a figure that isn't in them is held back | 25 | [knowledge](docs/knowledge.md) |
 | Operations | Alert emails with recipients you manage, error throttling, report-a-problem with screenshot, audit log | 1, 8 | |
 
 ## Results so far
 
-- **533 automated .NET tests, 32 Python tests and 12 Playwright end-to-end tests** run on every push, with web lint and
+- **533 automated .NET tests, 80 Python tests and 13 Playwright end-to-end tests** run on every push, with web lint and
   build, the whole stack in Docker, a secret scan, then a deploy job: six CI jobs in all. OWASP ZAP scans the live site weekly
   (no High findings).
 - **AI evaluation: 90 / 100** on a fixed set of ten invented messages (category, needs-a-person, urgency, mood),
@@ -84,9 +85,10 @@ tables. Decisions are written down as ADRs:
 [0004 AI replies need approval](docs/adr/0004-ai-replies-need-approval.md) ·
 [0005 journeys in the CRM](docs/adr/0005-journeys-in-the-crm.md) ·
 [0006 commerce in the CRM](docs/adr/0006-commerce-in-the-crm.md) ·
-[0007 Python agents service](docs/adr/0007-python-agents-service.md)
+[0007 Python agents service](docs/adr/0007-python-agents-service.md) ·
+[0008 knowledge base in Postgres](docs/adr/0008-knowledge-base-in-postgres.md)
 
-**Stack:** ASP.NET Core (.NET 10), EF Core + Npgsql, YARP, Microsoft.Extensions.AI, Serilog, Python (FastAPI), React + Vite + Tailwind,
+**Stack:** ASP.NET Core (.NET 10), EF Core + Npgsql, YARP, Microsoft.Extensions.AI, Serilog, Python (FastAPI, psycopg), pgvector, React + Vite + Tailwind,
 Postgres, Docker, n8n, Playwright, GitHub Actions, Render, Vercel, Neon, Cloudflare. Integrations: Gemini and Claude,
 ElevenLabs (voice agent), Telegram Bot API, WhatsApp Cloud API, Twilio, Brevo.
 

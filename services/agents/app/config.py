@@ -25,6 +25,9 @@ class Settings(BaseSettings):
 
     crm_base_url: str = "http://localhost:8081"
 
+    # Day 25: the knowledge base's Postgres, as a URL or "host=... dbname=... user=...". Empty = no knowledge base.
+    database_url: SecretStr = SecretStr("")
+
     ai_provider: str = ""  # "", "Gemini" or "Claude"
     gemini_api_key: SecretStr = SecretStr("")
     anthropic_api_key: SecretStr = SecretStr("")

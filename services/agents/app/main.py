@@ -1,8 +1,8 @@
 """The web app: start-up, the checks every request passes, and the endpoints. The Program.cs of this service.
 
 Day 24: the service itself. The gateway lets a signed-in user through, this service checks the same token again, asks
-the CRM whether the user belongs to the workspace, and can make one AI call. Later days add the knowledge base (25)
-and the agent team (26 on).
+the CRM whether the user belongs to the workspace, and can make one AI call. Day 25 adds the knowledge base
+(documents.py). The agent team follows from Day 26.
 """
 
 import logging
@@ -10,43 +10,25 @@ import platform
 import re
 import uuid
 from contextlib import asynccontextmanager
-from typing import Annotated
 
 import httpx
-from fastapi import Depends, FastAPI, Request
+from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException
 
-from .auth import INTERNAL_HEADER, User, from_gateway, read_user
+from .auth import INTERNAL_HEADER, from_gateway
 from .config import Settings
-from .crm import CrmClient, Workspace
+from .crm import CrmClient
+from .db import Database
+from .deps import CurrentUser, CurrentWorkspace, ManagedWorkspace
+from .documents import router as documents_router
+from .embeddings import Embeddings
 from .errors import Problem, problem_response
+from .knowledge import Knowledge
 from .llm import Llm
 
 log = logging.getLogger("agents")
 CORRELATION_HEADER = "X-Correlation-Id"
-SLUG = re.compile(r"[a-z0-9-]{1,60}")
-
-
-# ---- Dependencies: FastAPI runs these before an endpoint and passes in the result, like .NET's injected services ----
-
-
-def current_user(request: Request) -> User:
-    return read_user(request.headers.get("Authorization"), request.app.state.settings)
-
-
-CurrentUser = Annotated[User, Depends(current_user)]
-
-
-async def current_workspace(ws: str, request: Request, user: CurrentUser) -> Workspace:
-    """Every /w/{ws}/ endpoint asks for this, so none can run for a workspace the user isn't in."""
-    slug = ws.lower()
-    if not SLUG.fullmatch(slug):  # also keeps odd characters out of the CRM address
-        raise Problem(404, "Workspace not found.")
-    return await request.app.state.crm.workspace(slug, user, request.state.correlation_id)
-
-
-CurrentWorkspace = Annotated[Workspace, Depends(current_workspace)]
 
 
 def create_app(settings: Settings | None = None, http: httpx.AsyncClient | None = None) -> FastAPI:
@@ -55,17 +37,21 @@ def create_app(settings: Settings | None = None, http: httpx.AsyncClient | None 
     logging.getLogger("httpx").setLevel(logging.WARNING)  # it logs every address it calls
     settings = settings or Settings()
     http = http or httpx.AsyncClient()
+    db = Database(settings.database_url.get_secret_value())
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         yield
+        await db.close()
         await http.aclose()
 
     # No /docs page: the service is only reached through the gateway
     app = FastAPI(title="GrowthDesk agents", lifespan=lifespan, openapi_url=None)
     app.state.settings = settings
     app.state.crm = CrmClient(http, settings.crm_base_url)
-    app.state.llm = Llm(http, settings)
+    app.state.llm = llm = Llm(http, settings)
+    app.state.knowledge = Knowledge(db, Embeddings(http, settings, llm), llm)
+    app.include_router(documents_router)
 
     @app.middleware("http")
     async def gateway_only(request: Request, call_next):
@@ -111,21 +97,20 @@ def create_app(settings: Settings | None = None, http: httpx.AsyncClient | None 
 
     @app.get("/api/agents/w/{ws}/status")
     async def status(workspace: CurrentWorkspace):
-        llm: Llm = app.state.llm
         return {
             "workspace": workspace.name,
             "myRole": workspace.my_role,
+            "canAsk": workspace.can_edit,
             "canManage": workspace.can_manage,
+            "knowledge": db.configured,
             "python": platform.python_version(),
             "ai": {"on": bool(llm.provider), "provider": llm.provider, "model": llm.model},
         }
 
     @app.post("/api/agents/w/{ws}/test")
-    async def test_ai(workspace: CurrentWorkspace):
+    async def test_ai(workspace: ManagedWorkspace):
         """One small AI call with a fixed question, to prove the whole path. No customer data is sent."""
-        if not workspace.can_manage:
-            raise Problem(403, "Only a workspace manager can run the AI test.")
-        answer = await app.state.llm.ask(
+        answer = await llm.ask(
             "You help a small business. Answer in one plain sentence of at most 30 words. No links, no lists.",
             f"What could a team of AI agents take off the hands of {workspace.name} ({workspace.industry})?",
         )

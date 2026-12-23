@@ -80,6 +80,7 @@ Docker, **root directory `services/agents`**, Dockerfile path `./Dockerfile`, he
 | `CRM_BASE_URL` | `https://growthdesk-ubvh.onrender.com` |
 | `AI_PROVIDER` | `Gemini` |
 | `GEMINI_API_KEY` | your Gemini key |
+| `DATABASE_URL` | Day 25: Neon's own connection string for `growthdesk` (`postgresql://…?sslmode=require`), **direct**, not the pooled host |
 
 | Variable on growthdesk | Value |
 |---|---|

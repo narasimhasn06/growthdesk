@@ -24,6 +24,9 @@ Browser ─▶ gateway: signed in? within the rate limit?
 | `app/auth.py` | The gateway key and the access token | `InternalKey.cs` and `AuthExtensions.cs` |
 | `app/crm.py` | Calls the CRM as the signed-in user | a typed `HttpClient` |
 | `app/llm.py` | Gemini or Claude, with tokens, cost and an hourly cap | `AiChatClient.cs` |
+| `app/deps.py` | What an endpoint can ask for: the user, the workspace, a manager | `WorkspaceFilter.cs` |
+| `app/db.py`, `app/migrations/` | The connection pool and the numbered SQL files | `CrmDb.cs` and EF migrations |
+| `app/documents.py`, `knowledge.py`, `chunks.py`, `embeddings.py` | The knowledge base ([knowledge.md](knowledge.md)) | an endpoint file and its service |
 | `app/errors.py` | Errors as ProblemDetails | `ErrorHandling.cs` |
 | `tests/` | pytest tests with a fake CRM and a fake AI provider | the xUnit projects |
 | `requirements.txt` | Packages the service needs, versions fixed | the `.csproj` package list |
@@ -59,6 +62,7 @@ The AI test sends the business name and industry only. The provider's own error 
 | `INTERNAL_KEY` | yes | The same value as the gateway's `Internal__Key` |
 | `CRM_BASE_URL` | yes | Where the CRM answers |
 | `AI_PROVIDER`, `GEMINI_API_KEY` or `ANTHROPIC_API_KEY`, `AI_MODEL` | no | As in the CRM; empty = AI off |
+| `DATABASE_URL` | for the knowledge base | Postgres with pgvector, as a URL or `host=… dbname=… user=…` |
 | `AI_CALLS_PER_HOUR` | no | Cost cap for this service, 60 by default |
 
 Without the two required keys the service stops at start-up, and names the missing setting without printing its value.
@@ -68,5 +72,9 @@ Without the two required keys the service stops at start-up, and names the missi
 No Python needed on your PC; they run in the image's test stage, as in CI:
 
 ```
-docker build --target test --progress plain --no-cache-filter test services/agents
+docker build --target test --progress plain --no-cache-filter test -t agents-test services/agents
 ```
+
+The knowledge base's tests need a Postgres with pgvector and are skipped there. `scripts\day25-run.ps1` runs them against a
+separate database, `agents_test`, in the local stack. They empty the tables, so they refuse a database whose name doesn't end
+in `_test`.

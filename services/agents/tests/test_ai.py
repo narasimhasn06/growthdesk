@@ -62,3 +62,22 @@ def test_the_hourly_cap(make_client):
     client = make_client(ai_calls_per_hour=2)
     codes = [client.post(TEST, headers=headers()).status_code for _ in range(3)]
     assert codes == [200, 200, 429]
+
+
+def test_a_busy_model_is_tried_again(client, outside):
+    outside.busy = 2
+    assert client.post(TEST, headers=headers()).status_code == 200
+    assert sum(r.url.host != "crm.test" for r in outside.requests) == 3
+
+
+def test_a_model_that_stays_busy_is_given_up_on(client, outside):
+    outside.busy = 9
+    res = client.post(TEST, headers=headers())
+    assert (res.status_code, outside.busy) == (502, 6)
+    assert "Gemini answered 503" in res.json()["detail"]
+
+
+def test_our_own_quota_is_not_tried_again(client, outside):
+    outside.ai_status = 429
+    client.post(TEST, headers=headers())
+    assert sum(r.url.host != "crm.test" for r in outside.requests) == 1

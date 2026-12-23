@@ -8,6 +8,13 @@ GrowthDesk is built in phases. Each phase ends with a release, a walkthrough vid
 - **Python agents service (Day 24).** A FastAPI service behind the same gateway: it needs the gateway's key and the
   user's own token, asks the CRM as that user, and makes one AI test call with its tokens and cost. An Agents page, 32
   pytest tests and a CI job. [docs/agents.md](docs/agents.md), [ADR 0007](docs/adr/0007-python-agents-service.md)
+- **Knowledge base and document search (Day 25).** Documents for each workspace, split into passages and searched by meaning
+  (Gemini embeddings in pgvector) and by words; answers name their passages and are held back when a figure can't be traced.
+  Nine demo documents, one in Arabic. [docs/knowledge.md](docs/knowledge.md),
+  [ADR 0008](docs/adr/0008-knowledge-base-in-postgres.md)
+
+### Changed
+- Postgres in Docker and in the agents CI job is the pgvector build of the same Postgres 17.
 
 ## v3.0.0, 21 Dec 2026: Phase 3, commerce and payments (Days 17–23)
 

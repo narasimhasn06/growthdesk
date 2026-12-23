@@ -8,7 +8,8 @@ x-api-env: &api-env
 
 services:
   postgres:
-    image: postgres:17
+    # Day 25: the same Postgres 17 (Debian trixie) with the pgvector extension added, so the existing data volume still fits
+    image: pgvector/pgvector:0.8.2-pg17-trixie
     environment:
       POSTGRES_DB: growthdesk
       POSTGRES_USER: growthdesk
@@ -123,6 +124,9 @@ services:
       JWT_SIGNING_KEY: ${JWT_SIGNING_KEY}
       INTERNAL_KEY: ${INTERNAL_API_KEY:-local-only-internal-key-change-me}
       CRM_BASE_URL: http://crm-api:8080    # as the signed-in user, never with the internal key
+      # Day 25: the knowledge base, in its own schema `agents`. The password goes in by itself, so any character is fine.
+      DATABASE_URL: host=postgres dbname=growthdesk user=growthdesk
+      PGPASSWORD: ${POSTGRES_PASSWORD}
       AI_PROVIDER: ${AI_PROVIDER:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
@@ -135,6 +139,7 @@ services:
       interval: 5s
       timeout: 5s
       retries: 12
+    depends_on: { postgres: { condition: service_healthy } }
 
   gateway:
     build: { context: ., dockerfile: gateway/GrowthDesk.Gateway/Dockerfile }

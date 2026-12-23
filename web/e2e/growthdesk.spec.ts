@@ -55,6 +55,17 @@ test.describe('as Ava (admin)', () => {
     await expect(page.getByRole('button', { name: 'Run the AI test' })).toBeDisabled()
   })
 
+  test('the knowledge base finds the passage that answers a question', async ({ page }) => {
+    await page.getByRole('link', { name: 'Agents' }).first().click()
+    await page.getByRole('button', { name: 'Add demo documents' }).click()
+    await expect(page.getByRole('button', { name: 'Fees and services', exact: true })).toBeVisible()
+    await page.getByLabel('Question').fill('What percentage is your sale fee?')
+    await page.getByRole('button', { name: 'Ask', exact: true }).click()
+    const result = page.getByRole('region', { name: 'Answer' })
+    await expect(result.getByText('AI is off, so here are the closest passages.')).toBeVisible()
+    await expect(result.getByText(/Our sale fee is 1\.2%/)).toBeVisible()
+  })
+
   test('bookings and calls show the diary and the call list', async ({ page }) => {
     await page.getByRole('link', { name: 'Bookings' }).first().click()
     await expect(page.getByRole('heading', { name: 'Bookings', level: 1 })).toBeVisible()
