@@ -3,11 +3,15 @@
 import json
 from uuid import uuid4
 
+import psycopg
 import pytest
 
 from app.chunks import MAX_CHARS, Chunk, split
+from app.db import why
 from app.knowledge import SAMPLES, Passage, check_answer, figures, mask, merge
 from app.llm import Answer
+
+from .conftest import headers
 
 
 def passage(n: int, text: str = "The fee is 1,100 pounds.", heading: str = "Fees") -> Passage:
@@ -103,3 +107,25 @@ def test_not_found_is_said_plainly():
     assert check_answer(answer(found=False, text="", sources=[]), "q", [passage(1)]) == {
         "note": "The documents don't answer this."
     }
+
+
+@pytest.mark.parametrize("value", [
+    "Host=db.example;Database=growthdesk;Username=u;Password=hunter2;SSL Mode=Require",  # the .NET form
+    "psql 'postgresql://u:hunter2@db.example/growthdesk'",
+    '"postgresql://u:hunter2@db.example/growthdesk"',
+])
+def test_a_connection_string_in_the_wrong_form_is_named_without_showing_it(make_client, caplog, value):
+    res = make_client(database_url=value).get("/api/agents/w/harbourline/documents", headers=headers())
+    assert res.status_code == 503
+    assert "must start with postgresql://" in res.json()["detail"]
+    assert "hunter2" not in res.text + caplog.text
+
+
+@pytest.mark.parametrize(("driver_says", "page_says"), [
+    ('FATAL: password authentication failed for user "u"', "user name or password"),
+    ("failed to resolve host 'db.example'", "host name"),
+    ('FATAL: database "x" does not exist', "doesn't exist"),
+    ("connection timeout expired", "didn't answer"),
+])
+def test_why_the_database_was_not_reached(driver_says, page_says):
+    assert page_says in why(psycopg.OperationalError(driver_says))

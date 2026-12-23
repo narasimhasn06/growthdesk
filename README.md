@@ -51,7 +51,7 @@ Three fictional businesses share the platform:
 
 ## Results so far
 
-- **533 automated .NET tests, 80 Python tests and 13 Playwright end-to-end tests** run on every push, with web lint and
+- **533 automated .NET tests, 87 Python tests and 13 Playwright end-to-end tests** run on every push, with web lint and
   build, the whole stack in Docker, a secret scan, then a deploy job: six CI jobs in all. OWASP ZAP scans the live site weekly
   (no High findings).
 - **AI evaluation: 90 / 100** on a fixed set of ten invented messages (category, needs-a-person, urgency, mood),

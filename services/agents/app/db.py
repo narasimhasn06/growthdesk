@@ -14,6 +14,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import psycopg
+from psycopg.conninfo import conninfo_to_dict
 from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool, PoolTimeout
 
@@ -24,9 +25,21 @@ MIGRATIONS = Path(__file__).parent / "migrations"
 MIGRATION_LOCK = 250_024  # any fixed number: two copies starting together take turns
 
 
+def why(e: Exception) -> str:
+    """What to tell the page. The driver's own words go to the log only."""
+    text = str(e)
+    if "password" in text or ("role" in text and "does not exist" in text):
+        return "The database refused the user name or password in DATABASE_URL."
+    if "resolve" in text or "not known" in text or "No address" in text:
+        return "The host name in DATABASE_URL wasn't found."
+    if "database" in text and "does not exist" in text:
+        return "The database named in DATABASE_URL doesn't exist."
+    return "The knowledge base's database didn't answer. Try again in a minute."
+
+
 class Database:
     def __init__(self, conninfo: str):
-        self._conninfo = conninfo
+        self._conninfo = conninfo.strip()
         self._pool: AsyncConnectionPool | None = None
         self._opening = asyncio.Lock()
 
@@ -42,14 +55,26 @@ class Database:
             async with pool.connection() as conn:
                 yield conn
         except (psycopg.OperationalError, PoolTimeout) as e:
-            log.warning("Database not reached: %s", type(e).__name__)
-            raise Problem(503, "The knowledge base's database didn't answer. Try again in a minute.") from e
+            log.warning("Database not reached: %s: %s", type(e).__name__, e)
+            raise Problem(503, why(e)) from e
 
     async def _open(self) -> AsyncConnectionPool:
         if not self.configured:
             raise Problem(503, "The knowledge base isn't connected yet: set DATABASE_URL on the agents service.")
+        try:
+            conninfo_to_dict(self._conninfo)
+        except psycopg.ProgrammingError:
+            # `from None`: the driver's message repeats the string, password and all, so it must not reach the log
+            raise Problem(
+                503, "DATABASE_URL on the agents service can't be read. It must start with postgresql:// (no quotes)."
+            ) from None
         async with self._opening:
             if self._pool is None:
+                # The first connection is made without the pool, which would hide the reason and retry for a minute
+                async with await psycopg.AsyncConnection.connect(
+                    self._conninfo, row_factory=dict_row, prepare_threshold=None, connect_timeout=30
+                ) as conn:
+                    await migrate(conn)
                 pool = AsyncConnectionPool(
                     self._conninfo,
                     open=False,
@@ -60,12 +85,6 @@ class Database:
                     kwargs={"row_factory": dict_row, "prepare_threshold": None},
                 )
                 await pool.open()
-                try:
-                    async with pool.connection() as conn:
-                        await migrate(conn)
-                except BaseException:
-                    await pool.close()  # the next request tries again
-                    raise
                 self._pool = pool
         return self._pool
 

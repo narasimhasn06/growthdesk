@@ -23,7 +23,7 @@ $buildLog | Select-String ' error ' | ForEach-Object { $_.Line } | Sort-Object -
 if ($buildCode -ne 0) { Fail 'The build failed. Paste the error lines (CS....) into the chat.' }
 Write-Host 'Build clean.'
 
-Step 'Step 2: Python lint and tests, inside Docker (expect "All checks passed!", then 61 passed and 19 skipped)'
+Step 'Step 2: Python lint and tests, inside Docker (expect "All checks passed!", then 68 passed and 19 skipped)'
 docker build --target test --progress plain --no-cache-filter test -t agents-test services/agents
 if ($LASTEXITCODE -ne 0) { Fail 'The Python tests or the image build failed. Paste the last 40 lines into the chat.' }
 
@@ -65,7 +65,7 @@ docker compose logs agents-api --since 10m 2>$null | Select-String 'ERROR|Traceb
 Write-Host "`nThe database (expect vector 0.8.2; then the two collation versions equal, or both empty):"
 docker compose exec -T postgres psql -U growthdesk -d growthdesk -c "SELECT extname, extversion FROM pg_extension WHERE extname = 'vector';" -c "SELECT datcollversion, pg_database_collation_actual_version(oid) AS actual FROM pg_database WHERE datname = 'growthdesk';"
 
-Step 'Step 4: the knowledge base tests against Postgres (expect 80 passed)'
+Step 'Step 4: the knowledge base tests against Postgres (expect 87 passed)'
 $exists = docker compose exec -T postgres psql -U growthdesk -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname = 'agents_test'"
 if ("$exists".Trim() -ne '1') { docker compose exec -T postgres createdb -U growthdesk agents_test }
 $env:PGPASSWORD = EnvValue 'POSTGRES_PASSWORD'
