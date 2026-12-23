@@ -66,6 +66,18 @@ test.describe('as Ava (admin)', () => {
     await expect(result.getByText(/Our sale fee is 1\.2%/)).toBeVisible()
   })
 
+  test('the agent team does a task and logs every step', async ({ page }) => {
+    await page.getByRole('link', { name: 'Agents' }).first().click()
+    await page.getByLabel('Task').fill('Weekly report, and who is waiting in the inbox?')
+    await page.getByRole('button', { name: 'Start', exact: true }).click()
+    const result = page.getByRole('region', { name: 'Result' })
+    await expect(result.getByText('Done', { exact: true })).toBeVisible({ timeout: 30_000 })
+    await expect(result.getByText('AI is off, so here is what each agent found.')).toBeVisible()
+    await expect(result.getByText('Replies waiting for approval')).toBeVisible()   // the reporting agent's numbers
+    await result.getByText(/^What each agent did/).click()
+    await expect(result.getByText('The open conversations')).toBeVisible()
+  })
+
   test('bookings and calls show the diary and the call list', async ({ page }) => {
     await page.getByRole('link', { name: 'Bookings' }).first().click()
     await expect(page.getByRole('heading', { name: 'Bookings', level: 1 })).toBeVisible()

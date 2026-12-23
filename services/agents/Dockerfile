@@ -5,7 +5,8 @@
 FROM python:3.13-slim AS base
 WORKDIR /srv
 # Write logs straight away; no .pyc files in the image
-ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
+# LANGSMITH_TRACING: LangGraph can report every run to LangChain's cloud. It is off by default; this keeps it off.
+ENV LANGSMITH_TRACING=false PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 COPY requirements.txt ./
 RUN pip install -r requirements.txt
 

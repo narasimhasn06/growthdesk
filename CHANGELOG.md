@@ -12,6 +12,10 @@ GrowthDesk is built in phases. Each phase ends with a release, a walkthrough vid
   (Gemini embeddings in pgvector) and by words; answers name their passages and are held back when a figure can't be traced.
   Nine demo documents, one in Arabic. [docs/knowledge.md](docs/knowledge.md),
   [ADR 0008](docs/adr/0008-knowledge-base-in-postgres.md)
+- **Agent team (Day 26).** A LangGraph manager hands a task to triage, research and reporting agents and writes one answer.
+  The agents only read, customers' names stay out of the prompts, figures are checked against the facts, and every action is
+  logged with its tokens and cost. [docs/agent-team.md](docs/agent-team.md),
+  [ADR 0009](docs/adr/0009-agent-team-with-langgraph.md)
 
 ### Changed
 - Postgres in Docker and in the agents CI job is the pgvector build of the same Postgres 17.

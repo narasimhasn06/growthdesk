@@ -173,7 +173,7 @@ def test_migrations_run_once(make_client, database):
         with make_client(database_url=database) as client:
             assert titles(client) == []
     with psycopg.connect(database) as conn:
-        assert conn.execute("SELECT count(*) FROM agents.schema_migrations").fetchone() == (1,)
+        assert conn.execute("SELECT count(*) FROM agents.schema_migrations").fetchone() == (2,)  # one row for each file
 
 
 # A small evaluation of the search itself, by words only, so it needs no AI. The model is given five passages; the right

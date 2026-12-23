@@ -2,7 +2,7 @@
 
 Day 24: the service itself. The gateway lets a signed-in user through, this service checks the same token again, asks
 the CRM whether the user belongs to the workspace, and can make one AI call. Day 25 adds the knowledge base
-(documents.py). The agent team follows from Day 26.
+(documents.py), Day 26 the agent team (runs.py and team.py).
 """
 
 import logging
@@ -26,6 +26,9 @@ from .embeddings import Embeddings
 from .errors import Problem, problem_response
 from .knowledge import Knowledge
 from .llm import Llm
+from .runs import Runs
+from .runs import router as runs_router
+from .team import Team
 
 log = logging.getLogger("agents")
 CORRELATION_HEADER = "X-Correlation-Id"
@@ -42,16 +45,19 @@ def create_app(settings: Settings | None = None, http: httpx.AsyncClient | None 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         yield
+        await app.state.runs.close()  # before the database: a cut-off run still notes that it was
         await db.close()
         await http.aclose()
 
     # No /docs page: the service is only reached through the gateway
     app = FastAPI(title="GrowthDesk agents", lifespan=lifespan, openapi_url=None)
     app.state.settings = settings
-    app.state.crm = CrmClient(http, settings.crm_base_url)
+    app.state.crm = crm = CrmClient(http, settings.crm_base_url)
     app.state.llm = llm = Llm(http, settings)
-    app.state.knowledge = Knowledge(db, Embeddings(http, settings, llm), llm)
+    app.state.knowledge = knowledge = Knowledge(db, Embeddings(http, settings, llm), llm)
+    app.state.runs = Runs(db, Team(crm, knowledge, llm))
     app.include_router(documents_router)
+    app.include_router(runs_router)
 
     @app.middleware("http")
     async def gateway_only(request: Request, call_next):

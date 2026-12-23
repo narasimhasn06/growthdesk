@@ -33,6 +33,30 @@ def headers(access_token: str | None = None, **more) -> dict[str, str]:
     return {"X-Internal-Key": INTERNAL_KEY, "Authorization": f"Bearer {access_token or token()}"} | more
 
 
+def conversation(name: str, last_message_at, **changes) -> dict:
+    """A row of the CRM's inbox list (ConversationRow), with the fields the triage agent reads."""
+    return {
+        "id": f"id of {name}", "contactName": name, "status": "Open", "lastChannel": "Email", "lastDirection": "In",
+        "lastPreview": "Is it still free?", "lastMessageAt": last_message_at.isoformat(), "optedOut": False,
+        "temperature": None, "urgency": "Normal", "aiUrgency": None, "aiCategory": None, "aiMood": None,
+        "needsHuman": False, "humanReason": None, "hasDraft": False,
+    } | changes
+
+
+def dashboard(days: int) -> dict:
+    return {
+        "days": days, "currency": "GBP",
+        "leads": {"new": 12, "bySource": [{"label": "Website", "count": 8}, {"label": "Facebook", "count": 4}],
+                  "hot": 2, "warm": 5, "cool": 9},
+        "outcomes": {"won": 3, "wonValue": 12500.0, "lost": 1, "winRate": 75},
+        "speed": {"leads": 12, "measured": 10, "medianSeconds": 240.0, "within5Min": 6, "automatic": 4},
+        "inbox": {"open": 7, "unread": 3, "needsHuman": 1, "pendingDrafts": 2, "inbound": 40, "outbound": 38},
+        "calls": {"missed": 2, "textedBack": 2, "answered": 5},
+        "bookings": {"upcoming": 4, "made": 6, "byVoice": 1, "cancelled": 1},
+        "waiting": [{"contactName": "Secret Name"}],
+    }
+
+
 def pretend_embedding(text: str) -> list[float]:
     """Close together when two texts touch the same subject, whatever words they use."""
     subjects = [("sale fee", "charge", "sell my"), ("deposit",), ("pets", "dog", "cat"), ("viewing", "look round")]
@@ -52,6 +76,9 @@ class FakeOutside:
         self.crm_down = False
         self.workspaces = {"harbourline": "Harbourline Estates"}
         self.embeddings_status = 200
+        self.conversations: list[dict] = []
+        self.reads_status = 200  # of the inbox and the dashboard
+        self.replies: list[str] = []  # what Gemini says next, one for each call; then gemini_parts again
         self.gemini_parts = [{"text": "secret thinking", "thought": True}, {"text": "They could sort enquiries."}]
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
@@ -59,7 +86,13 @@ class FakeOutside:
         if request.url.host == "crm.test":
             if self.crm_down:
                 raise httpx.ConnectError("refused")
-            slug = request.url.path.removeprefix("/api/crm/w/")
+            slug, _, rest = request.url.path.removeprefix("/api/crm/w/").partition("/")
+            if rest and self.reads_status != 200:
+                return httpx.Response(self.reads_status)
+            if rest == "inbox/conversations":
+                return httpx.Response(200, json={"items": self.conversations, "total": len(self.conversations)})
+            if rest == "dashboard":
+                return httpx.Response(200, json=dashboard(int(request.url.params["days"])))
             if self.crm_status != 200 or slug not in self.workspaces:
                 return httpx.Response(self.crm_status if self.crm_status != 200 else 404)
             return httpx.Response(200, json={
@@ -82,8 +115,9 @@ class FakeOutside:
                 "content": [{"type": "text", "text": "They could book viewings."}],
                 "usage": {"input_tokens": 1000, "output_tokens": 100},
             })
+        parts = [{"text": self.replies.pop(0)}] if self.replies else self.gemini_parts
         return httpx.Response(200, json={
-            "candidates": [{"content": {"parts": self.gemini_parts}}],
+            "candidates": [{"content": {"parts": parts}}],
             "usageMetadata": {"promptTokenCount": 1000, "candidatesTokenCount": 60, "thoughtsTokenCount": 40},
         })
 

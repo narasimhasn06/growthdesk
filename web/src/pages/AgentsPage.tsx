@@ -4,6 +4,7 @@ import { api, apiPost } from '../lib/api'
 import { agentsPath, type AgentsStatus, type AgentsTestResult } from '../lib/agents'
 import type { WorkspaceInfo } from '../lib/crm'
 import { WorkspaceGate } from '../components/WorkspaceGate'
+import { AgentTeam } from '../components/AgentTeam'
 import { KnowledgeBase } from '../components/KnowledgeBase'
 import { Button, Card, Chip, ErrorNote, PageHeader, SkeletonRows } from '../components/ui'
 
@@ -11,7 +12,7 @@ export default function AgentsPage() {
   return <WorkspaceGate>{info => <Agents key={info.slug} info={info} />}</WorkspaceGate>
 }
 
-/** Day 24: the Python service the AI agent team will run in. It answers for the signed-in user's own workspaces only. */
+/** Day 24: the Python service the AI agent team runs in. It answers for the signed-in user's own workspaces only. */
 function Agents({ info }: { info: WorkspaceInfo }) {
   const status = useQuery({
     queryKey: ['agents', info.slug, 'status'],
@@ -21,7 +22,7 @@ function Agents({ info }: { info: WorkspaceInfo }) {
   const s = status.data
   return (
     <section className="max-w-5xl space-y-4">
-      <PageHeader title="AI agents" subtitle="The Python service (FastAPI) the agent team runs in" />
+      <PageHeader title="AI agents" subtitle="A manager and three specialists, and the documents they answer from" />
       {status.isLoading && (
         <div className="space-y-2">
           <SkeletonRows rows={2} />
@@ -70,6 +71,7 @@ function Agents({ info }: { info: WorkspaceInfo }) {
           </Card>
         </div>
       )}
+      {s && <AgentTeam slug={info.slug} status={s} />}
       {s && <KnowledgeBase slug={info.slug} status={s} />}
     </section>
   )

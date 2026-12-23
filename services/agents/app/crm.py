@@ -31,9 +31,15 @@ class CrmClient:
         self._base = base_url.rstrip("/")
 
     async def workspace(self, slug: str, user: User, correlation_id: str) -> Workspace:
+        w = await self.get(slug, "", user, correlation_id)
+        return Workspace(w["slug"], w["name"], w["industry"], w["myRole"], w["canEdit"], w["canManage"])
+
+    async def get(self, slug: str, path: str, user: User, correlation_id: str, **query: str | int) -> dict:
+        """Reads from the workspace's part of the CRM API. There is no `post` here: the agents can't change anything."""
         headers = {"Authorization": f"Bearer {user.token}", "X-Correlation-Id": correlation_id}
+        url = f"{self._base}/api/crm/w/{slug}{path}"
         try:
-            res = await self._http.get(f"{self._base}/api/crm/w/{slug}", headers=headers, timeout=20)
+            res = await self._http.get(url, headers=headers, params=query or None, timeout=20)
         except httpx.HTTPError as e:
             log.warning("CRM not reached: %s", type(e).__name__)
             raise Problem(502, "The CRM service didn't answer. Try again in a minute.") from e
@@ -44,5 +50,4 @@ class CrmClient:
         if res.status_code != 200:
             log.warning("CRM answered %s", res.status_code)
             raise Problem(502, f"The CRM service answered {res.status_code}.")
-        w = res.json()
-        return Workspace(w["slug"], w["name"], w["industry"], w["myRole"], w["canEdit"], w["canManage"])
+        return res.json()

@@ -19,4 +19,26 @@ export interface KnowledgeAnswer {
   inputTokens: number; outputTokens: number; costUsd: number
 }
 
+// Day 26: the agent team. Mirrors services/agents/app/runs.py.
+export type RunStatus = 'Running' | 'Done' | 'Failed' | 'Interrupted'
+export interface TeamRunRow { id: string; task: string; status: RunStatus; startedBy: string; startedAt: string; steps: number; costUsd: number }
+export interface AgentStep {
+  at: string; agent: string; action: string; detail: string
+  inputTokens: number; outputTokens: number; costUsd: number; ms: number
+}
+/** What one specialist handed back. triage has items, reporting has facts, research has sources. */
+export interface AgentResult {
+  agent: string; instruction: string; text: string; note: string | null; failed: boolean
+  items?: { conversationId: string; name: string; channel: string; why: string; next: string }[]
+  facts?: { label: string; value: string }[]
+  sources?: KnowledgeSource[]
+}
+export interface TeamRun {
+  id: string; task: string; status: RunStatus; startedBy: string; startedAt: string; finishedAt: string | null
+  answer: string | null; note: string | null; results: AgentResult[]; costUsd: number; steps: AgentStep[]
+}
+
+const names: Record<string, string> = { manager: 'Manager', triage: 'Triage', research: 'Research', reporting: 'Reporting' }
+export const agentName = (agent: string) => names[agent] ?? agent
+
 export const agentsPath = (slug: string, rest: string) => `/api/agents/w/${slug}${rest}`

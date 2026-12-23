@@ -107,6 +107,7 @@ jobs:
             | jq -e '.workspace == "Harbourline Estates" and .canManage == false and .knowledge == true'
           # Day 25: the knowledge base answers (its tables were made on this first call)
           curl -fs http://127.0.0.1:8090/api/agents/w/harbourline/documents -H "Authorization: Bearer $token" | jq -e '. == []'
+          curl -fs http://127.0.0.1:8090/api/agents/w/harbourline/runs -H "Authorization: Bearer $token" | jq -e '. == []'   # Day 26
           # Day 4: the intake webhook passes the gateway without a sign-in (a gateway refusal would be 401);
           # the CRM service itself answers 404 for an unknown workspace
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8090/api/hooks/no-such-workspace \
@@ -118,6 +119,7 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - name: End-to-end tests (Playwright)
         working-directory: web
+        timeout-minutes: 12   # a slow Ubuntu mirror once held this step up for good; a normal run takes 2 minutes
         env:
           E2E_PASSWORD: Ci-Only-Seed-Passw0rd!
         run: |
