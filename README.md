@@ -7,7 +7,7 @@ conversation, then hand it to a person.
 
 **Live demo:** https://growthdesk.narasimhasn.com, then click **Try the demo (read-only)**. All data is fake.
 
-**Case study:** [docs/case-studies/06-growthdesk.md](docs/case-studies/06-growthdesk.md) · **Videos:** [Phase 1 walkthrough](https://youtu.be/q33RtaTsroM) (4 min) · [Phase 2: AI conversations and voice](https://youtu.be/cu-nzI5Ehmw) · **Changes:** [CHANGELOG](CHANGELOG.md)
+**Case study:** [docs/case-studies/06-growthdesk.md](docs/case-studies/06-growthdesk.md) · **Videos:** [Phase 1 walkthrough](https://youtu.be/q33RtaTsroM) (4 min) · [Phase 2: AI conversations and voice](https://youtu.be/cu-nzI5Ehmw) · [Phase 3: commerce and payments](https://youtu.be/pxSo_b3moHA) · **Changes:** [CHANGELOG](CHANGELOG.md)
 
 Three fictional businesses share the platform:
 

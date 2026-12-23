@@ -1,7 +1,7 @@
 # Case study 6: GrowthDesk, an AI growth hub where every lead, message and call lands in one place
 
 **Live demo:** https://growthdesk.narasimhasn.com (click *Try the demo (read-only)*, fake data only) ·
-**Videos:** [Phase 1 walkthrough](https://youtu.be/q33RtaTsroM) (4 min) · [Phase 2: AI conversations and voice](https://youtu.be/cu-nzI5Ehmw) · **Code:** https://github.com/narasimhasn06/growthdesk
+**Videos:** [Phase 1 walkthrough](https://youtu.be/q33RtaTsroM) (4 min) · [Phase 2: AI conversations and voice](https://youtu.be/cu-nzI5Ehmw) · [Phase 3: commerce and payments](https://youtu.be/pxSo_b3moHA) · **Code:** https://github.com/narasimhasn06/growthdesk
 
 ## The problem
 
