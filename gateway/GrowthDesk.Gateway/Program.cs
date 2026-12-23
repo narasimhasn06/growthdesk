@@ -1,10 +1,12 @@
 using System.Threading.RateLimiting;
 using GrowthDesk.Gateway.Auth;
 using GrowthDesk.Gateway.Data;
+using GrowthDesk.Gateway.Proxy;
 using GrowthDesk.Shared.Audit;
 using GrowthDesk.Shared.Auth;
 using GrowthDesk.Shared.Errors;
 using GrowthDesk.Shared.Logging;
+using GrowthDesk.Shared.Security;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Serilog;
@@ -89,7 +91,8 @@ builder.Services.AddRateLimiter(o =>
         _ => new FixedWindowRateLimiterOptions { PermitLimit = requestsPerMinute, Window = TimeSpan.FromMinutes(1) }));
 });
 
-builder.Services.AddReverseProxy().LoadFromConfig(builder.Configuration.GetSection("ReverseProxy"));
+builder.Services.AddReverseProxy().LoadFromConfig(builder.Configuration.GetSection("ReverseProxy"))
+    .AddTransforms(t => AgentsForwarding.Apply(t, builder.Configuration[InternalKey.ConfigKey]));   // Day 24
 
 var app = builder.Build();
 

@@ -2,6 +2,13 @@
 
 GrowthDesk is built in phases. Each phase ends with a release, a walkthrough video and an updated case study.
 
+## Unreleased: Phase 4, AI agent team, Python service and MCP (Days 24–33)
+
+### Added
+- **Python agents service (Day 24).** A FastAPI service behind the same gateway: it needs the gateway's key and the
+  user's own token, asks the CRM as that user, and makes one AI test call with its tokens and cost. An Agents page, 32
+  pytest tests and a CI job. [docs/agents.md](docs/agents.md), [ADR 0007](docs/adr/0007-python-agents-service.md)
+
 ## v3.0.0, 21 Dec 2026: Phase 3, commerce and payments (Days 17–23)
 
 Phase 3 answers the commerce jobs for Northpaw Treats, a pet-treat brand on a Shopify development store: orders and

@@ -1,0 +1,47 @@
+"""The one way this service reaches GrowthDesk's data: the CRM's own API, as the signed-in user.
+
+The agents never read the CRM's tables. The CRM answers 404 for a workspace the user isn't a member of, so its
+membership and seat rules hold here too, without being written a second time in Python.
+"""
+
+import logging
+from dataclasses import dataclass
+
+import httpx
+
+from .auth import User
+from .errors import Problem
+
+log = logging.getLogger("agents.crm")
+
+
+@dataclass(frozen=True)
+class Workspace:
+    slug: str
+    name: str
+    industry: str
+    my_role: str  # Manager, Seat or Viewer
+    can_manage: bool
+
+
+class CrmClient:
+    def __init__(self, http: httpx.AsyncClient, base_url: str):
+        self._http = http
+        self._base = base_url.rstrip("/")
+
+    async def workspace(self, slug: str, user: User, correlation_id: str) -> Workspace:
+        headers = {"Authorization": f"Bearer {user.token}", "X-Correlation-Id": correlation_id}
+        try:
+            res = await self._http.get(f"{self._base}/api/crm/w/{slug}", headers=headers, timeout=20)
+        except httpx.HTTPError as e:
+            log.warning("CRM not reached: %s", type(e).__name__)
+            raise Problem(502, "The CRM service didn't answer. Try again in a minute.") from e
+        if res.status_code == 404:
+            raise Problem(404, "Workspace not found.")
+        if res.status_code in (401, 403):
+            raise Problem(res.status_code, "The CRM service refused this sign-in.")
+        if res.status_code != 200:
+            log.warning("CRM answered %s", res.status_code)
+            raise Problem(502, f"The CRM service answered {res.status_code}.")
+        w = res.json()
+        return Workspace(w["slug"], w["name"], w["industry"], w["myRole"], w["canManage"])

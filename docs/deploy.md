@@ -68,6 +68,26 @@ Host=<ep-…>.us-west-2.aws.neon.tech;Database=growthdesk;Username=<owner role>;
 Use the **direct** host (not `-pooler`): the services run EF Core migrations at start-up.
 `Timeout=60` gives Neon time to wake from sleep.
 
+## The agents service (Day 24, Render service growthdesk-agents)
+
+A second free web service from the same repo ([ADR 0007](adr/0007-python-agents-service.md)). Region Oregon, runtime
+Docker, **root directory `services/agents`**, Dockerfile path `./Dockerfile`, health check path `/health`, auto-deploy off.
+
+| Variable on growthdesk-agents | Value |
+|---|---|
+| `JWT_SIGNING_KEY` | the same value as `Jwt__SigningKey` on growthdesk |
+| `INTERNAL_KEY` | the same value as `Internal__Key` on growthdesk |
+| `CRM_BASE_URL` | `https://growthdesk-ubvh.onrender.com` |
+| `AI_PROVIDER` | `Gemini` |
+| `GEMINI_API_KEY` | your Gemini key |
+
+| Variable on growthdesk | Value |
+|---|---|
+| `ReverseProxy__Clusters__agents__Destinations__d1__Address` | the agents service's address, `https://growthdesk-agents….onrender.com/` |
+
+To change the internal key, change it on both services. Both share Render's 750 free instance hours a month, so keep
+at most one of them awake.
+
 ## Vercel (project growthdesk)
 
 Root directory `web`, framework Vite. Environment variables `VITE_DEMO_EMAIL` and `VITE_DEMO_PASSWORD`
@@ -90,6 +110,7 @@ Render, $0.25 a month), add the domain in Render, a grey CNAME to `growthdesk-ub
 
 - **API:** CI's `deploy` job calls the Render deploy hook (`RENDER_DEPLOY_HOOK` secret) after api, web, stack and
   secrets pass on main. Render's auto-deploy is off so a red build never goes live.
+- **Agents:** the same job then calls `RENDER_AGENTS_DEPLOY_HOOK`; until that secret exists it skips this step with a notice.
 - **Web:** Vercel builds every push to main from its Git connection.
 - **Keep-awake:** cron-job.org calls `https://growthdesk-ubvh.onrender.com/health` every 10 minutes.
 

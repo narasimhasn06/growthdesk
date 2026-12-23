@@ -30,16 +30,6 @@ async function go(label) {
   await page.waitForTimeout(800)
 }
 
-async function thread(search, channel) {
-  await go('Inbox')
-  const list = page.getByRole('region', { name: 'Conversations', exact: true })
-  if (channel) await list.getByLabel('Channel').selectOption(channel)
-  if (search) await list.getByLabel('Search conversations').fill(search)
-  await page.waitForTimeout(1500)
-  await list.getByRole('listitem').first().getByRole('button').click()
-  await page.waitForTimeout(1500)
-}
-
 async function step(name, fn) {
   try { await fn() } catch (e) { console.log('SKIPPED', name, '-', e.message.split('\n')[0]) }
 }

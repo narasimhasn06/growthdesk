@@ -23,6 +23,13 @@ updates:
     ignore:
       - dependency-name: "@vitejs/devtools*"
         versions: [">=0.9.0"]
+  - package-ecosystem: pip          # Day 24: the Python agents service
+    directory: "/services/agents"
+    schedule:
+      interval: weekly
+    groups:
+      python:
+        update-types: ["minor", "patch"]
   - package-ecosystem: github-actions
     directory: "/"
     schedule:

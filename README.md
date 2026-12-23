@@ -18,7 +18,8 @@ Three fictional businesses share the platform:
 | Northpaw Treats | Pet-treat brand on a Shopify development store | Commerce events (Phase 3) |
 
 > Status: v3.0.0. Phase 1 (CRM and unified inbox, Days 1–9), Phase 2 (AI conversations and voice, Days 10–16) and
-> Phase 3 (commerce and payments, Days 17–23) are live. Built in public from what 11 Upwork automation and AI job posts ask for.
+> Phase 3 (commerce and payments, Days 17–23) are live. Phase 4 (AI agent team,
+> Python service and MCP, Days 24–33) is in progress. Built in public from what 11 Upwork automation and AI job posts ask for.
 
 ## What it does
 
@@ -44,12 +45,13 @@ Three fictional businesses share the platform:
 | AI discount suggestions | Rules find slow stock and expiring lots, the AI writes the pitch, a manager approves, GrowthDesk makes the Shopify code and counts its orders | 21 | [commerce](docs/commerce.md) |
 | Payments and access | Razorpay payment links; signed webhooks never applied twice; payment grants access, a full refund revokes it; access provider for Kajabi, Skool or Whop | 22 | [payments](docs/payments.md) |
 | Automations | The same flows in n8n, Zapier and Make, with a cost comparison; Automations page with a test send | 23 | [automations](docs/automations.md) |
+| Python agents service | FastAPI service behind the same gateway, acting only as the signed-in user; the base for the AI agent team | 24 | [agents](docs/agents.md) |
 | Operations | Alert emails with recipients you manage, error throttling, report-a-problem with screenshot, audit log | 1, 8 | |
 
 ## Results so far
 
-- **531 automated .NET tests and 11 Playwright end-to-end tests** run on every push, with web lint and build, the
-  whole stack in Docker, a secret scan, then a deploy job: five CI jobs in all. OWASP ZAP scans the live site weekly
+- **533 automated .NET tests, 32 Python tests and 12 Playwright end-to-end tests** run on every push, with web lint and
+  build, the whole stack in Docker, a secret scan, then a deploy job: six CI jobs in all. OWASP ZAP scans the live site weekly
   (no High findings).
 - **AI evaluation: 90 / 100** on a fixed set of ten invented messages (category, needs-a-person, urgency, mood),
   with Gemini `gemini-3.5-flash-lite`, against **75** for the keyword rules alone. Claude is a one-line setting.
@@ -66,7 +68,8 @@ Three fictional businesses share the platform:
 Browser ─▶ Vercel (React + Vite + Tailwind) ── /api/* ─▶ Render (one container)
                                                            gateway  (sign-in, MFA, roles, rate limits, YARP routing)
                                                              ├─▶ CRM service       (workspaces, leads, inbox, consent, AI, journeys)
-                                                             └─▶ Messaging service (Brevo, Twilio, Meta WhatsApp, Telegram, IMAP, alerts)
+                                                             ├─▶ Messaging service (Brevo, Twilio, Meta WhatsApp, Telegram, IMAP, alerts)
+                                                             └─▶ Agents service, Python (its own container) ─▶ CRM API as the same user
                                                            ▼
                                                          Neon Postgres (one schema per service)
 n8n ─▶ intake webhooks and team alerts          Gemini or Claude ◀─ CRM (labels, summaries, suggested replies)
@@ -79,9 +82,11 @@ tables. Decisions are written down as ADRs:
 [0002 consent in the CRM](docs/adr/0002-consent-in-crm.md) ·
 [0003 inbox and channels](docs/adr/0003-inbox-and-channels.md) ·
 [0004 AI replies need approval](docs/adr/0004-ai-replies-need-approval.md) ·
-[0005 journeys in the CRM](docs/adr/0005-journeys-in-the-crm.md)
+[0005 journeys in the CRM](docs/adr/0005-journeys-in-the-crm.md) ·
+[0006 commerce in the CRM](docs/adr/0006-commerce-in-the-crm.md) ·
+[0007 Python agents service](docs/adr/0007-python-agents-service.md)
 
-**Stack:** ASP.NET Core (.NET 10), EF Core + Npgsql, YARP, Microsoft.Extensions.AI, Serilog, React + Vite + Tailwind,
+**Stack:** ASP.NET Core (.NET 10), EF Core + Npgsql, YARP, Microsoft.Extensions.AI, Serilog, Python (FastAPI), React + Vite + Tailwind,
 Postgres, Docker, n8n, Playwright, GitHub Actions, Render, Vercel, Neon, Cloudflare. Integrations: Gemini and Claude,
 ElevenLabs (voice agent), Telegram Bot API, WhatsApp Cloud API, Twilio, Brevo.
 
@@ -98,6 +103,7 @@ Needs Docker Desktop, .NET 10 SDK and Node 22.
    `SEED_DEFAULT_PASSWORD`. Admin and Agent set up an authenticator app on first sign-in.
 
 **Tests:** create a `growthdesk_test` database, set `TEST_DB` to its connection string, then run `dotnet test GrowthDesk.slnx`.
+**Python tests:** `docker build --target test --progress plain services/agents` (no Python install needed).
 **End-to-end:** `scripts\day15-e2e.ps1` runs the Playwright tests on a throw-away stack and leaves your own stack as it was.
 
 ## Deployment
@@ -113,6 +119,7 @@ variables and DNS: [docs/deploy.md](docs/deploy.md).
 | gateway/ | Sign-in, MFA, roles, rate limits, routing to the services |
 | services/crm/ | Workspaces, contacts, leads, pipelines, intake, scoring, consent, the inbox, AI and journeys |
 | services/messaging/ | Channels (webhooks, IMAP, Brevo, Twilio, WhatsApp, Telegram), alert emails, problem reports |
+| services/agents/ | The Python AI agents service (FastAPI) |
 | shared/ | Audit log, auth, errors, logging |
 | web/ | React + Vite + Tailwind app and the website chat widget |
 | n8n/workflows/ | n8n lead-intake, error-handler and journey-alert workflows to import |

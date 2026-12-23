@@ -47,6 +47,14 @@ test.describe('as Ava (admin)', () => {
     await expect(evaluation.getByRole('cell', { name: 'rules', exact: true }).first()).toBeVisible({ timeout: 60_000 })
   })
 
+  test('the agents page reaches the Python service', async ({ page }) => {
+    await page.getByRole('link', { name: 'Agents' }).first().click()
+    await expect(page.getByRole('heading', { name: 'AI agents', level: 1 })).toBeVisible()
+    await expect(page.getByText('Connected', { exact: true })).toBeVisible()
+    await expect(page.getByText('Off', { exact: true })).toBeVisible()   // no AI key on the test stack
+    await expect(page.getByRole('button', { name: 'Run the AI test' })).toBeDisabled()
+  })
+
   test('bookings and calls show the diary and the call list', async ({ page }) => {
     await page.getByRole('link', { name: 'Bookings' }).first().click()
     await expect(page.getByRole('heading', { name: 'Bookings', level: 1 })).toBeVisible()

@@ -2,6 +2,8 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using Microsoft.IdentityModel.JsonWebTokens;
+using Microsoft.IdentityModel.Tokens;
 
 namespace GrowthDesk.Tests;
 
@@ -16,6 +18,7 @@ public sealed class GatewayAuthTests(GatewayFactory factory) : IClassFixture<Gat
 
     [Theory]
     [InlineData("/api/crm/ping")]
+    [InlineData("/api/agents/ping")]
     [InlineData("/api/notifications/settings")]
     [InlineData("/api/support/reports")]
     [InlineData("/api/auth/me")]
@@ -33,6 +36,35 @@ public sealed class GatewayAuthTests(GatewayFactory factory) : IClassFixture<Gat
         var res = await factory.CreateClient().PostAsync("/api/hooks/harbourline",
             new StringContent("{}", Encoding.UTF8, "application/json"));
         Assert.NotEqual(HttpStatusCode.Unauthorized, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task The_agents_service_gets_the_gateways_key_and_only_the_headers_it_needs()
+    {
+        // Day 24: signed here rather than through /login, which allows 5 calls a minute and is used by the tests below
+        var token = new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
+        {
+            Issuer = "growthdesk", Audience = "growthdesk-api", Expires = DateTime.UtcNow.AddMinutes(5),
+            Claims = new Dictionary<string, object> { ["sub"] = "u1", ["role"] = "Viewer" },
+            SigningCredentials = new SigningCredentials(
+                new SymmetricSecurityKey(Encoding.UTF8.GetBytes(GatewayFactory.SigningKey)), SecurityAlgorithms.HmacSha256)
+        });
+        var req = new HttpRequestMessage(HttpMethod.Get, "/api/agents/ping");
+        req.Headers.Add("Authorization", $"Bearer {token}");
+        req.Headers.Add("X-Internal-Key", "a-key-the-caller-made-up");
+        req.Headers.Add("Cookie", "cd_refresh=secret");
+        req.Headers.Add("CF-Connecting-IP", "203.0.113.9");
+
+        var res = await factory.CreateClient().SendAsync(req);
+        res.EnsureSuccessStatusCode();
+        var body = await res.Content.ReadFromJsonAsync<JsonElement>();
+        var seen = body.GetProperty("headers");
+        Assert.Equal("/api/agents/ping", body.GetProperty("path").GetString());
+        Assert.Equal(GatewayFactory.ServiceKey, seen.GetProperty("x-internal-key").GetString());
+        Assert.Equal($"Bearer {token}", seen.GetProperty("authorization").GetString());
+        Assert.Equal(Assert.Single(res.Headers.GetValues("X-Correlation-Id")), seen.GetProperty("x-correlation-id").GetString());
+        foreach (var name in new[] { "cookie", "cf-connecting-ip", "x-forwarded-for" })
+            Assert.False(seen.TryGetProperty(name, out _), $"{name} was sent on");
     }
 
     [Fact]

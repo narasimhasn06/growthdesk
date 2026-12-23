@@ -117,6 +117,25 @@ services:
       mailpit: { condition: service_started }
       greenmail: { condition: service_started }
 
+  agents-api:                              # Day 24: the Python AI service (FastAPI). Only the gateway calls it.
+    build: { context: services/agents }
+    environment:
+      JWT_SIGNING_KEY: ${JWT_SIGNING_KEY}
+      INTERNAL_KEY: ${INTERNAL_API_KEY:-local-only-internal-key-change-me}
+      CRM_BASE_URL: http://crm-api:8080    # as the signed-in user, never with the internal key
+      AI_PROVIDER: ${AI_PROVIDER:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      AI_MODEL: ${AI_MODEL:-}
+      AI_INPUT_USD_PER_MILLION: ${AI_INPUT_USD_PER_MILLION:-}
+      AI_OUTPUT_USD_PER_MILLION: ${AI_OUTPUT_USD_PER_MILLION:-}
+      AI_CALLS_PER_HOUR: ${AGENTS_AI_CALLS_PER_HOUR:-}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
   gateway:
     build: { context: ., dockerfile: gateway/GrowthDesk.Gateway/Dockerfile }
     environment:
@@ -129,11 +148,13 @@ services:
       RateLimits__ChatPerMinute: ${CHAT_LIMIT_PER_MINUTE:-90}        # Day 15: the website chat widget
       ReverseProxy__Clusters__crm__Destinations__d1__Address: http://crm-api:8080/
       ReverseProxy__Clusters__messaging__Destinations__d1__Address: http://messaging-api:8080/
+      ReverseProxy__Clusters__agents__Destinations__d1__Address: http://agents-api:8080/
     ports: ["127.0.0.1:8090:8080"]          # 8080 is ClaimsDesk's gateway
     depends_on:
       postgres: { condition: service_healthy }
       crm-api: { condition: service_started }
       messaging-api: { condition: service_started }
+      agents-api: { condition: service_healthy }
 
   mailpit:                                 # every email the app sends; read them at http://localhost:8026
     image: axllent/mailpit:latest
