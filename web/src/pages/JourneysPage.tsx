@@ -97,7 +97,7 @@ function Journeys({ info }: { info: WorkspaceInfo }) {
               {j.steps.map((s, i) => (
                 <li key={i} className="text-sm">
                   <p className="text-label text-muted">
-                    Step {i + 1} · {delayLabel(s.delayMinutes)} · {s.action === 'NotifyTeam' ? 'Tell the team (n8n)' : channelLabel[s.channel]}
+                    Step {i + 1} · {delayLabel(s.delayMinutes)} · {s.action === 'NotifyTeam' ? 'Tell the team' : channelLabel[s.channel]}
                     {s.whatsAppTemplate && <> · WhatsApp template <code>{s.whatsAppTemplate}</code></>}
                   </p>
                   {s.subject && <p className="font-medium">{s.subject}</p>}
@@ -139,10 +139,10 @@ function SettingsCard({ info, settings }: { info: WorkspaceInfo; settings: Journ
       </div>
       {save.error && <div className="mt-2"><ErrorNote message={(save.error as ApiError).message} details={(save.error as ApiError).details} /></div>}
       <p className="mt-3 text-sm">
-        <Chip tone={settings.n8nReady ? 'ok' : 'warn'}>{settings.n8nReady ? 'n8n team alerts on' : 'n8n team alerts off'}</Chip>{' '}
+        <Chip tone={settings.n8nReady ? 'ok' : 'warn'}>{settings.n8nReady ? `Team alerts on (${settings.alertsPlatform ?? 'n8n'})` : 'Team alerts off'}</Chip>{' '}
         <span className="text-muted">{settings.n8nReady
-          ? '"Tell the team" steps post to the GrowthDesk journey alerts workflow, which emails the lead\'s owner.'
-          : '"Tell the team" steps are skipped until N8N_JOURNEY_WEBHOOK_KEY is set.'}</span>
+          ? `"Tell the team" steps post to the GrowthDesk journey alerts flow in ${settings.alertsPlatform ?? 'n8n'}, which emails the lead's owner.`
+          : '"Tell the team" steps are skipped until N8N_JOURNEY_WEBHOOK_URL and _KEY are set (see Automations).'}</span>
       </p>
     </Card>
   )
@@ -267,7 +267,7 @@ function Editor({ info, editing, pipelines, placeholders, onDone }: {
                   <Field label="Do">
                     <select className={fieldClass} value={s.action} onChange={e => setStep(i, { action: e.target.value as JourneyStep['action'] })}>
                       <option value="Message">Send a message</option>
-                      <option value="NotifyTeam">Tell the team (n8n)</option>
+                      <option value="NotifyTeam">Tell the team (alert)</option>
                     </select>
                   </Field>
                   {s.action === 'Message' && (

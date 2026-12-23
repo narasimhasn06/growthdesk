@@ -25,6 +25,7 @@ course access, and the automation flows in n8n, Zapier and Make.
   Kajabi, Skool or Whop. [docs/payments.md](docs/payments.md)
 - **Automations (Day 23).** The lead-intake and journey-alert flows built in Zapier and Make as well as n8n, with a cost
   comparison; an Automations page with each flow's platform and a test send. [docs/automations.md](docs/automations.md)
+  For a Make hook the journey alert also carries the key in `x-make-apikey`, so Make's own webhook API key check guards it.
 
 ### Changed
 - Sales, discount results and rep commissions count **goods only**: the subtotal after discounts, less goods refunded;
@@ -32,7 +33,7 @@ course access, and the automation flows in n8n, Zapier and Make.
 - Journey alerts name the platform they went through (n8n, Zapier or Make) instead of always "n8n".
 
 ### Numbers
-- 526 .NET tests; seven database migrations (Day17Commerce to Day23GoodsBasis).
+- 531 .NET tests; eight database migrations (Day17Commerce to Day23PendingCommissionGoods, the last a one-time data fix that puts pending commissions on goods).
 - Live: a Shopify order with the AI-suggested code SAVE-MINIMAL was counted with its discount; a Razorpay test payment
   granted access and its full refund revoked it, both through signed webhooks.
 

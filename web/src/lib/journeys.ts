@@ -16,7 +16,7 @@ export type Journey = {
   skipImported: boolean; active: boolean; activeSince: string; steps: JourneyStep[]; stats: JourneyStats
 }
 export type JourneyBody = Omit<Journey, 'id' | 'key' | 'stageName' | 'activeSince' | 'stats'>
-export type JourneySettings = { reviewUrl: string; n8nReady: boolean; placeholders: Record<string, string> }
+export type JourneySettings = { reviewUrl: string; n8nReady: boolean; placeholders: Record<string, string>; alertsPlatform?: string | null }
 export type JourneyEventRow = {
   id: number; at: string; journeyId: string; journey: string; contactId: string; contactName: string; step: number; outcome: string; detail: string
 }

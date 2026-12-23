@@ -223,6 +223,47 @@ public sealed class WholesaleTests(CrmFactory factory)
             row.GetProperty("goods").GetDecimal()));
     }
 
+    [Fact]
+    public async Task The_day23_recheck_puts_pending_commissions_on_goods_and_leaves_paid_ones_alone()
+    {
+        var code = $"R{Random.Shared.Next(100000, 999999)}";
+        var repId = Guid.Parse((await Json(await AsAdmin.PostAsJsonAsync($"{Ws}/commerce/reps", new { name = "Recheck Test", code, commissionPercent = 10 })))
+            .GetProperty("id").GetString()!);
+        var orderId = NewId();
+        var placed = DateTime.UtcNow;
+        await Send(OrderJson(orderId, Email(orderId), placed, placed, "200.00", code, shipping: "79.00"), "orders/create");
+        await Run();
+
+        // as an old commission would be: worked out on the total, shipping and all
+        async Task Set(CommissionStatus status, decimal basis, decimal amount)
+        {
+            using var scope = factory.Services.CreateScope();
+            await scope.ServiceProvider.GetRequiredService<CrmDb>().Commissions.IgnoreQueryFilters().Where(x => x.RepId == repId)
+                .ExecuteUpdateAsync(u => u.SetProperty(x => x.Status, status).SetProperty(x => x.Basis, basis).SetProperty(x => x.Amount, amount));
+        }
+        async Task<(CommissionStatus, decimal, decimal)> Read()
+        {
+            using var scope = factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<CrmDb>();
+            var c = await db.Commissions.IgnoreQueryFilters().AsNoTracking().SingleAsync(x => x.RepId == repId);
+            return (c.Status, c.Basis, c.Amount);
+        }
+        async Task Recheck()
+        {
+            using var scope = factory.Services.CreateScope();
+            await scope.ServiceProvider.GetRequiredService<CrmDb>().Database
+                .ExecuteSqlRawAsync(GrowthDesk.Crm.Api.Data.Migrations.Day23PendingCommissionGoods.Sql);
+        }
+
+        await Set(CommissionStatus.Pending, 279.00m, 27.90m);
+        await Recheck();
+        Assert.Equal((CommissionStatus.Pending, 200.00m, 20.00m), await Read());
+
+        await Set(CommissionStatus.Paid, 279.00m, 27.90m);   // paid out already: stays as it was
+        await Recheck();
+        Assert.Equal((CommissionStatus.Paid, 279.00m, 27.90m), await Read());
+    }
+
     private async Task<JsonElement> Event(JsonElement received) =>
         (await Json(await AsAdmin.GetAsync($"{Ws}/commerce/events/{received.GetProperty("eventId").GetString()}"))).GetProperty("event");
 

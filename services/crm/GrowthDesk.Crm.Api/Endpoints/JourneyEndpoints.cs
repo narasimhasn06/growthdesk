@@ -1,3 +1,4 @@
+using GrowthDesk.Crm.Api.Automations;
 using GrowthDesk.Crm.Api.Data;
 using GrowthDesk.Crm.Api.Journeys;
 using GrowthDesk.Shared.Audit;
@@ -14,7 +15,9 @@ public sealed record JourneyDto(Guid Id, string Key, string Name, string Descrip
 public sealed record JourneyBody(string? Name, string? Description, string? Trigger, Guid? PipelineId, Guid? StageId,
     string? TagFilter, bool StopOnReply, bool StopOnStageChange, bool SkipImported, bool Active, List<JourneyStepDto>? Steps);
 public sealed record ActiveBody(bool Active);
-public sealed record JourneySettings(string ReviewUrl, bool N8nReady, IReadOnlyDictionary<string, string> Placeholders);
+/// AlertsPlatform (Day 23): "n8n", "Zapier", "Make" or "the webhook" when team alerts are set up, else null.
+public sealed record JourneySettings(string ReviewUrl, bool N8nReady, IReadOnlyDictionary<string, string> Placeholders,
+    string? AlertsPlatform = null);
 public sealed record JourneySettingsBody(string? ReviewUrl);
 public sealed record JourneyEventRow(long Id, DateTime At, Guid JourneyId, string Journey, Guid ContactId, string ContactName,
     int Step, string Outcome, string Detail);
@@ -70,8 +73,10 @@ public static class JourneyEndpoints
     {
         var ws = await db.Workspaces.AsNoTracking().SingleAsync(w => w.Id == access.WorkspaceId, ct);
         var key = config["Journeys:N8nWebhookKey"];
-        return Results.Ok(new JourneySettings(ws.ReviewUrl,
-            !string.IsNullOrWhiteSpace(config["Journeys:N8nWebhookUrl"]) && key is { Length: >= 16 }, JourneyRules.Placeholders));
+        var url = config["Journeys:N8nWebhookUrl"];
+        var ready = !string.IsNullOrWhiteSpace(url) && key is { Length: >= 16 };
+        return Results.Ok(new JourneySettings(ws.ReviewUrl, ready, JourneyRules.Placeholders,
+            ready ? AutomationRules.Say(AutomationRules.Platform(url)) : null));
     }
 
     private static async Task<IResult> SaveSettings(JourneySettingsBody req, CrmDb db, WorkspaceAccess access, IAuditLog audit,

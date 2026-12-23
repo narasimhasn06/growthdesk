@@ -19,6 +19,8 @@ public sealed class N8nJourneyNotifier(IHttpClientFactory http, IConfiguration c
 {
     public const string HttpClientName = "journeys";
     public const string Header = "X-GrowthDesk-Key";
+    /// Make checks a webhook's own API keys in this header, so for a Make hook the same key goes here too (Day 23).
+    public const string MakeHeader = "x-make-apikey";
 
     public async Task<(string Outcome, string Detail)> NotifyAsync(JourneyNotice notice, CancellationToken ct)
     {
@@ -26,18 +28,20 @@ public sealed class N8nJourneyNotifier(IHttpClientFactory http, IConfiguration c
         var key = config["Journeys:N8nWebhookKey"];
         if (string.IsNullOrWhiteSpace(url) || string.IsNullOrWhiteSpace(key) || key.Length < 16)
             return ("Skipped", "No automation is set up for journeys (N8N_JOURNEY_WEBHOOK_URL and _KEY): nobody was told.");
-        var who = AutomationRules.Say(AutomationRules.Platform(url));   // Day 23: n8n, Zapier or Make, whichever the URL is
+        var platform = AutomationRules.Platform(url);
+        var who = AutomationRules.Say(platform);   // Day 23: n8n, Zapier or Make, whichever the URL is
         try
         {
             using var req = new HttpRequestMessage(HttpMethod.Post, url) { Content = JsonContent.Create(notice) };
             req.Headers.Add(Header, key);
+            if (platform == "Make") req.Headers.Add(MakeHeader, key);
             using var res = await http.CreateClient(HttpClientName).SendAsync(req, ct);
             if (res.IsSuccessStatusCode)
                 return ("Notified", $"{who} told {(notice.OwnerName is null ? "the team" : notice.OwnerName)}: {notice.Note}");
             var hint = (int)res.StatusCode switch
             {
                 404 => $" Is the \"GrowthDesk journey alerts\" {(who == "Make" ? "scenario on" : who == "Zapier" ? "Zap on" : "workflow published")}?",
-                401 or 403 => " The key does not match the one the workflow checks.",
+                401 or 403 => who == "Make" ? " The key does not match the webhook's API key in Make." : " The key does not match the one the workflow checks.",
                 _ => "",
             };
             log.LogWarning("Journey webhook ({Platform}) answered {Status}", who, (int)res.StatusCode);

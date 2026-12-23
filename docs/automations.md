@@ -52,7 +52,7 @@ gets an email.
 What GrowthDesk sends (`POST`, header `X-GrowthDesk-Key: <N8N_JOURNEY_WEBHOOK_KEY>`):
 
 ```json
-{ "workspace": "harbourline", "workspaceName": "Harbourline Realty", "journey": "Stuck in Viewing", "step": 2,
+{ "workspace": "harbourline", "workspaceName": "Harbourline Estates", "journey": "Stuck in Viewing", "step": 2,
   "note": "No movement for 3 days", "contactFirstName": "Asha", "leadTitle": "2-bed in Marina", "stage": "Viewing",
   "ownerName": "Omar", "ownerEmail": "omar@example.com", "link": "https://growthdesk.narasimhasn.com/contacts/..." }
 ```
@@ -67,8 +67,10 @@ Only the contact's first name leaves the CRM; the link opens the contact for som
    `{{workspaceName}}: {{note}}`; body as in the n8n workflow.
 
 **Make** (scenario: "GrowthDesk journey alerts")
-1. **Webhooks › Custom webhook**, with "Get request headers" on. Copy its URL.
-2. A filter on the link to the next module: the `X-GrowthDesk-Key` header equals the key.
+1. **Webhooks › Custom webhook**. In its advanced settings, add the key under **API keys**. Copy its URL.
+2. No filter needed: for a Make hook GrowthDesk sends the key in `x-make-apikey` as well, and Make answers 401 to any
+   request without it, so the scenario never runs for anyone else (and GrowthDesk shows **Failed**, not Notified). A filter
+   on the headers array is fiddly in Make; the built-in check is simpler and stronger.
 3. **Email › Send an email** (or Gmail) to `ownerEmail`, subject and body as above.
 
 **Point GrowthDesk at it.** Locally in `.env`, or on Render as `Journeys__N8nWebhookUrl` and `Journeys__N8nWebhookKey`:

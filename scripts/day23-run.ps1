@@ -54,6 +54,8 @@ Write-Host "`nERR lines in the last 10 minutes (expect none):"
 docker compose logs crm-api messaging-api gateway --since 10m 2>$null | Select-String 'ERR' -CaseSensitive
 Write-Host "`nThe new column (expect 1 row: RefundedGoods, numeric, YES):"
 Sql "SELECT column_name, data_type, is_nullable FROM information_schema.columns WHERE table_schema = 'crm' AND table_name = 'orders' AND column_name = 'RefundedGoods';"
+Write-Host "`nPending commissions not on their order's goods after the Day23PendingCommissionGoods recheck (expect 0):"
+Sql 'SELECT count(*) FROM crm.commissions c JOIN crm.orders o ON o."Id" = c."OrderId" WHERE c."Status" = ''Pending'' AND c."Basis" <> GREATEST(0, o."Subtotal" - COALESCE(o."RefundedGoods", LEAST(o."Refunded", o."Subtotal")));'
 Write-Host "`nThe automations route without signing in (expect 401):"
 try {
     Invoke-WebRequest http://localhost:8090/api/crm/w/northpaw/automations -UseBasicParsing | Out-Null
@@ -63,7 +65,7 @@ $journeyUrl = EnvValue 'N8N_JOURNEY_WEBHOOK_URL'
 if ($journeyUrl) { Write-Host "N8N_JOURNEY_WEBHOOK_URL is set in .env: journey alerts go to $(([Uri]$journeyUrl).Host)." }
 else { Write-Host 'N8N_JOURNEY_WEBHOOK_URL is not set in .env: journey alerts use the n8n workflow in Docker (as before).' }
 
-Step 'Step 4: tests (expect 526 passed: 512 + 2 goods tests + 11 automation rule tests + 1 automation test)'
+Step 'Step 4: tests (expect 531 passed: 526 + 4 journey notifier tests + 1 commission recheck test)'
 $pg = EnvValue 'POSTGRES_PASSWORD'
 $env:TEST_DB = "Host=localhost;Port=5434;Database=growthdesk_test;Username=growthdesk;Password=$pg;SSL Mode=Disable"
 dotnet test GrowthDesk.slnx

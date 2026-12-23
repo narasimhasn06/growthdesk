@@ -77,7 +77,7 @@ export const intakeKinds: { kind: IntakeKind; label: string; hint: string }[] = 
   { kind: 'Quiz', label: 'Quiz or calculator', hint: 'Answers and the result go into the lead notes.' },
   { kind: 'Zillow', label: 'Zillow (simulated)', hint: 'Portal buyer, seller and renter leads; retries are ignored by lead id.' },
   { kind: 'MetaLeadAd', label: 'Meta lead ad (simulated)', hint: 'Facebook and Instagram lead forms; GET verification uses the key.' },
-  { kind: 'Api', label: 'n8n or API', hint: 'Trusted senders: may set source, stage and assignTo.' },
+  { kind: 'Api', label: 'Zapier, Make, n8n or API', hint: 'Trusted senders: may set source, stage and assignTo.' },
 ]
 export const outcomeTone = { Created: 'ok', Merged: 'info', Duplicate: 'neutral', Rejected: 'bad' } as const
 

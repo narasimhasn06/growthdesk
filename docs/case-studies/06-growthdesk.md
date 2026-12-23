@@ -82,7 +82,7 @@ Two decisions mattered most:
 | AI cost per call | About **760 tokens, under $0.001** for a call summary | Token counts returned by Gemini, at list price, recorded on each call |
 | Commerce, live | A Shopify order using the AI-suggested code SAVE-MINIMAL was counted with its discount | Shopify development store and the Discounts tab, 20 Dec 2026 |
 | Payments, live | A Razorpay test payment **granted access**; its full refund **revoked** it | Razorpay test mode and the Payments page, 20 Dec 2026 |
-| Automated tests | **526** .NET tests and **11** Playwright end-to-end tests on every push | GitHub Actions; with web build, the stack in Docker and a secret scan before deploy |
+| Automated tests | **531** .NET tests and **11** Playwright end-to-end tests on every push | GitHub Actions; with web build, the stack in Docker and a secret scan before deploy |
 | Security scan | OWASP ZAP baseline: **no High findings** | Weekly GitHub Actions run against the live site and API |
 | Security headers | **A+** | securityheaders.com on the live site |
 | Rate limits | Sign-in: 5 a minute; public forms and webhooks: 60 a minute, then **429** for that visitor | Live, through Vercel and Render |

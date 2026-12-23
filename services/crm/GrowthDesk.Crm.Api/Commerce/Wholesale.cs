@@ -199,7 +199,7 @@ public sealed class WholesaleService(CrmDb db, WorkspaceAccess access, ConsentSe
         var taken = await db.WholesaleAccounts.AsNoTracking().Select(a => a.ContactId).ToListAsync(ct);
         var buyers = await db.Orders.AsNoTracking().Where(o => o.ContactId != null && !taken.Contains(o.ContactId!.Value))
             .GroupBy(o => o.ContactId!.Value).Select(g => new { Id = g.Key, N = g.Count(), Last = g.Max(o => o.PlacedAt) })
-            .OrderByDescending(g => g.Last).Take(200).ToListAsync(ct);
+            .OrderByDescending(g => g.N).ThenByDescending(g => g.Last).Take(200).ToListAsync(ct);   // repeat buyers first
         var ids = buyers.Select(b => b.Id).ToList();
         var contacts = await db.Contacts.AsNoTracking().Where(c => ids.Contains(c.Id)).ToDictionaryAsync(c => c.Id, ct);
         return buyers.Where(b => contacts.ContainsKey(b.Id))
