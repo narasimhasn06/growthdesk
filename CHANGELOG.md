@@ -20,6 +20,10 @@ GrowthDesk is built in phases. Each phase ends with a release, a walkthrough vid
   evidence before it waits for approval or is shown: invented facts and numbers, promises, advice, things that weren't done.
   A mistake is held back with its reason. [docs/checker.md](docs/checker.md),
   [ADR 0010](docs/adr/0010-a-second-model-checks.md)
+- **Autonomy and the stop switch (Day 28).** Each agent acts alone, asks first or only reads: missing suggested replies, a
+  report for the team, a question the documents don't answer. One switch ends the running task and blocks new ones; the team
+  is told about failures. No agent writes to a customer. [docs/autonomy.md](docs/autonomy.md),
+  [ADR 0011](docs/adr/0011-autonomy-and-the-stop-switch.md)
 
 ### Fixed
 - The CRM's AI calls try a busy model again, as the Python agents do, before falling back to keyword rules (Day 27).

@@ -2,7 +2,8 @@
 
 Day 24: the service itself. The gateway lets a signed-in user through, this service checks the same token again, asks
 the CRM whether the user belongs to the workspace, and can make one AI call. Day 25 adds the knowledge base
-(documents.py), Day 26 the agent team (runs.py and team.py), Day 27 the second model that checks it (checker.py).
+(documents.py), Day 26 the agent team (runs.py and team.py), Day 27 the second model that checks it (checker.py),
+Day 28 what the agents may do and the switch that stops them (actions.py and control.py).
 """
 
 import logging
@@ -16,8 +17,12 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException
 
+from .actions import Actions
+from .actions import router as actions_router
 from .auth import INTERNAL_HEADER, from_gateway
 from .config import Settings
+from .control import Control
+from .control import router as control_router
 from .crm import CrmClient
 from .db import Database
 from .deps import CurrentUser, CurrentWorkspace, ManagedWorkspace
@@ -55,9 +60,13 @@ def create_app(settings: Settings | None = None, http: httpx.AsyncClient | None 
     app.state.crm = crm = CrmClient(http, settings.crm_base_url)
     app.state.llm = llm = Llm(http, settings)
     app.state.knowledge = knowledge = Knowledge(db, Embeddings(http, settings, llm), llm)
-    app.state.runs = Runs(db, Team(crm, knowledge, llm))
+    app.state.control = control = Control(db)
+    app.state.actions = actions = Actions(db, crm, control)
+    app.state.runs = Runs(db, Team(crm, knowledge, llm), control, actions)
     app.include_router(documents_router)
     app.include_router(runs_router)
+    app.include_router(control_router)
+    app.include_router(actions_router)
 
     @app.middleware("http")
     async def gateway_only(request: Request, call_next):

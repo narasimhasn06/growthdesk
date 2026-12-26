@@ -47,8 +47,9 @@ Three fictional businesses share the platform:
 | Automations | The same flows in n8n, Zapier and Make, with a cost comparison; Automations page with a test send | 23 | [automations](docs/automations.md) |
 | Python agents service | FastAPI service behind the same gateway, acting only as the signed-in user; the base for the AI agent team | 24 | [agents](docs/agents.md) |
 | Knowledge base | Each workspace's documents, searched by meaning and by words (pgvector); answers name their passages, and one with a figure that isn't in them is held back | 25 | [knowledge](docs/knowledge.md) |
-| AI agent team | A LangGraph manager hands a task to triage, research and reporting agents; read-only, every action logged with its cost | 26 | [agent team](docs/agent-team.md) |
+| AI agent team | A LangGraph manager hands a task to triage, research and reporting agents; every action logged with its cost | 26 | [agent team](docs/agent-team.md) |
 | Checker | A second model compares every suggested reply, call follow-up and agent text with the evidence; mistakes and promises are held back with the reason | 27 | [checker](docs/checker.md) |
+| Autonomy and stop switch | Each agent acts alone, asks first or only reads; one switch stops them all; the team is told when a task fails | 28 | [autonomy](docs/autonomy.md) |
 | Operations | Alert emails with recipients you manage, error throttling, report-a-problem with screenshot, audit log | 1, 8 | |
 
 ## Results so far
@@ -90,7 +91,8 @@ tables. Decisions are written down as ADRs:
 [0007 Python agents service](docs/adr/0007-python-agents-service.md) ·
 [0008 knowledge base in Postgres](docs/adr/0008-knowledge-base-in-postgres.md) ·
 [0009 agent team with LangGraph](docs/adr/0009-agent-team-with-langgraph.md) ·
-[0010 a second model checks](docs/adr/0010-a-second-model-checks.md)
+[0010 a second model checks](docs/adr/0010-a-second-model-checks.md) ·
+[0011 autonomy and the stop switch](docs/adr/0011-autonomy-and-the-stop-switch.md)
 
 **Stack:** ASP.NET Core (.NET 10), EF Core + Npgsql, YARP, Microsoft.Extensions.AI, Serilog, Python (FastAPI, LangGraph, psycopg), pgvector, React + Vite + Tailwind,
 Postgres, Docker, n8n, Playwright, GitHub Actions, Render, Vercel, Neon, Cloudflare. Integrations: Gemini and Claude,

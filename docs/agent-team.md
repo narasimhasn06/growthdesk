@@ -11,7 +11,8 @@ task ─▶ manager ─▶ triage     reads the open inbox: who comes first, and
            └────── each result goes back to the manager, until it says "finish" ─▶ one answer ─▶ checker
 ```
 
-**The agents only read.** Nothing is sent, moved or changed. Day 27: a second model compares everything they wrote with the
+**The team only reads while it works.** What an agent does with the result, alone or after a yes, comes after the checker
+(Day 28, [autonomy.md](autonomy.md)). Day 27: a second model compares everything they wrote with the
 facts before it is shown ([checker.md](checker.md)).
 
 ## The files
@@ -21,6 +22,7 @@ facts before it is shown ([checker.md](checker.md)).
 | `app/team.py` | The LangGraph graph: the manager, the specialists, the prompts, the checks |
 | `app/checker.py` | Day 27: the second model, and how its answer is read |
 | `app/specialists.py` | The rules without AI: the order of the inbox, the report's numbers, taking names out |
+| `app/actions.py`, `app/control.py` | Day 28: what the agents may do, and the stop switch |
 | `app/runs.py` | The endpoints, the background work and the log |
 | `app/migrations/002_agent_runs.sql` | The tables `agents.runs` and `agents.run_steps` |
 | `tests/test_team.py` | The tests, with a fake CRM and a scripted model |
@@ -47,7 +49,8 @@ A text is **held back** when it has a figure that isn't in the facts, a link or 
 ## The log
 
 "What each agent did" lists every action with its tokens, cost and time: **Decided**, **Read**, **Asked the AI**,
-**Held back**, **Failed**, **Finished**, and the checker's **Passed**. The rows are written as they happen, so a run that breaks still has its story.
+**Held back**, **Failed**, **Finished**, the checker's **Passed**, and Day 28's **Asks first**, **Acts alone**, **Not allowed**,
+**Approved**, **Declined**, **Did it**, **Stopped** and **Alert**. The rows are written as they happen, so a run that breaks still has its story.
 
 | Status | Meaning |
 | --- | --- |
@@ -55,6 +58,7 @@ A text is **held back** when it has a figure that isn't in the facts, a link or 
 | Done | At least one specialist did its part |
 | Failed | None could, or it took longer than 4 minutes |
 | Interrupted | The service restarted; start the task again |
+| Stopped | Someone used the stop switch |
 
 ## Limits
 

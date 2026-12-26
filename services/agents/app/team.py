@@ -7,8 +7,8 @@
 
 - LangGraph runs the boxes ("nodes") and carries the shared state between them. Each node is an ordinary async method.
   The manager returns a `Command`: "go to this node next, and add this to the state".
-- The agents can only read. The CRM client has no way to write, so the worst a trick inside a customer's message can do
-  is to spoil a sentence. Acting on what they find comes on Day 28, with permission levels.
+- This graph can only read, so the worst a trick inside a customer's message can do is to spoil a sentence. What the
+  agents do with the results comes after it, by rules and permission levels (actions.py, Day 28).
 - The checker, a second model, compares every text with the facts before it is shown (checker.py).
 - Everything an agent does is written to agents.run_steps at that moment, so a run that breaks still has its story.
 - When the AI is off or doesn't answer, rules choose the agents and the facts are shown without prose.
@@ -185,7 +185,9 @@ class Team:
                 check["parts"][f"next.{n}"], check["plain"][f"next.{n}"] = steps[n - 1], w.next
         if self._llm.provider and not note:
             check["parts"]["text"] = text
-        return _result("triage", state, text, job.names, for_ai=f"{text}\n{order}", note=note, items=items, check=check)
+        drafts = [{"id": w.conversation_id, "name": w.name} for w in waiting if w.wants_draft]
+        return _result("triage", state, text, job.names, for_ai=f"{text}\n{order}", note=note, items=items,
+                       check=check, drafts=drafts)
 
     async def _research(self, state: State, runtime: Runtime[Job]) -> dict:
         job, started = runtime.context, time.monotonic()

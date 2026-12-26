@@ -2,7 +2,7 @@ import { useId, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { api, apiPost, type ApiError } from '../lib/api'
-import { agentsPath, agentName, type AgentResult, type AgentsStatus, type TeamRun, type TeamRunRow } from '../lib/agents'
+import { agentsPath, agentName, controlKey, runsKey, type AgentAction, type AgentControlView, type AgentResult, type AgentsStatus, type TeamRun, type TeamRunRow } from '../lib/agents'
 import { formatDateTime, type Tone } from '../lib/format'
 import { Button, Card, Chip, EmptyState, ErrorNote, SkeletonRows, fieldClass } from './ui'
 
@@ -11,13 +11,16 @@ const EXAMPLES = [
   'Write a short report on the last 7 days.',
   'Weekly report, and who is waiting in the inbox?',
 ]
-const tones: Record<string, Tone> = { Running: 'info', Done: 'ok', Failed: 'bad', Interrupted: 'warn' }
-const actionTones: Record<string, Tone> = { Decided: 'info', 'Held back': 'warn', Failed: 'bad', Finished: 'ok', Passed: 'ok' }
+const tones: Record<string, Tone> = { Running: 'info', Done: 'ok', Failed: 'bad', Interrupted: 'warn', Stopped: 'bad' }
+const actionTones: Record<string, Tone> = { Decided: 'info', 'Held back': 'warn', Failed: 'bad', Finished: 'ok', Passed: 'ok',
+  'Asks first': 'info', 'Did it': 'ok', Stopped: 'bad', Alert: 'warn' }
+const doneTones: Record<AgentAction['status'], Tone> = {
+  Waiting: 'info', Working: 'info', Done: 'ok', Failed: 'bad', Declined: 'neutral', Stopped: 'bad', Expired: 'neutral', Unknown: 'warn',
+}
 const checks = {
   Passed: { tone: 'ok', text: 'Checked' }, Corrected: { tone: 'warn', text: 'Checked, parts held back' },
   Unchecked: { tone: 'warn', text: 'Not checked' },
 } as const
-const runsKey = (slug: string) => ['agents', slug, 'runs']
 const cost = (usd: number) => (usd > 0 ? `about $${usd.toFixed(6)}` : 'no AI cost')
 
 /** Day 26: a task for the agent team, what came out, and the log of everything each agent did. */
@@ -36,6 +39,9 @@ export function AgentTeam({ slug, status }: { slug: string; status: AgentsStatus
     mutationFn: (t: string) => apiPost<{ id: string }>(agentsPath(slug, '/runs'), { task: t }),
     onSuccess: r => { setOpen(r.id); return qc.invalidateQueries({ queryKey: runsKey(slug) }) },
   })
+  const stopped = useQuery({
+    queryKey: controlKey(slug), queryFn: () => api<AgentControlView>(agentsPath(slug, '/control')), enabled: status.knowledge,
+  }).data?.stopped ?? false
   if (!status.knowledge) return null   // the runs live in the same database; the knowledge base card says it is missing
   const busy = start.isPending || !!runs.data?.some(r => r.status === 'Running')
   const shown = open ?? runs.data?.[0]?.id ?? null
@@ -52,21 +58,22 @@ export function AgentTeam({ slug, status }: { slug: string; status: AgentsStatus
                 placeholder={EXAMPLES[0]} onChange={e => setTask(e.target.value)} />
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <Button disabled={busy || task.trim().length < 5}>{busy ? 'Working…' : 'Start'}</Button>
+              <Button disabled={busy || stopped || task.trim().length < 5}>{busy ? 'Working…' : stopped ? 'Stopped' : 'Start'}</Button>
               {EXAMPLES.map(x => (
                 <button key={x} type="button" className="rounded-full border border-line px-3 py-1.5 text-label hover:bg-sunken" onClick={() => setTask(x)}>{x}</button>
               ))}
             </div>
           </form>
           <p className="mt-3 text-label text-muted">
-            The manager hands the task to the triage, research and reporting agents. They only read: nothing is sent or changed.
+            The manager hands the task to the triage, research and reporting agents. What they may do with the results stands
+            above; nothing is ever sent to a customer.
             A second model compares what they write with the facts before you see it.
             Customers' names, emails and phone numbers are taken out of messages before they go to the AI.
           </p>
           {error && <div className="mt-3"><ErrorNote message={error.message} details={error.details} /></div>}
         </Card>
       )}
-      {shown && <Run key={shown} slug={slug} id={shown} />}
+      {shown && <Run key={shown} slug={slug} id={shown} canDecide={status.canAsk && !stopped} />}
       <Card title="Earlier tasks">
         {runs.error && <ErrorNote message={(runs.error as Error).message} />}
         {runs.isLoading && <SkeletonRows rows={2} />}
@@ -81,6 +88,7 @@ export function AgentTeam({ slug, status }: { slug: string; status: AgentsStatus
                   aria-current={r.id === shown} onClick={() => setOpen(r.id)}>
                   <span dir="auto" className={`min-w-0 flex-1 basis-60 ${r.id === shown ? 'font-medium' : ''}`}>{r.task}</span>
                   <span className="text-label text-muted">{formatDateTime(r.startedAt)} · {r.startedBy}</span>
+                  {r.waiting > 0 && <Chip tone="info">Waits for a yes</Chip>}
                   <Chip tone={tones[r.status]}>{r.status}</Chip>
                 </button>
               </li>
@@ -92,7 +100,7 @@ export function AgentTeam({ slug, status }: { slug: string; status: AgentsStatus
   )
 }
 
-function Run({ slug, id }: { slug: string; id: string }) {
+function Run({ slug, id, canDecide }: { slug: string; id: string; canDecide: boolean }) {
   const run = useQuery({
     queryKey: [...runsKey(slug), id],
     queryFn: () => api<TeamRun>(agentsPath(slug, `/runs/${id}`)),
@@ -116,6 +124,7 @@ function Run({ slug, id }: { slug: string; id: string }) {
             {r.note && <p dir="auto">{r.note}</p>}
           </div>
         )}
+        {r.actions.map(a => <Action key={a.id} slug={slug} action={a} canDecide={canDecide} />)}
         {r.results.map((x, i) => <Found key={i} slug={slug} result={x} alone={r.results.length === 1} />)}
         <details open={r.status === 'Running' || undefined}>
           <summary className="cursor-pointer font-medium">What each agent did ({r.steps.length} {r.steps.length === 1 ? 'step' : 'steps'}, {cost(r.costUsd)})</summary>
@@ -134,6 +143,36 @@ function Run({ slug, id }: { slug: string; id: string }) {
         </details>
       </section>
     </Card>
+  )
+}
+
+/** Day 28: something an agent did, or wants to do and waits for a yes. */
+function Action({ slug, action: a, canDecide }: { slug: string; action: AgentAction; canDecide: boolean }) {
+  const qc = useQueryClient()
+  const decide = useMutation({
+    mutationFn: (what: 'approve' | 'decline') => apiPost(agentsPath(slug, `/actions/${a.id}/${what}`)),
+    onSettled: () => qc.invalidateQueries({ queryKey: runsKey(slug) }),
+  })
+  const waiting = a.status === 'Waiting'
+  return (
+    <div role="group" aria-label={`${agentName(a.agent)}: ${a.label}`} className={`space-y-2 rounded-lg border p-3 ${waiting ? 'border-brand' : 'border-line'}`}>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <p dir="auto" className="min-w-0 flex-1 basis-60"><span className="font-medium">{agentName(a.agent)}{waiting ? ' asks' : ''}:</span> {a.label}</p>
+        <Chip tone={doneTones[a.status]}>{waiting ? 'Waits for a yes' : a.status}</Chip>
+      </div>
+      {a.preview && waiting && <p dir="auto" className="max-h-64 overflow-auto whitespace-pre-line rounded-lg bg-sunken p-3">{a.preview}</p>}
+      {a.result && <p dir="auto">{a.result}</p>}
+      {a.status === 'Expired' && <p className="text-muted">Nobody answered within a day. Give the task again for today's version.</p>}
+      {a.status === 'Unknown' && <p className="text-muted">The service was cut off while doing this, so it may or may not have happened.</p>}
+      {a.decidedBy && <p className="text-label text-muted">{a.status === 'Declined' ? 'Declined' : 'Approved'} by {a.decidedBy}{a.decidedAt && `, ${formatDateTime(a.decidedAt)}`}</p>}
+      {decide.error && <ErrorNote message={(decide.error as Error).message} />}
+      {waiting && canDecide && (
+        <div className="flex flex-wrap gap-2">
+          <Button disabled={decide.isPending} onClick={() => decide.mutate('approve')}>{decide.isPending ? 'Working…' : 'Approve'}</Button>
+          <Button variant="quiet" disabled={decide.isPending} onClick={() => decide.mutate('decline')}>Decline</Button>
+        </div>
+      )}
+    </div>
   )
 }
 

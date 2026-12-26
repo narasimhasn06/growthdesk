@@ -168,6 +168,7 @@ workspace.MapWholesaleEndpoints(); // Day 20: reps, commissions and wholesale ac
 workspace.MapDiscountEndpoints();  // Day 21: AI discount suggestions
 workspace.MapPaymentEndpoints();   // Day 22: offers, payment links and access
 workspace.MapAutomationEndpoints();   // Day 23: automation flows and test sends
+workspace.MapAgentEndpoints();        // Day 28: a message from the AI agents to the team
 workspace.MapLotEndpoints();       // Day 19: supplier lots and recalls
 workspace.MapCommerceEndpoints();  // Day 17: the store, orders, products and the webhook log
 app.MapHookEndpoints();   // public: /api/hooks/{ws}, guarded by the source key

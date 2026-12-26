@@ -3,6 +3,7 @@
 import json
 import os
 import time
+import uuid
 
 import httpx
 import jwt
@@ -36,7 +37,8 @@ def headers(access_token: str | None = None, **more) -> dict[str, str]:
 def conversation(name: str, last_message_at, **changes) -> dict:
     """A row of the CRM's inbox list (ConversationRow), with the fields the triage agent reads."""
     return {
-        "id": f"id of {name}", "contactName": name, "status": "Open", "lastChannel": "Email", "lastDirection": "In",
+        "id": str(uuid.uuid5(uuid.NAMESPACE_DNS, name)), "contactName": name,
+        "status": "Open", "lastChannel": "Email", "lastDirection": "In",
         "lastPreview": "Is it still free?", "lastMessageAt": last_message_at.isoformat(), "optedOut": False,
         "temperature": None, "urgency": "Normal", "aiUrgency": None, "aiCategory": None, "aiMood": None,
         "needsHuman": False, "humanReason": None, "hasDraft": False,
@@ -78,6 +80,11 @@ class FakeOutside:
         self.embeddings_status = 200
         self.conversations: list[dict] = []
         self.reads_status = 200  # of the inbox and the dashboard
+        self.inbox_ai = {"enabled": True, "suggestReplies": True}
+        self.queued = 1  # what the CRM answers when it is asked for a suggested reply
+        self.write_status = 200
+        self.told = {"telegram": "Sent", "slack": "Off", "email": "Off"}  # where a message to the team went
+        self.on_write = None  # called at each POST to the CRM
         self.replies: list[str] = []  # what Gemini says next, one for each call; then gemini_parts again
         self.check_status = 200  # of the checker's model, which is another one
         self.check_slow = False
@@ -90,6 +97,14 @@ class FakeOutside:
             if self.crm_down:
                 raise httpx.ConnectError("refused")
             slug, _, rest = request.url.path.removeprefix("/api/crm/w/").partition("/")
+            if request.method == "POST":
+                if self.on_write:
+                    self.on_write(rest)
+                if self.write_status != 200:
+                    return httpx.Response(self.write_status)
+                return httpx.Response(200, json=self.told if rest == "agents/notice" else {"queued": self.queued})
+            if rest == "ai":
+                return httpx.Response(200, json=self.inbox_ai)
             if rest and self.reads_status != 200:
                 return httpx.Response(self.reads_status)
             if rest == "inbox/conversations":
@@ -132,6 +147,12 @@ class FakeOutside:
             "candidates": [{"content": {"parts": parts}}],
             "usageMetadata": {"promptTokenCount": 1000, "candidatesTokenCount": 60, "thoughtsTokenCount": 40},
         })
+
+
+    def writes(self, path: str = "") -> list[dict]:
+        """What the CRM was asked to change or send."""
+        sent = [r for r in self.requests if r.url.host == "crm.test" and r.method == "POST" and path in r.url.path]
+        return [json.loads(r.content or b"{}") for r in sent]
 
 
 @pytest.fixture

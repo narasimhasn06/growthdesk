@@ -78,6 +78,26 @@ test.describe('as Ava (admin)', () => {
     await expect(result.getByText('The open conversations')).toBeVisible()
   })
 
+  test('an agent asks first, and the switch stops them all', async ({ page }) => {
+    await page.getByRole('link', { name: 'Agents' }).first().click()
+    const control = page.locator('section', { has: page.getByRole('heading', { name: 'What the agents may do' }) })
+    await expect(control.getByText('Switched on', { exact: true })).toBeVisible()
+    await control.getByLabel('Reporting level').selectOption('ask')
+    await page.getByLabel('Task').fill('Weekly report')
+    await page.getByRole('button', { name: 'Start', exact: true }).click()
+    const result = page.getByRole('region', { name: 'Result' })
+    const offer = result.getByRole('group', { name: /^Reporting: Send this report/ })
+    await expect(offer.getByText('Waits for a yes')).toBeVisible({ timeout: 30_000 })
+    await offer.getByRole('button', { name: 'Decline' }).click()
+    await expect(offer.getByText(/^Declined by/)).toBeVisible()
+
+    await control.getByRole('button', { name: 'Stop all agents' }).click()
+    await expect(control.getByText(/^Stopped by/)).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Stopped', exact: true })).toBeDisabled()
+    await control.getByRole('button', { name: 'Start the agents' }).click()
+    await expect(control.getByText('Switched on', { exact: true })).toBeVisible()
+  })
+
   test('bookings and calls show the diary and the call list', async ({ page }) => {
     await page.getByRole('link', { name: 'Bookings' }).first().click()
     await expect(page.getByRole('heading', { name: 'Bookings', level: 1 })).toBeVisible()

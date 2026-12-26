@@ -34,6 +34,7 @@ class Waiting:
     prompt: str  # what the model is told: no name, email, phone number or link
     reason: str  # why the inbox AI wants a person, in its own words and without the name; "" when it doesn't
     plain_why: str  # `why` without those words, for when the checker finds them wrong
+    wants_draft: bool  # Day 28: the inbox AI could write a suggested reply, and there is none
     proof: str  # for the checker: the customer's own message, with the inbox AI's labels marked as such
 
 
@@ -88,7 +89,8 @@ def _waiting(n: int, r: dict, waited: str) -> Waiting:
     proof = f"{known}\nTheir last message: <message>{message}</message>\nLabels: {facts}"
     return Waiting(
         r["id"], r["contactName"] or "Unnamed contact", r["lastChannel"], reasons, step, prompt,
-        without_name(reason, r["contactName"]), plain, proof,
+        without_name(reason, r["contactName"]), plain,
+        not r["needsHuman"] and not r["hasDraft"] and r["aiCategory"] not in ("Spam", "OptOut"), proof,
     )
 
 

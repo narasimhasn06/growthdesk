@@ -149,7 +149,7 @@ def test_a_checker_that_cannot_look_says_so(kb, outside):
     outside.check_reply = "I think it is fine"
     body = run(kb, "Weekly report")
     assert (body["checked"], body["answer"]) == ("Unchecked", "There were 12 new leads.")
-    assert log_of(body)[-2:] == [("checker", "Asked the AI"), ("checker", "Failed")]
+    assert [x for x in log_of(body) if x[0] == "checker"] == [("checker", "Asked the AI"), ("checker", "Failed")]
 
 
 @pytest.mark.parametrize("trouble", [{"check_status": 429}, {"check_slow": True}])
@@ -159,7 +159,8 @@ def test_over_its_quota_or_too_slow_the_main_model_checks(kb, outside, trouble):
         setattr(outside, name, value)
     body = run(kb, "Weekly report")
     assert body["checked"] == "Passed"
-    assert "gemini-3.5-flash-lite" in body["steps"][-2]["detail"]
+    asked = next(s for s in body["steps"] if (s["agent"], s["action"]) == ("checker", "Asked the AI"))
+    assert "gemini-3.5-flash-lite" in asked["detail"]
 
 
 def test_the_checker_can_be_switched_off(make_client, database, outside):

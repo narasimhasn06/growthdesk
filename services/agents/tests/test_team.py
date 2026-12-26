@@ -160,7 +160,7 @@ def test_the_manager_hands_out_work_and_answers_from_the_results(kb, outside):
         ("manager", "Asked the AI"), ("manager", "Decided"), ("triage", "Read"), ("triage", "Asked the AI"),
         ("manager", "Asked the AI"), ("manager", "Decided"), ("reporting", "Read"), ("reporting", "Asked the AI"),
         ("manager", "Asked the AI"), ("manager", "Decided"), ("manager", "Asked the AI"), ("manager", "Finished"),
-        ("checker", "Asked the AI"), ("checker", "Passed"),
+        ("checker", "Asked the AI"), ("checker", "Passed"), ("reporting", "Asks first"),
     ]
     assert body["checked"] == "Passed"
     assert body["costUsd"] == pytest.approx(6 * 0.00055 + 0.0004)  # the checker's model has its own price
@@ -170,13 +170,13 @@ def test_the_manager_hands_out_work_and_answers_from_the_results(kb, outside):
         "why": "waiting 3 h, needs a person: a complaint",
     }
     assert week["facts"][1]["value"].startswith("12")
-    assert not {"forAi", "check"} & set(inbox)
+    assert not {"forAi", "check", "drafts"} & set(inbox)
     sent = b" ".join(r.content for r in outside.requests if "generativelanguage" in r.url.host)
     assert b"Priya" not in sent
     assert b"boss@" not in sent
 
 
-def test_the_agents_only_read_from_the_crm(kb, outside):
+def test_the_agents_only_read_until_someone_says_yes(kb, outside):
     outside.conversations = [conversation("Ann Lee", datetime.now(UTC))]
     outside.replies = [choose("triage"), "x", choose("reporting"), "x", choose("finish"), "x"]
     run(kb, "Everything please")

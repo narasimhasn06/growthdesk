@@ -20,8 +20,8 @@ export interface KnowledgeAnswer {
 }
 
 // Day 26: the agent team. Mirrors services/agents/app/runs.py.
-export type RunStatus = 'Running' | 'Done' | 'Failed' | 'Interrupted'
-export interface TeamRunRow { id: string; task: string; status: RunStatus; startedBy: string; startedAt: string; steps: number; costUsd: number }
+export type RunStatus = 'Running' | 'Done' | 'Failed' | 'Interrupted' | 'Stopped'
+export interface TeamRunRow { id: string; task: string; status: RunStatus; startedBy: string; startedAt: string; steps: number; costUsd: number; waiting: number }
 export interface AgentStep {
   at: string; agent: string; action: string; detail: string
   inputTokens: number; outputTokens: number; costUsd: number; ms: number
@@ -37,9 +37,25 @@ export interface TeamRun {
   id: string; task: string; status: RunStatus; startedBy: string; startedAt: string; finishedAt: string | null
   answer: string | null; note: string | null; results: AgentResult[]; costUsd: number; steps: AgentStep[]
   checked: 'Passed' | 'Corrected' | 'Unchecked' | null   // Day 27: the second model
+  actions: AgentAction[]
+}
+
+// Day 28: what the agents did or want to do, their levels and the switch. Mirrors actions.py and control.py.
+export interface AgentAction {
+  id: string; agent: string; label: string; result: string | null; decidedBy: string | null; decidedAt: string | null
+  status: 'Waiting' | 'Working' | 'Done' | 'Failed' | 'Declined' | 'Stopped' | 'Expired' | 'Unknown'
+  preview: string | null   // exactly what is sent
+}
+export type AgentLevel = 'alone' | 'ask' | 'never'
+export interface AgentControlView {
+  stopped: boolean; stoppedBy: string | null; stoppedAt: string | null; canStop: boolean; canManage: boolean
+  agents: { agent: string; can: string; level: AgentLevel }[]
+  history: { at: string; who: string; what: string }[]
 }
 
 const names: Record<string, string> = { manager: 'Manager', triage: 'Triage', research: 'Research', reporting: 'Reporting', checker: 'Checker' }
 export const agentName = (agent: string) => names[agent] ?? agent
 
+export const runsKey = (slug: string) => ['agents', slug, 'runs']
+export const controlKey = (slug: string) => ['agents', slug, 'control']
 export const agentsPath = (slug: string, rest: string) => `/api/agents/w/${slug}${rest}`
