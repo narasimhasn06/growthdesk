@@ -73,7 +73,7 @@ test.describe('as Ava (admin)', () => {
     const result = page.getByRole('region', { name: 'Result' })
     await expect(result.getByText('Done', { exact: true })).toBeVisible({ timeout: 30_000 })
     await expect(result.getByText('AI is off, so here is what each agent found.')).toBeVisible()
-    await expect(result.getByText('Replies waiting for approval')).toBeVisible()   // the reporting agent's numbers
+    await expect(result.getByText('Replies waiting for approval', { exact: true })).toBeVisible()   // the reporting agent's numbers
     await result.getByText(/^What each agent did/).click()
     await expect(result.getByText('The open conversations')).toBeVisible()
   })
@@ -86,6 +86,7 @@ test.describe('as Ava (admin)', () => {
     await page.getByLabel('Task').fill('Weekly report')
     await page.getByRole('button', { name: 'Start', exact: true }).click()
     const result = page.getByRole('region', { name: 'Result' })
+    await expect(result.getByText('Weekly report', { exact: true })).toBeVisible()   // not the earlier task, which also has an offer
     const offer = result.getByRole('group', { name: /^Reporting: Send this report/ })
     await expect(offer.getByText('Waits for a yes')).toBeVisible({ timeout: 30_000 })
     await offer.getByRole('button', { name: 'Decline' }).click()
