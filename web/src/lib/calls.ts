@@ -47,4 +47,4 @@ export const draftLabel = (status: string | null, channel: string | null) =>
   status == null ? null
     : status === 'Pending' ? `Follow-up ${channel === 'Email' ? 'email' : 'text'} waiting for approval`
     : status === 'Approved' || status === 'Edited' ? `Follow-up ${channel === 'Email' ? 'email' : 'text'} sent`
-    : `Follow-up ${status.toLowerCase()}`
+    : `Follow-up ${status === 'HeldBack' ? 'held back' : status.toLowerCase()}`

@@ -9,6 +9,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 GEMINI_DEFAULT = "gemini-3.5-flash-lite"  # the same defaults as the CRM's AiOptions
 CLAUDE_DEFAULT = "claude-haiku-5-5"
+GEMINI_CHECKER = "gemini-3.1-flash-lite"  # Day 27: another model than the one that writes, and as fast
+CLAUDE_CHECKER = "claude-sonnet-5-6"
 
 
 class Settings(BaseSettings):
@@ -32,6 +34,7 @@ class Settings(BaseSettings):
     gemini_api_key: SecretStr = SecretStr("")
     anthropic_api_key: SecretStr = SecretStr("")
     ai_model: str = ""
-    ai_input_usd_per_million: float = 0  # 0 = the provider's default price
+    ai_checker_model: str = ""  # Day 27: empty = the provider's checker above, "off" = no checker
+    ai_input_usd_per_million: float = 0  # 0 = the list price of the main model
     ai_output_usd_per_million: float = 0
     ai_calls_per_hour: int = 60  # a cost cap for the whole service

@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, apiPost, apiSend, type ApiError } from '../lib/api'
 import {
-  categoryLabel, draftTone, moodTone, scoreTone,
+  categoryLabel, draftStatusLabel, draftTone, moodTone, scoreTone,
   type AiStatus, type BotSettings, type TexterSettings, type DraftDecision, type DraftRow, type EvalRun,
 } from '../lib/ai'
 import { verdictTone, ws, type WorkspaceInfo } from '../lib/crm'
@@ -12,6 +12,7 @@ import { maxBody, messageChannelLabel, timeAgo, urgencyTone } from '../lib/inbox
 
 /** "just now", "4m ago", "3h ago". */
 const ago = (iso: string) => { const t = timeAgo(iso); return t === 'now' ? 'just now' : `${t} ago` }
+import { DraftCheck } from '../components/DraftCheck'
 import { Field, WorkspaceGate } from '../components/WorkspaceGate'
 import { Button, Card, Chip, EmptyState, ErrorNote, PageHeader, SkeletonRows, fieldClass } from '../components/ui'
 
@@ -60,7 +61,7 @@ function StatusCard({ s }: { s: AiStatus }) {
         </p>
       )}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <Stat label="Model" value={s.enabled ? s.provider : 'Off'} hint={s.enabled ? s.model : 'Keyword rules only'} />
+        <Stat label="Model" value={s.enabled ? s.provider : 'Off'} hint={s.enabled ? `${s.model}${s.checker ? `, checked by ${s.checker}` : ', no checker'}` : 'Keyword rules only'} />
         <Stat label="Waiting for approval" value={String(s.pending)}
           hint={s.oldestPendingAt ? `Oldest ${ago(s.oldestPendingAt)}` : 'Queue is empty'} />
         <Stat label="Needs a person" value={String(s.needsHuman)} hint="Open threads the AI won't draft for" />
@@ -106,7 +107,7 @@ function Queue({ info }: { info: WorkspaceInfo }) {
           {done.data?.length === 0 && <li className="py-2 text-sm text-muted">No decisions yet.</li>}
           {done.data?.map(r => (
             <li key={r.draft.id} className="flex flex-wrap items-center gap-2 py-2 text-sm">
-              <Chip tone={draftTone[r.draft.status]}>{r.draft.status}</Chip>
+              <Chip tone={draftTone[r.draft.status]}>{draftStatusLabel(r.draft.status)}</Chip>
               <span className="font-medium">{r.contactName}</span>
               <span className="min-w-0 flex-1 truncate text-muted">{r.draft.body}</span>
               <span className="text-label text-muted">
@@ -159,6 +160,7 @@ function QueueItem({ info, r }: { info: WorkspaceInfo; r: DraftRow }) {
         <textarea className={`${fieldClass} mt-2 min-h-20 resize-y`} rows={3} value={body} aria-label={`Suggested reply to ${r.contactName}`}
           onChange={e => setBody(e.target.value)} />
       ) : <p className="mt-2 whitespace-pre-wrap rounded-lg bg-sunken px-3 py-2 text-sm">{r.draft.body}</p>}
+      <div className="mt-2"><DraftCheck draft={r.draft} /></div>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         {r.verdict && <Chip tone={verdictTone[r.verdict]}>{r.verdict}</Chip>}
         <span className="min-w-0 flex-1 text-label text-muted">{r.verdictReason}</span>

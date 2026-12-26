@@ -79,6 +79,9 @@ class FakeOutside:
         self.conversations: list[dict] = []
         self.reads_status = 200  # of the inbox and the dashboard
         self.replies: list[str] = []  # what Gemini says next, one for each call; then gemini_parts again
+        self.check_status = 200  # of the checker's model, which is another one
+        self.check_slow = False
+        self.check_reply = '{"problems": []}'
         self.gemini_parts = [{"text": "secret thinking", "thought": True}, {"text": "They could sort enquiries."}]
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
@@ -108,6 +111,15 @@ class FakeOutside:
                 return httpx.Response(self.embeddings_status)
             texts = [r["content"]["parts"][0]["text"] for r in json.loads(request.content)["requests"]]
             return httpx.Response(200, json={"embeddings": [{"values": pretend_embedding(t)} for t in texts]})
+        if "gemini-3.1-flash-lite" in request.url.path and self.ai_status == 200:
+            if self.check_slow:
+                raise httpx.ReadTimeout("too slow")
+            if self.check_status != 200:
+                return httpx.Response(self.check_status)
+            return httpx.Response(200, json={
+                "candidates": [{"content": {"parts": [{"text": self.check_reply}]}}],
+                "usageMetadata": {"promptTokenCount": 1000, "candidatesTokenCount": 100},
+            })
         if self.ai_status != 200:
             return httpx.Response(self.ai_status, text="provider detail that users must not see")
         if request.url.host == "api.anthropic.com":

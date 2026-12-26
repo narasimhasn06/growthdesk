@@ -39,10 +39,12 @@ public sealed class HardeningRulesTests
     public void Cost_uses_the_provider_default_or_the_configured_price()
     {
         var o = new AiOptions();
-        Assert.Equal(0.00028m, AiCost.Usd(1200, 400, "Gemini", o));          // 1200 x 0.10 + 400 x 0.40, per million
-        Assert.Equal(0.0032m, AiCost.Usd(1200, 400, "Claude", o));           // 1200 x 1 + 400 x 5, per million
-        var priced = new AiOptions { InputUsdPerMillion = 0.30m, OutputUsdPerMillion = 2.50m };
-        Assert.Equal(0.00136m, AiCost.Usd(1200, 400, "Gemini", priced));
+        Assert.Equal(0.00136m, AiCost.Usd(1200, 400, "Gemini", o));          // 1200 x 0.30 + 400 x 2.50, per million
+        Assert.Equal(0.00032m, AiCost.Usd(1200, 400, "Claude", o));          // 1200 x 0.10 + 400 x 0.50, per million
+        var priced = new AiOptions { InputUsdPerMillion = 0.60m, OutputUsdPerMillion = 5.00m };
+        Assert.Equal(0.00272m, AiCost.Usd(1200, 400, "Gemini", priced));
+        // Day 27: the checker has its own list price, whatever was set for the main model
+        Assert.Equal(0.0009m, AiCost.Usd(1200, 400, "Gemini", priced, AiOptions.GeminiChecker));
         Assert.Equal(0m, AiCost.Usd(0, 0, "Gemini", o));
     }
 
@@ -66,7 +68,7 @@ public sealed class HardeningRulesTests
         var a = await Analyzer(new UsageChatClient(json, 1500, 250)).AnalyseAsync(Facts(), CancellationToken.None);
         Assert.Equal("ai", a.By);
         Assert.Equal((1500, 250), (a.InputTokens, a.OutputTokens));
-        Assert.Equal(0.00025m, a.CostUsd);                                      // 1500 x 0.10 + 250 x 0.40, per million
+        Assert.Equal(0.001075m, a.CostUsd);                                     // 1500 x 0.30 + 250 x 2.50, per million
         Assert.Null(a.Note);
     }
 

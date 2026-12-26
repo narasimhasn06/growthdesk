@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 namespace GrowthDesk.Crm.Api.Endpoints;
 
 public sealed record AiStatusView(bool Enabled, string Provider, string Model, bool SuggestReplies, string Tone,
-    int CallsLastHour, int MaxCallsPerHour, int Pending, int NeedsHuman, DateTime? OldestPendingAt);
+    int CallsLastHour, int MaxCallsPerHour, int Pending, int NeedsHuman, DateTime? OldestPendingAt, string Checker);
 public sealed record AiSettingsBody(bool? SuggestReplies, string? Tone);
 public sealed record DraftRow(DraftView Draft, string ContactName, string? CustomerMessage, string? AiCategory, string? AiUrgency,
     string? AiMood, string Verdict, string VerdictReason);
@@ -39,10 +39,10 @@ public static class AiEndpoints
 
     // ---- status and settings ----
 
-    private static async Task<IResult> Status(CrmDb db, WorkspaceAccess access, MessageAnalyzer analyzer, AiBudget budget,
-        CancellationToken ct) => Results.Ok(await StatusAsync(db, access, analyzer, budget, ct));
+    private static async Task<IResult> Status(CrmDb db, WorkspaceAccess access, MessageAnalyzer analyzer, DraftChecker checker, AiBudget budget,
+        CancellationToken ct) => Results.Ok(await StatusAsync(db, access, analyzer, checker, budget, ct));
 
-    private static async Task<AiStatusView> StatusAsync(CrmDb db, WorkspaceAccess access, MessageAnalyzer analyzer, AiBudget budget,
+    private static async Task<AiStatusView> StatusAsync(CrmDb db, WorkspaceAccess access, MessageAnalyzer analyzer, DraftChecker checker, AiBudget budget,
         CancellationToken ct)
     {
         var ws = await db.Workspaces.AsNoTracking().SingleAsync(x => x.Id == access.WorkspaceId, ct);
@@ -52,11 +52,11 @@ public static class AiEndpoints
         var oldest = pending == 0 ? null : await visible.MinAsync(d => (DateTime?)d.CreatedAt, ct);
         var human = await db.Conversations.AsNoTracking().CountAsync(c => c.Status == ConversationStatus.Open && c.NeedsHuman, ct);
         return new AiStatusView(analyzer.Enabled, analyzer.Provider, analyzer.Model, ws.AiSuggestReplies, ws.AiTone,
-            budget.UsedLastHour, budget.Max, pending, human, oldest);
+            budget.UsedLastHour, budget.Max, pending, human, oldest, checker.Model);
     }
 
     private static async Task<IResult> Save(AiSettingsBody req, CrmDb db, WorkspaceAccess access, MessageAnalyzer analyzer,
-        AiBudget budget, IAuditLog audit, CancellationToken ct)
+        DraftChecker checker, AiBudget budget, IAuditLog audit, CancellationToken ct)
     {
         if (!access.CanManage) return CrmResults.Forbidden("Only a workspace manager can change the AI settings.");
         var tone = req.Tone?.Trim();
@@ -66,7 +66,7 @@ public static class AiEndpoints
         if (tone is not null) ws.AiTone = tone;
         await db.SaveChangesAsync(ct);
         await audit.WriteAsync("Update", "AiSettings", ws.Slug, $"{access.AuditTag} suggest={ws.AiSuggestReplies}, tone={ws.AiTone.Length} chars");
-        return Results.Ok(await StatusAsync(db, access, analyzer, budget, ct));
+        return Results.Ok(await StatusAsync(db, access, analyzer, checker, budget, ct));
     }
 
     // ---- approval queue ----
@@ -130,7 +130,7 @@ public static class AiEndpoints
         var draft = await db.ReplyDrafts.FirstOrDefaultAsync(d => d.Id == id, ct);
         var conversation = draft is null ? null : await db.Conversations.FirstOrDefaultAsync(c => c.Id == draft.ConversationId, ct);
         if (draft is null || conversation is null) return CrmResults.NotFound("Draft");
-        if (draft.Status != DraftStatus.Pending) return CrmResults.Conflict($"This draft is {draft.Status.ToString().ToLowerInvariant()} already.");
+        if (draft.Status != DraftStatus.Pending) return CrmResults.Conflict(Decided(draft.Status));
         var contact = await db.Contacts.FirstAsync(c => c.Id == conversation.ContactId, ct);
 
         var channel = draft.Channel;
@@ -168,7 +168,7 @@ public static class AiEndpoints
         if (!access.CanEdit) return CrmResults.Forbidden("Your role in this workspace is read-only.");
         var draft = await db.ReplyDrafts.FirstOrDefaultAsync(d => d.Id == id, ct);
         if (draft is null || !await db.Conversations.AnyAsync(c => c.Id == draft.ConversationId, ct)) return CrmResults.NotFound("Draft");
-        if (draft.Status != DraftStatus.Pending) return CrmResults.Conflict($"This draft is {draft.Status.ToString().ToLowerInvariant()} already.");
+        if (draft.Status != DraftStatus.Pending) return CrmResults.Conflict(Decided(draft.Status));
         var note = req.Note?.Trim();
         if (note is { Length: > 200 }) return CrmResults.Invalid("note", "Use up to 200 characters.");
         draft.Status = DraftStatus.Rejected;
@@ -235,6 +235,9 @@ public static class AiEndpoints
         return new EvalRunView(r.Id, r.At, r.By, r.Engine, r.Cases, r.CategoryHits, r.UrgencyHits, r.MoodHits, r.HumanHits,
             r.UnsafeDrafts, r.Score, rows);
     }
+
+    private static string Decided(DraftStatus status) => status == DraftStatus.HeldBack
+        ? "The checker held this draft back, so it can't be sent." : $"This draft is {status.ToString().ToLowerInvariant()} already.";
 
     private static string Who(ClaimsPrincipal user) => user.FindFirstValue("name") ?? user.FindFirstValue("email") ?? "system";
 }

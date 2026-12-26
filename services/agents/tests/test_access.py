@@ -62,7 +62,9 @@ def test_status_asks_the_crm_as_the_same_user(client, outside):
     res = client.get(STATUS, headers=sent)
     assert res.status_code == 200
     assert res.json()["workspace"] == "Harbourline Estates"
-    assert res.json()["ai"] == {"on": True, "provider": "Gemini", "model": "gemini-3.5-flash-lite"}
+    assert res.json()["ai"] == {
+        "on": True, "provider": "Gemini", "model": "gemini-3.5-flash-lite", "checker": "gemini-3.1-flash-lite",
+    }
     to_crm = outside.requests[0]
     assert to_crm.headers["Authorization"] == sent["Authorization"]
     assert to_crm.headers["X-Correlation-Id"] == "abc-123"

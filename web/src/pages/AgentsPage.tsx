@@ -22,7 +22,7 @@ function Agents({ info }: { info: WorkspaceInfo }) {
   const s = status.data
   return (
     <section className="max-w-5xl space-y-4">
-      <PageHeader title="AI agents" subtitle="A manager and three specialists, and the documents they answer from" />
+      <PageHeader title="AI agents" subtitle="A manager, three specialists and a checker, and the documents they answer from" />
       {status.isLoading && (
         <div className="space-y-2">
           <SkeletonRows rows={2} />
@@ -45,6 +45,7 @@ function Agents({ info }: { info: WorkspaceInfo }) {
               <Row name="Python">{s.python}</Row>
               <Row name="Your role here">{s.myRole}</Row>
               <Row name="AI"><Chip tone={s.ai.on ? 'ok' : 'warn'}>{s.ai.on ? `${s.ai.provider} · ${s.ai.model}` : 'Off'}</Chip></Row>
+              {s.ai.on && <Row name="Checker"><Chip tone={s.ai.checker ? 'ok' : 'warn'}>{s.ai.checker || 'Switched off'}</Chip></Row>}
             </dl>
           </Card>
           <Card title="AI test">

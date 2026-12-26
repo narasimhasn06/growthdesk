@@ -2,7 +2,7 @@
 export interface AgentsStatus {
   workspace: string; myRole: string; canAsk: boolean; canManage: boolean; python: string
   knowledge: boolean   // false: no database is connected to the agents service
-  ai: { on: boolean; provider: string; model: string }
+  ai: { on: boolean; provider: string; model: string; checker: string }
 }
 export interface AgentsTestResult { text: string; inputTokens: number; outputTokens: number; costUsd: number; ms: number }
 
@@ -36,9 +36,10 @@ export interface AgentResult {
 export interface TeamRun {
   id: string; task: string; status: RunStatus; startedBy: string; startedAt: string; finishedAt: string | null
   answer: string | null; note: string | null; results: AgentResult[]; costUsd: number; steps: AgentStep[]
+  checked: 'Passed' | 'Corrected' | 'Unchecked' | null   // Day 27: the second model
 }
 
-const names: Record<string, string> = { manager: 'Manager', triage: 'Triage', research: 'Research', reporting: 'Reporting' }
+const names: Record<string, string> = { manager: 'Manager', triage: 'Triage', research: 'Research', reporting: 'Reporting', checker: 'Checker' }
 export const agentName = (agent: string) => names[agent] ?? agent
 
 export const agentsPath = (slug: string, rest: string) => `/api/agents/w/${slug}${rest}`

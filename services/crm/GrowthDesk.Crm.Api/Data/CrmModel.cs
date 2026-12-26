@@ -428,7 +428,12 @@ public sealed class ChatSession : IWorkspaceOwned
 
 /// Pending: waiting in the approval queue. Approved: sent as written. Edited: sent after a person changed it.
 /// Rejected: a person turned it down. Superseded: a newer message or a reply from the team made it out of date.
-public enum DraftStatus { Pending, Approved, Edited, Rejected, Superseded }
+/// HeldBack (Day 27): the checker found a mistake, so it never waited for approval; Note says what was wrong.
+public enum DraftStatus { Pending, Approved, Edited, Rejected, Superseded, HeldBack }
+
+/// Day 27: Passed: the checker found nothing. Unchecked: it couldn't look (CheckNote says why). Null: nothing to check
+/// (written by rules, by hand, or before Day 27) or the checker is off.
+public enum DraftCheck { Passed, Unchecked }
 
 /// A reply the AI suggested. Nothing reaches a customer until a manager or seat approves it (ADR 0001, decision 7);
 /// approving sends it through the same send check as any reply.
@@ -450,6 +455,9 @@ public sealed class ReplyDraft : IWorkspaceOwned
     public DateTime? ReviewedAt { get; set; }
     public string? Note { get; set; }               // why it was rejected or superseded
     public Guid? SentMessageId { get; set; }        // the inbox message it became
+    public DraftCheck? Check { get; set; }          // Day 27: what the checker said
+    public string? CheckedBy { get; set; }          // provider and model that checked it
+    public string? CheckNote { get; set; }          // why it wasn't checked, or what was wrong with the AI's own version
 }
 
 /// One run of the evaluation set (Ai/EvalSet.cs): how often the labels matched the expected ones, and the overall score.

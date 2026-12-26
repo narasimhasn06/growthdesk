@@ -23,7 +23,8 @@ The AI client reads the token counts every answer reports (Gemini `usageMetadata
 tokens count as output) and logs each request with an estimated cost. Voice-agent calls keep their tokens and cost on the
 call (`calls.AiInputTokens`, `AiOutputTokens`, `AiCostUsd`), and the Calls page shows them per call with a total for the
 calls listed. The estimate uses list prices per million tokens: `Ai:InputUsdPerMillion` / `Ai:OutputUsdPerMillion`, or
-by default 0.10 / 0.40 USD for Gemini Flash-Lite class models and 1.00 / 5.00 USD for Claude Haiku class models. Check
+by default each model's own (0.30 / 2.50 USD for `gemini-3.5-flash-lite`, 0.10 / 0.50 USD for `claude-haiku-5-5`; the list is in
+`AiCost`). Until Day 27 the Gemini estimate used 0.10 / 0.40 USD, so older amounts are too low. Check
 the provider's price page when the model changes; it is an estimate, not the bill.
 
 When the rules write a call summary instead of the AI, the call says why (`calls.AnalysisNote`): AI off, no transcript,

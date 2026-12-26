@@ -53,7 +53,8 @@ builder.Services.AddSingleton(TimeProvider.System);
 
 // Day 5: scoring and consent
 builder.Services.Configure<AiOptions>(builder.Configuration.GetSection("Ai"));
-builder.Services.AddHttpClient(AiScoreExplainer.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(30));
+builder.Services.AddTransient<BusyRetryHandler>();   // Day 27: a busy model is tried again
+builder.Services.AddHttpClient(AiScoreExplainer.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(45)).AddHttpMessageHandler<BusyRetryHandler>();
 builder.Services.AddSingleton<IScoreExplainer, AiScoreExplainer>();
 builder.Services.AddSingleton<ExplainQueue>();
 builder.Services.AddScoped<ScoringService>();
@@ -73,6 +74,7 @@ builder.Services.AddHostedService<DeferredSendWorker>();
 builder.Services.AddSingleton<IChatClient, GrowthDeskChatClient>();
 builder.Services.AddSingleton<AiBudget>();
 builder.Services.AddSingleton<MessageAnalyzer>();
+builder.Services.AddSingleton<DraftChecker>();   // Day 27: a second model checks drafts before they wait for approval
 builder.Services.AddSingleton<MessageAiQueue>();
 builder.Services.AddScoped<MessageAiService>();
 builder.Services.AddHostedService<MessageAiWorker>();

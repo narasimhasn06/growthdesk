@@ -13,7 +13,9 @@ decision 7; ADR 0004).
    JSON: category, urgency, mood, needs-a-person (with a reason), a two-sentence summary and a suggested reply.
 4. The rules below decide what is kept. Labels go on the message and the thread; the summary on the thread; the reply
    becomes a `Pending` row in `crm.reply_drafts`, the approval queue.
-5. A person approves (as written or edited) or rejects it in the thread or on the AI page. Approving sends it through the
+5. Day 27: a second model compares the reply with the conversation first. One with a mistake is held back and the thread goes
+   to a person ([checker.md](checker.md)).
+6. A person approves (as written or edited) or rejects it in the thread or on the AI page. Approving sends it through the
    normal reply path, so consent, the 24-hour reply window and texting hours still decide (Day 5 and 6).
 
 | Label | Values |
@@ -40,16 +42,16 @@ it: the thread list shows "AI: High" when the AI rates the latest message urgent
 - **No reply is suggested** when the team has already answered, the thread is closed, the contact opted out, a newer
   message came in, or the workspace switched suggestions off.
 - **Drafts go out of date.** A newer customer message, a reply from the team or an opt-out marks waiting drafts
-  `Superseded`. Every decision is kept (Approved, Edited, Rejected, Superseded) with who and when.
+  `Superseded`. Every decision is kept (Approved, Edited, Rejected, Superseded, HeldBack) with who and when.
 - **Cost cap:** at most `Ai:MaxMessageCallsPerHour` model calls (200) across all workspaces, separate from the Day 5 score
   reasons (60). Over the cap, or on any error or timeout, the keyword rules label the message instead and the log says
-  why. Rules never write a summary or a reply.
+  why. Rules never write a summary or a reply. A busy model (503) is tried twice more before that (Day 27).
 
 ## Settings
 
 | Where | What |
 | --- | --- |
-| `.env` | `AI_PROVIDER` (Gemini or Claude), `GEMINI_API_KEY` or `ANTHROPIC_API_KEY`, optional `AI_MODEL` (default `gemini-3.5-flash-lite` or `claude-haiku-5-5`) |
+| `.env` | `AI_PROVIDER` (Gemini or Claude), `GEMINI_API_KEY` or `ANTHROPIC_API_KEY`, optional `AI_MODEL` (default `gemini-3.5-flash-lite` or `claude-haiku-5-5`), optional `AI_CHECKER_MODEL` ([checker.md](checker.md)) |
 | AI page, managers | Suggest replies on or off; the house style (up to 500 characters: language, tone, what never to promise, sign-off) |
 | Settings page, admins | "AI approval queue backing up" alert: more than N drafts waiting, or the oldest waiting H hours; at most one email an hour |
 

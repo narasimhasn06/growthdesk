@@ -12,7 +12,11 @@ const EXAMPLES = [
   'Weekly report, and who is waiting in the inbox?',
 ]
 const tones: Record<string, Tone> = { Running: 'info', Done: 'ok', Failed: 'bad', Interrupted: 'warn' }
-const actionTones: Record<string, Tone> = { Decided: 'info', 'Held back': 'warn', Failed: 'bad', Finished: 'ok' }
+const actionTones: Record<string, Tone> = { Decided: 'info', 'Held back': 'warn', Failed: 'bad', Finished: 'ok', Passed: 'ok' }
+const checks = {
+  Passed: { tone: 'ok', text: 'Checked' }, Corrected: { tone: 'warn', text: 'Checked, parts held back' },
+  Unchecked: { tone: 'warn', text: 'Not checked' },
+} as const
 const runsKey = (slug: string) => ['agents', slug, 'runs']
 const cost = (usd: number) => (usd > 0 ? `about $${usd.toFixed(6)}` : 'no AI cost')
 
@@ -56,6 +60,7 @@ export function AgentTeam({ slug, status }: { slug: string; status: AgentsStatus
           </form>
           <p className="mt-3 text-label text-muted">
             The manager hands the task to the triage, research and reporting agents. They only read: nothing is sent or changed.
+            A second model compares what they write with the facts before you see it.
             Customers' names, emails and phone numbers are taken out of messages before they go to the AI.
           </p>
           {error && <div className="mt-3"><ErrorNote message={error.message} details={error.details} /></div>}
@@ -100,7 +105,10 @@ function Run({ slug, id }: { slug: string; id: string }) {
       <section aria-label="Result" className="space-y-4 text-sm">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <p dir="auto" className="min-w-0 flex-1 basis-60 font-medium">{r.task}</p>
-          <span role="status"><Chip tone={tones[r.status]}>{r.status}</Chip></span>
+          <span role="status" className="flex flex-wrap gap-1.5">
+            {r.checked && <Chip tone={checks[r.checked].tone}>{checks[r.checked].text}</Chip>}
+            <Chip tone={tones[r.status]}>{r.status}</Chip>
+          </span>
         </div>
         {(r.answer || r.note) && (
           <div className="space-y-2 rounded-lg bg-sunken p-3">

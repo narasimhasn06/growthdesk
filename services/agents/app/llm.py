@@ -12,12 +12,17 @@ from dataclasses import dataclass
 
 import httpx
 
-from .config import CLAUDE_DEFAULT, GEMINI_DEFAULT, Settings
+from .config import CLAUDE_CHECKER, CLAUDE_DEFAULT, GEMINI_CHECKER, GEMINI_DEFAULT, Settings
 from .errors import Problem
 
 log = logging.getLogger("agents.llm")
 
-PRICES = {"Gemini": (0.10, 0.40), "Claude": (1.00, 5.00)}  # US dollars per million tokens: in, out
+# US dollars per million tokens (in, out), from the providers' price pages on 26 Dec 2026. gemini-3.6-flash is at its
+# price from 1 Jan 2027 (half of it until then). The same list as AiCost in the CRM.
+PRICES = {
+    GEMINI_DEFAULT: (0.30, 2.50), GEMINI_CHECKER: (0.25, 1.50), "gemini-3.6-flash": (1.50, 7.50),
+    CLAUDE_DEFAULT: (0.10, 0.50), CLAUDE_CHECKER: (2.00, 10.00),
+}
 
 BUSY = (503, 529)  # the model is overloaded for a moment (529 is Claude's); a 429 is our own quota, so it isn't retried
 WAITS = (1, 3)  # seconds before the second and the third try
@@ -80,21 +85,36 @@ class Llm:
             return ""
         return self._s.ai_model or (CLAUDE_DEFAULT if self.provider == "Claude" else GEMINI_DEFAULT)
 
-    async def ask(self, system: str, user: str, max_tokens: int = 400, json_answer: bool = False) -> Answer:
+    @property
+    def checker_model(self) -> str:
+        """The second model, for the checker; "" when AI or the checker is off."""
+        chosen = self._s.ai_checker_model.strip()
+        if not self.provider or chosen.lower() == "off":
+            return ""
+        return chosen or (CLAUDE_CHECKER if self.provider == "Claude" else GEMINI_CHECKER)
+
+    async def ask(
+        self, system: str, user: str, max_tokens: int = 400, json_answer: bool = False, model: str = "",
+        think_little: bool = False, timeout: int = 30,
+    ) -> Answer:
+        """`model` names another model of the same provider for this one call. `think_little` keeps a Gemini model from
+        thinking for half a minute before a small answer."""
         if not self.provider:
             raise Problem(409, "AI is off: set AI_PROVIDER and its API key.")
+        model = model or self.model
         self.take_slot()
         started = self._clock()
         call = self._claude if self.provider == "Claude" else self._gemini
         try:
-            text, tokens_in, tokens_out = await call(system, user, max_tokens, json_answer)
+            text, tokens_in, tokens_out = await call(
+                model, system, user, max_tokens, json_answer, think_little, timeout)
         except (httpx.HTTPError, ValueError) as e:
             raise provider_problem(self.provider, e) from e
         if not text.strip():
             raise Problem(502, f"{self.provider} gave an empty answer.")
-        cost = self._cost(tokens_in, tokens_out)
+        cost = self._cost(model, tokens_in, tokens_out)
         ms = round((self._clock() - started) * 1000)
-        used = (self.provider, self.model, tokens_in, tokens_out, cost, ms)
+        used = (self.provider, model, tokens_in, tokens_out, cost, ms)
         log.info("AI %s %s: %d in, %d out, about $%.6f, %d ms", *used)
         return Answer(text.strip(), tokens_in, tokens_out, cost, ms)
 
@@ -106,27 +126,35 @@ class Llm:
             raise Problem(429, "The agents have used this hour's AI calls. Try again later.")
         self._calls.append(now)
 
-    def _cost(self, tokens_in: int, tokens_out: int) -> float:
-        default_in, default_out = PRICES[self.provider]
-        price_in = self._s.ai_input_usd_per_million or default_in
-        price_out = self._s.ai_output_usd_per_million or default_out
+    def _cost(self, model: str, tokens_in: int, tokens_out: int) -> float:
+        fallback = CLAUDE_DEFAULT if self.provider == "Claude" else GEMINI_DEFAULT
+        price_in, price_out = PRICES.get(model, PRICES[fallback])
+        if model == self.model:  # the two settings are the main model's price
+            price_in = self._s.ai_input_usd_per_million or price_in
+            price_out = self._s.ai_output_usd_per_million or price_out
         return round((tokens_in * price_in + tokens_out * price_out) / 1_000_000, 6)
 
-    async def _gemini(self, system: str, user: str, max_tokens: int, json_answer: bool) -> tuple[str, int, int]:
+    async def _gemini(
+        self, model: str, system: str, user: str, max_tokens: int, json_answer: bool, think_little: bool, timeout: int
+    ) -> tuple[str, int, int]:
         # Room for the model's own thinking on top of the answer
-        config = {"maxOutputTokens": max_tokens + 1024, "temperature": 0.2}
+        config = {"maxOutputTokens": max_tokens + 1024}
+        if model == self.model:  # some of the newer models refuse a temperature
+            config["temperature"] = 0.2
+        if think_little and not model.startswith(("gemini-1", "gemini-2")):  # those answer 400 to it
+            config["thinkingConfig"] = {"thinkingLevel": "LOW"}
         if json_answer:
             config["responseMimeType"] = "application/json"
         res = await post(
             self._http,
-            f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent",
+            f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
             headers={"x-goog-api-key": self._s.gemini_api_key.get_secret_value()},
             json={
                 "systemInstruction": {"parts": [{"text": system}]},
                 "contents": [{"role": "user", "parts": [{"text": user}]}],
                 "generationConfig": config,
             },
-            timeout=30,
+            timeout=timeout,
         )
         data = res.json()
         candidates = data.get("candidates") or [{}]
@@ -137,18 +165,20 @@ class Llm:
         out = usage.get("candidatesTokenCount", 0) + usage.get("thoughtsTokenCount", 0)
         return text, usage.get("promptTokenCount", 0), out
 
-    async def _claude(self, system: str, user: str, max_tokens: int, json_answer: bool) -> tuple[str, int, int]:
+    async def _claude(
+        self, model: str, system: str, user: str, max_tokens: int, json_answer: bool, think_little: bool, timeout: int
+    ) -> tuple[str, int, int]:
         res = await post(
             self._http,
             "https://api.anthropic.com/v1/messages",
             headers={"x-api-key": self._s.anthropic_api_key.get_secret_value(), "anthropic-version": "2023-06-01"},
             json={
-                "model": self.model,
+                "model": model,
                 "max_tokens": max_tokens,
                 "system": system,
                 "messages": [{"role": "user", "content": user}],
             },
-            timeout=30,
+            timeout=timeout,
         )
         data = res.json()
         text = "".join(b.get("text", "") for b in data.get("content", []) if b.get("type") == "text")

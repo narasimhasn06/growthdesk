@@ -368,6 +368,9 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
             e.Property(x => x.ReviewedBy).HasMaxLength(256);
             e.Property(x => x.Note).HasMaxLength(200);
             e.Property(x => x.Subject).HasMaxLength(200);   // Day 14
+            e.Property(x => x.Check).HasConversion<string>().HasMaxLength(10);   // Day 27
+            e.Property(x => x.CheckedBy).HasMaxLength(80);
+            e.Property(x => x.CheckNote).HasMaxLength(200);
             e.HasOne<Conversation>().WithMany().HasForeignKey(x => x.ConversationId).OnDelete(DeleteBehavior.Cascade);
             e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
         });

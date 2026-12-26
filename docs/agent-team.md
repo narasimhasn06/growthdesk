@@ -8,16 +8,18 @@ to the right specialists and writes one answer from what they bring back. Why it
 task ─▶ manager ─▶ triage     reads the open inbox: who comes first, and why
            ▲  ├──▶ research   looks up a question in the documents (Day 25)
            │  └──▶ reporting  reads the dashboard's numbers
-           └────── each result goes back to the manager, until it says "finish" ─▶ one answer
+           └────── each result goes back to the manager, until it says "finish" ─▶ one answer ─▶ checker
 ```
 
-**The agents only read.** Nothing is sent, moved or changed.
+**The agents only read.** Nothing is sent, moved or changed. Day 27: a second model compares everything they wrote with the
+facts before it is shown ([checker.md](checker.md)).
 
 ## The files
 
 | File | What it does |
 | --- | --- |
 | `app/team.py` | The LangGraph graph: the manager, the specialists, the prompts, the checks |
+| `app/checker.py` | Day 27: the second model, and how its answer is read |
 | `app/specialists.py` | The rules without AI: the order of the inbox, the report's numbers, taking names out |
 | `app/runs.py` | The endpoints, the background work and the log |
 | `app/migrations/002_agent_runs.sql` | The tables `agents.runs` and `agents.run_steps` |
@@ -45,7 +47,7 @@ A text is **held back** when it has a figure that isn't in the facts, a link or 
 ## The log
 
 "What each agent did" lists every action with its tokens, cost and time: **Decided**, **Read**, **Asked the AI**,
-**Held back**, **Failed**, **Finished**. The rows are written as they happen, so a run that breaks still has its story.
+**Held back**, **Failed**, **Finished**, and the checker's **Passed**. The rows are written as they happen, so a run that breaks still has its story.
 
 | Status | Meaning |
 | --- | --- |
@@ -57,9 +59,9 @@ A text is **held back** when it has a figure that isn't in the facts, a link or 
 ## Limits
 
 - 4 hand-offs a task: triage and reporting once each, research twice. One task at a time for each workspace.
-- A task takes about 3 to 10 AI calls, inside the service's hourly cap (`AI_CALLS_PER_HOUR`, 60).
+- A task takes about 4 to 11 AI calls, inside the service's hourly cap (`AI_CALLS_PER_HOUR`, 60).
 - Tasks are 5 to 500 characters. Runs are kept for 30 days.
-- The figure check finds wrong numbers, not wrong words. Day 27's checker covers more.
+- The figure check finds wrong numbers, the checker wrong words. Neither finds everything.
 
 ## Endpoints
 

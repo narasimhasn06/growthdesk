@@ -12,6 +12,12 @@ from .knowledge import mask
 
 TOP = 10  # conversations handed to the model and shown
 LINK = re.compile(r"(?:https?://|www\.)\S+", re.IGNORECASE)
+# "Customers 1 and 2" or "Customer 4, 5, and 6". One number after a comma ("Customer 1, 12 leads") is no
+# list, and neither is "Customer 1 and 3 leads"
+LISTED = re.compile(
+    r"\bCustomers \d{1,2}(?:(?:, | and |, and )\d{1,2}\b)*"
+    r"|\bCustomer \d{1,2}(?:, \d{1,2}\b)*,? and \d{1,2}\b(?! \w+s\b)"
+)
 EMAIL_OR_LINK = re.compile(r"https?://|www\.|\S+@\S+\.\S+", re.IGNORECASE)
 
 
@@ -26,6 +32,9 @@ class Waiting:
     why: str  # why it stands where it stands
     next: str  # what to do, by rule; the model may word it better
     prompt: str  # what the model is told: no name, email, phone number or link
+    reason: str  # why the inbox AI wants a person, in its own words and without the name; "" when it doesn't
+    plain_why: str  # `why` without those words, for when the checker finds them wrong
+    proof: str  # for the checker: the customer's own message, with the inbox AI's labels marked as such
 
 
 def triage(rows: list[dict], now: datetime) -> list[Waiting]:
@@ -43,10 +52,14 @@ def triage(rows: list[dict], now: datetime) -> list[Waiting]:
     return [_waiting(n, r, span(waited(r))) for n, r in enumerate(sorted(waiting, key=rank)[:TOP], start=1)]
 
 
+DRAFT_HELD_BACK = "AI draft held back:"  # how the CRM starts such a reason (MessageAiService.HeldBack)
+
+
 def _waiting(n: int, r: dict, waited: str) -> Waiting:
     why = [f"waiting {waited}"]
+    reason = (r["humanReason"] or "").rstrip(". ") if r["needsHuman"] else ""
     if r["needsHuman"]:
-        why.append(f"needs a person: {(r['humanReason'] or 'flagged').rstrip('. ')}")
+        why.append(f"needs a person: {reason or 'flagged'}")
     if "High" in (r["urgency"], r["aiUrgency"]):
         why.append("urgent")
     if r["aiCategory"] and r["aiCategory"].lower() not in " ".join(why).lower():
@@ -64,9 +77,19 @@ def _waiting(n: int, r: dict, waited: str) -> Waiting:
     reasons = ", ".join(why)
     # "Customer 3" stands in for the name; the name is put back when the answer is shown
     facts = without_name(f"{reasons}; suggested reply ready: {'yes' if r['hasDraft'] else 'no'}", r["contactName"])
+    if reason.startswith(DRAFT_HELD_BACK):
+        # What was wrong with our own draft: the team reads it, but an agent took it for something about the customer
+        facts = facts.replace(without_name(reason, r["contactName"]), "a person has to write this reply", 1)
+        reason = ""
     message = without_name(r["lastPreview"], r["contactName"])
     prompt = f"[Customer {n}] by {r['lastChannel']}; {facts}\n<message>{message}</message>"
-    return Waiting(r["id"], r["contactName"] or "Unnamed contact", r["lastChannel"], reasons, step, prompt)
+    plain = reasons.replace(f"needs a person: {reason}", "needs a person", 1) if reason else reasons
+    known = f"[Customer {n}] by {r['lastChannel']}, waiting {waited}"
+    proof = f"{known}\nTheir last message: <message>{message}</message>\nLabels: {facts}"
+    return Waiting(
+        r["id"], r["contactName"] or "Unnamed contact", r["lastChannel"], reasons, step, prompt,
+        without_name(reason, r["contactName"]), plain, proof,
+    )
 
 
 def without_name(text: str, name: str) -> str:
@@ -83,6 +106,10 @@ def with_names(text: str, names: list[str]) -> str:
         n = int(m[1])
         return names[n - 1] if 1 <= n <= len(names) else m[0]
 
+    def each(m: re.Match) -> str:  # "Customer 4, 5, and 6" means three customers
+        return re.sub(r"\d{1,2}", lambda d: f"Customer {d[0]}", re.sub(r"^Customers? ", "", m[0]))
+
+    text = LISTED.sub(each, text)
     return re.sub(r"\[?\bCustomer (\d{1,2})\b\]?", name, text)
 
 

@@ -502,3 +502,6 @@ docs/project-notes.md
 # Day 9 Part B: production secrets made by scripts/day9b-secrets.ps1
 deploy/secrets.local.txt
 *.local.txt
+
+# Scratch files that Claude passes between machines
+Claude outputs/

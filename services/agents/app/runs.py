@@ -25,6 +25,7 @@ router = APIRouter(prefix="/api/agents/w/{ws}")
 
 TIME_LIMIT = 240  # seconds for a whole run
 KEEP_DAYS = 30
+INTERNAL = {"forAi", "check"}  # what the agents tell each other; never stored or shown
 # A run still "Running" after ten minutes was cut off, for example by a restart: nothing is left that could finish it
 STATUS = (
     "CASE WHEN r.status = 'Running' AND r.started_at < now() - interval '10 minutes' "
@@ -79,7 +80,7 @@ class Runs:
             async with asyncio.timeout(TIME_LIMIT):
                 out = await self._team.work(task, Job(workspace, user, correlation_id, log_step))
             status = "Done" if any(not r["failed"] for r in out["results"]) else "Failed"
-            await self._finish(run_id, status, out["answer"], out["note"], out["results"])
+            await self._finish(run_id, status, out["answer"], out["note"], out["results"], out["checked"])
         except asyncio.CancelledError:  # the service is stopping
             await self._finish(run_id, "Interrupted", None, "The service restarted before the team was done.", [])
             raise
@@ -93,14 +94,15 @@ class Runs:
                 log.warning("Run %s could not be closed", run_id)  # it shows as Interrupted after ten minutes
 
     async def _finish(
-        self, run_id: UUID, status: str, answer: str | None, note: str | None, results: list[dict]
+        self, run_id: UUID, status: str, answer: str | None, note: str | None, results: list[dict],
+        checked: str | None = None,
     ) -> None:
-        shown = [{k: v for k, v in r.items() if k != "forAi"} for r in results]
+        shown = [{k: v for k, v in r.items() if k not in INTERNAL} for r in results]
         async with self._db.connection() as conn:
             await conn.execute(
                 "UPDATE agents.runs SET status = %s, answer = %s, note = %s, results = %s, "
-                "finished_at = now() WHERE id = %s",
-                (status, answer, note, Jsonb(shown), run_id),
+                "checked = %s, finished_at = now() WHERE id = %s",
+                (status, answer, note, Jsonb(shown), checked, run_id),
             )
 
     async def close(self) -> None:
@@ -166,6 +168,7 @@ async def one(run_id: UUID, workspace: CurrentWorkspace, user: CurrentUser, requ
     return {
         "id": run["id"], "task": run["task"], "status": run["shown_status"], "startedBy": run["started_by_name"],
         "startedAt": run["started_at"], "finishedAt": run["finished_at"], "answer": run["answer"], "note": run["note"],
+        "checked": run["checked"],
         "results": run["results"], "costUsd": round(sum(s["cost"] for s in steps), 6),
         "steps": [
             {"at": s["at"], "agent": s["agent"], "action": s["action"], "detail": s["detail"],

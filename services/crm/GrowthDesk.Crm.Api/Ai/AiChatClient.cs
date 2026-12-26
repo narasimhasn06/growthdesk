@@ -14,6 +14,8 @@ namespace GrowthDesk.Crm.Api.Ai;
 /// (AI_PROVIDER, GEMINI_API_KEY / ANTHROPIC_API_KEY, AI_MODEL). With no provider or no key it reports itself
 /// as off through ChatClientMetadata (ProviderName empty) and every call throws InvalidOperationException.
 /// Day 15: every answer carries the tokens it used (ChatResponse.Usage), and each request logs them with an estimated cost.
+/// Day 27: ChatOptions.ModelId picks another model of the same provider for one call (the checker),
+/// and ChatOptions.Reasoning with a low effort keeps a Gemini model from thinking for half a minute first.
 public sealed class GrowthDeskChatClient(IHttpClientFactory http, IOptions<AiOptions> options, ILogger<GrowthDeskChatClient> log) : IChatClient
 {
     public const string HttpClientName = AiScoreExplainer.HttpClientName;
@@ -42,17 +44,25 @@ public sealed class GrowthDeskChatClient(IHttpClientFactory http, IOptions<AiOpt
         var turns = list.Where(m => m.Role != ChatRole.System).ToList();
         var json = options?.ResponseFormat is ChatResponseFormatJson;
         var maxTokens = options?.MaxOutputTokens ?? 800;
-        var temperature = options?.Temperature ?? 0.2f;
+        var temperature = options?.Temperature;   // left out of the request when the caller sets none
+        var model = options?.ModelId is { Length: > 0 } asked ? asked : Model;
+        var thinkLittle = options?.Reasoning?.Effort == ReasoningEffort.Low && TakesThinkingLevel(model);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
 
         var (text, usage) = provider == "Claude"
-            ? await ClaudeAsync(system, turns, maxTokens, temperature, cancellationToken)
-            : await GeminiAsync(system, turns, json, maxTokens, temperature, cancellationToken);
+            ? await ClaudeAsync(model, system, turns, maxTokens, temperature, cancellationToken)
+            : await GeminiAsync(model, system, turns, json, maxTokens, temperature, thinkLittle, cancellationToken);
         if (usage is not null)
-            log.LogInformation("AI request {Provider} {Model}: {In} tokens in, {Out} out, about ${Cost}", provider, Model,
-                usage.InputTokenCount ?? 0, usage.OutputTokenCount ?? 0,
-                AiCost.Usd(usage.InputTokenCount ?? 0, usage.OutputTokenCount ?? 0, provider, O).ToString("0.000000", System.Globalization.CultureInfo.InvariantCulture));
-        return new ChatResponse(new ChatMessage(ChatRole.Assistant, text ?? "")) { ModelId = Model, Usage = usage };
+            log.LogInformation("AI request {Provider} {Model}: {In} tokens in, {Out} out, {Ms} ms, about ${Cost}", provider, model,
+                usage.InputTokenCount ?? 0, usage.OutputTokenCount ?? 0, clock.ElapsedMilliseconds,
+                AiCost.Usd(usage.InputTokenCount ?? 0, usage.OutputTokenCount ?? 0, provider, O, model).ToString("0.000000", System.Globalization.CultureInfo.InvariantCulture));
+        return new ChatResponse(new ChatMessage(ChatRole.Assistant, text ?? "")) { ModelId = model, Usage = usage };
     }
+
+    /// Gemini 3 and later take a thinking level; earlier models answer 400 to it.
+    internal static bool TakesThinkingLevel(string model) =>
+        model.StartsWith("gemini-", StringComparison.OrdinalIgnoreCase)
+        && !model.StartsWith("gemini-1", StringComparison.OrdinalIgnoreCase) && !model.StartsWith("gemini-2", StringComparison.OrdinalIgnoreCase);
 
     /// No streaming is needed for short JSON answers: one update with the whole text.
     public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages,
@@ -73,18 +83,19 @@ public sealed class GrowthDeskChatClient(IHttpClientFactory http, IOptions<AiOpt
 
     // ---- providers ----
 
-    private async Task<(string? Text, UsageDetails? Usage)> GeminiAsync(string system, List<ChatMessage> turns, bool json, int maxTokens, float temperature,
-        CancellationToken ct)
+    private async Task<(string? Text, UsageDetails? Usage)> GeminiAsync(string model, string system, List<ChatMessage> turns, bool json, int maxTokens, float? temperature,
+        bool thinkLittle, CancellationToken ct)
     {
         using var req = new HttpRequestMessage(HttpMethod.Post,
-            $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(Model)}:generateContent");
+            $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model)}:generateContent");
         req.Headers.Add("x-goog-api-key", O.GeminiApiKey);
         // Room for the model's own thinking on top of the answer, so a long think never cuts the JSON short.
         var generationConfig = new Dictionary<string, object>
         {
             ["maxOutputTokens"] = Math.Max(maxTokens, 512) + 1024,
-            ["temperature"] = temperature,
         };
+        if (temperature is { } t0) generationConfig["temperature"] = t0;
+        if (thinkLittle) generationConfig["thinkingConfig"] = new { thinkingLevel = "LOW" };
         if (json) generationConfig["responseMimeType"] = "application/json";
         req.Content = JsonContent.Create(new
         {
@@ -98,7 +109,7 @@ public sealed class GrowthDeskChatClient(IHttpClientFactory http, IOptions<AiOpt
         });
         using var res = await http.CreateClient(HttpClientName).SendAsync(req, ct);
         var body = await res.Content.ReadAsStringAsync(ct);
-        if (!res.IsSuccessStatusCode) throw new HttpRequestException($"Gemini answered {(int)res.StatusCode}: {Short(body)}");
+        if (!res.IsSuccessStatusCode) throw new HttpRequestException($"Gemini answered {(int)res.StatusCode}: {Short(body)}", null, res.StatusCode);
         using var doc = JsonDocument.Parse(body);
         var usage = GeminiUsage(doc.RootElement);
         if (!doc.RootElement.TryGetProperty("candidates", out var candidates) || candidates.GetArrayLength() == 0) return (null, usage);
@@ -111,23 +122,24 @@ public sealed class GrowthDeskChatClient(IHttpClientFactory http, IOptions<AiOpt
         return (sb.ToString(), usage);
     }
 
-    private async Task<(string? Text, UsageDetails? Usage)> ClaudeAsync(string system, List<ChatMessage> turns, int maxTokens, float temperature,
+    private async Task<(string? Text, UsageDetails? Usage)> ClaudeAsync(string model, string system, List<ChatMessage> turns, int maxTokens, float? temperature,
         CancellationToken ct)
     {
         using var req = new HttpRequestMessage(HttpMethod.Post, "https://api.anthropic.com/v1/messages");
         req.Headers.Add("x-api-key", O.AnthropicApiKey);
         req.Headers.Add("anthropic-version", "2023-06-01");
-        req.Content = JsonContent.Create(new
+        var request = new Dictionary<string, object>
         {
-            model = Model,
-            max_tokens = maxTokens,
-            temperature,
-            system,
-            messages = turns.Select(t => new { role = t.Role == ChatRole.Assistant ? "assistant" : "user", content = t.Text }).ToArray(),
-        });
+            ["model"] = model,
+            ["max_tokens"] = maxTokens,
+            ["system"] = system,
+            ["messages"] = turns.Select(t => new { role = t.Role == ChatRole.Assistant ? "assistant" : "user", content = t.Text }).ToArray(),
+        };
+        if (temperature is { } t0) request["temperature"] = t0;
+        req.Content = JsonContent.Create(request);
         using var res = await http.CreateClient(HttpClientName).SendAsync(req, ct);
         var body = await res.Content.ReadAsStringAsync(ct);
-        if (!res.IsSuccessStatusCode) throw new HttpRequestException($"Claude answered {(int)res.StatusCode}: {Short(body)}");
+        if (!res.IsSuccessStatusCode) throw new HttpRequestException($"Claude answered {(int)res.StatusCode}: {Short(body)}", null, res.StatusCode);
         using var doc = JsonDocument.Parse(body);
         var usage = ClaudeUsage(doc.RootElement);
         if (!doc.RootElement.TryGetProperty("content", out var content)) return (null, usage);
@@ -160,23 +172,63 @@ public sealed class GrowthDeskChatClient(IHttpClientFactory http, IOptions<AiOpt
     private static string Short(string body) => body.Length <= 200 ? body : body[..200];
 }
 
-/// Day 15: what an AI answer cost, in US dollars, from its tokens. Prices per million tokens come from Ai:InputUsdPerMillion and
-/// Ai:OutputUsdPerMillion (AI_INPUT_USD_PER_MILLION / AI_OUTPUT_USD_PER_MILLION); left at 0 they default to the provider's
-/// list price for the default model (Gemini Flash-Lite class, Claude Haiku class). An estimate for the dashboard, not a bill.
+/// Day 27: tries a busy model again, as the Python agents do. 503 and 529 (Claude's "overloaded") pass within seconds;
+/// a 429 is our own quota, so asking again wouldn't help. It sits on the "ai" HttpClient, so every AI call has it.
+public sealed class BusyRetryHandler : DelegatingHandler
+{
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(15);   // someone may be waiting for the answer
+    private readonly TimeSpan[] waits;
+    private readonly ILogger? log;
+
+    public BusyRetryHandler(ILogger<BusyRetryHandler> log) : this([TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(3)]) => this.log = log;
+    internal BusyRetryHandler(TimeSpan[] waits) => this.waits = waits;
+
+    public static bool IsBusy(System.Net.HttpStatusCode status) => (int)status is 503 or 529;
+
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        var started = System.Diagnostics.Stopwatch.StartNew();
+        foreach (var wait in waits)
+        {
+            var response = await base.SendAsync(request, ct);
+            if (!IsBusy(response.StatusCode) || started.Elapsed > Patience) return response;
+            log?.LogInformation("{Host} is busy ({Status}), trying again in {Seconds} s", request.RequestUri?.Host, (int)response.StatusCode, wait.TotalSeconds);
+            response.Dispose();
+            await Task.Delay(wait, ct);
+        }
+        return await base.SendAsync(request, ct);
+    }
+}
+
+/// Day 15: what an AI answer cost, in US dollars, from its tokens. Day 27: the list prices are per model, because the checker
+/// is a dearer one. Ai:InputUsdPerMillion and Ai:OutputUsdPerMillion (AI_INPUT_USD_PER_MILLION / AI_OUTPUT_USD_PER_MILLION)
+/// replace the price of the main model only. An estimate for the dashboard, not a bill.
 public static class AiCost
 {
-    public const decimal GeminiInput = 0.10m, GeminiOutput = 0.40m, ClaudeInput = 1.00m, ClaudeOutput = 5.00m;
-
-    public static (decimal Input, decimal Output) Prices(string provider, AiOptions o)
+    // US dollars per million tokens, from the providers' price pages on 26 Dec 2026. gemini-3.6-flash is at its price from
+    // 1 Jan 2027 (half of it until then).
+    private static readonly Dictionary<string, (decimal Input, decimal Output)> List = new(StringComparer.OrdinalIgnoreCase)
     {
-        var claude = provider.Equals("Claude", StringComparison.OrdinalIgnoreCase);
-        return (o.InputUsdPerMillion > 0 ? o.InputUsdPerMillion : claude ? ClaudeInput : GeminiInput,
-                o.OutputUsdPerMillion > 0 ? o.OutputUsdPerMillion : claude ? ClaudeOutput : GeminiOutput);
+        [AiOptions.GeminiDefault] = (0.30m, 2.50m),
+        [AiOptions.GeminiChecker] = (0.25m, 1.50m),
+        ["gemini-3.6-flash"] = (1.50m, 7.50m),
+        [AiOptions.ClaudeDefault] = (0.10m, 0.50m),
+        [AiOptions.ClaudeChecker] = (2.00m, 10.00m),
+    };
+
+    public static (decimal Input, decimal Output) Prices(string provider, AiOptions o, string? model = null)
+    {
+        var fallback = provider.Equals("Claude", StringComparison.OrdinalIgnoreCase) ? AiOptions.ClaudeDefault : AiOptions.GeminiDefault;
+        var main = o.Model.Length > 0 ? o.Model : fallback;
+        model ??= main;
+        var list = List.TryGetValue(model, out var known) ? known : List[fallback];   // a model we have no price for
+        if (!model.Equals(main, StringComparison.OrdinalIgnoreCase)) return list;
+        return (o.InputUsdPerMillion > 0 ? o.InputUsdPerMillion : list.Input, o.OutputUsdPerMillion > 0 ? o.OutputUsdPerMillion : list.Output);
     }
 
-    public static decimal Usd(long inputTokens, long outputTokens, string provider, AiOptions o)
+    public static decimal Usd(long inputTokens, long outputTokens, string provider, AiOptions o, string? model = null)
     {
-        var (pin, pout) = Prices(provider, o);
+        var (pin, pout) = Prices(provider, o, model);
         return Math.Round((inputTokens * pin + outputTokens * pout) / 1_000_000m, 6);
     }
 }

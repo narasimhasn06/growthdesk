@@ -69,6 +69,17 @@ def test_names_go_out_as_whole_words_and_come_back_by_number():
     )
 
 
+@pytest.mark.parametrize(("text", "shown"), [
+    ("Customer 1, 2, and 3 follow", "Ann, Bo, and Cy follow"),
+    ("Customers 2 and 3 wait", "Bo and Cy wait"),
+    ("Customer 1 and Customer 2", "Ann and Bo"),
+    ("Customer 1 and 3 leads", "Ann and 3 leads"),
+    ("After Customer 1, 12 leads came", "After Ann, 12 leads came"),
+])
+def test_a_list_of_customers_gets_every_name(text, shown):
+    assert with_names(text, ["Ann", "Bo", "Cy"]) == shown
+
+
 @pytest.mark.parametrize(("seconds", "text"), [
     (20, "less than a minute"), (3000, "50 min"), (7200, "2 h"), (200_000, "2 days"),
 ])
@@ -149,15 +160,17 @@ def test_the_manager_hands_out_work_and_answers_from_the_results(kb, outside):
         ("manager", "Asked the AI"), ("manager", "Decided"), ("triage", "Read"), ("triage", "Asked the AI"),
         ("manager", "Asked the AI"), ("manager", "Decided"), ("reporting", "Read"), ("reporting", "Asked the AI"),
         ("manager", "Asked the AI"), ("manager", "Decided"), ("manager", "Asked the AI"), ("manager", "Finished"),
+        ("checker", "Asked the AI"), ("checker", "Passed"),
     ]
-    assert body["costUsd"] == pytest.approx(6 * 0.00014)
+    assert body["checked"] == "Passed"
+    assert body["costUsd"] == pytest.approx(6 * 0.00055 + 0.0004)  # the checker's model has its own price
     inbox, week = body["results"]
     assert inbox["items"][0] | {"conversationId": ""} == {
         "conversationId": "", "name": "Priya Shah", "channel": "Email", "next": "Ring them today.",
         "why": "waiting 3 h, needs a person: a complaint",
     }
     assert week["facts"][1]["value"].startswith("12")
-    assert "forAi" not in inbox
+    assert not {"forAi", "check"} & set(inbox)
     sent = b" ".join(r.content for r in outside.requests if "generativelanguage" in r.url.host)
     assert b"Priya" not in sent
     assert b"boss@" not in sent
@@ -208,6 +221,7 @@ def test_without_ai_the_rules_do_the_work(make_client, database, outside):
     assert body["status"] == "Done"
     assert [r["agent"] for r in body["results"]] == ["triage", "reporting"]
     assert "AI is off" in body["note"]
+    assert body["checked"] is None
     assert body["results"][0]["text"] == "1 waiting. This is the order to answer them in:"
     assert body["results"][0]["items"][0]["why"] == "waiting 2 h"
     assert body["costUsd"] == 0

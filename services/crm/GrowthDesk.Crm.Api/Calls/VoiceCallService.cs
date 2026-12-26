@@ -1,4 +1,5 @@
 using System.Threading.Channels;
+using GrowthDesk.Crm.Api.Ai;
 using GrowthDesk.Crm.Api.Bookings;
 using GrowthDesk.Crm.Api.Consent;
 using GrowthDesk.Crm.Api.Data;
@@ -54,7 +55,7 @@ public sealed record PostCallResult(string Outcome, string Reason, Guid? CallId 
 /// booking already filed, or a new one), with the caller matched by number (or made a contact) and the transcript;
 /// AnalyseAsync then writes the summary and action items (CallAnalyzer) and, when the caller is waiting for the team,
 /// a follow-up draft in the AI approval queue: by email when they have an email the send check allows, else by SMS.
-public sealed class VoiceCallService(CrmDb db, CallAnalyzer analyzer, InboxService inbox, ConsentService consent,
+public sealed class VoiceCallService(CrmDb db, CallAnalyzer analyzer, DraftChecker checker, InboxService inbox, ConsentService consent,
     CallAiQueue queue, TimeProvider clock, ILogger<VoiceCallService> log)
 {
     public async Task<PostCallResult> FileAsync(Workspace ws, PostCall pc, CancellationToken ct)
@@ -151,8 +152,9 @@ public sealed class VoiceCallService(CrmDb db, CallAnalyzer analyzer, InboxServi
                 var draft = new ReplyDraft
                 {
                     ConversationId = conversation.Id, ContactId = contact.Id, CallId = call.Id, Channel = ch, Body = body, Subject = subject,
-                    Model = a.By == "ai" ? InboxText.Cut(analyzer.Model, 80) : "Rules (call follow-up)", CreatedAt = now,
+                    Model = a.By == "ai" ? InboxText.Cut(analyzer.Model, 80) : RulesModel, CreatedAt = now,
                 };
+                if (a.By == "ai" && checker.Enabled) draft = await CheckedAsync(ws, call, draft, facts, now, ct);
                 db.ReplyDrafts.Add(draft);
                 call.DraftId = draft.Id;
             }
@@ -161,6 +163,41 @@ public sealed class VoiceCallService(CrmDb db, CallAnalyzer analyzer, InboxServi
         log.LogInformation("Call {Call} analysed by {By}: follow-up {FollowUp}, draft {Draft}, AI tokens {In}/{Out}, about ${Cost}{Note}", call.Id, a.By,
             call.FollowUp, call.DraftId?.ToString() ?? "none", a.InputTokens, a.OutputTokens, a.CostUsd ?? 0m, a.Note is null ? "" : $" ({a.Note})");
     }
+
+    /// Day 27: the second model compares the follow-up and the summary with the transcript. A follow-up with a mistake is kept
+    /// as HeldBack, and the rules' plain wording waits for approval in its place; a wrong summary becomes the rules' one.
+    private async Task<ReplyDraft> CheckedAsync(Workspace ws, CallLog call, ReplyDraft draft, CallFacts facts, DateTime now, CancellationToken ct)
+    {
+        var known = facts.Booked ? $"GrowthDesk's diary: a valuation is booked for {facts.BookedWhen}."
+            : facts.Cancelled ? "GrowthDesk's diary: the caller's booking was cancelled during this call." : "GrowthDesk's diary: nothing was booked.";
+        var transcript = facts.Transcript.Length > 6000 ? facts.Transcript[..6000] + "… (cut short)" : facts.Transcript;
+        var check = await checker.CheckAsync(ws.Name, ws.Industry, ws.AiTone, $"{known}\nThe call:\n{transcript}",
+            [new("reply", $"{draft.Subject}\n{draft.Body}".Trim()), new("summary", call.Summary ?? "")], facts.Names, ct);
+        draft.CheckedBy = check.By.Length > 0 ? check.By : null;
+        var rules = CallAnalyzer.Rules(facts);
+        if (check.For("summary") is not null) call.Summary = rules.Summary;
+        // Callers say "half past ten" and the message says 10:30, so without the checker a new figure is no proof of a mistake here
+        if (!check.Done || check.For("reply") is not { } wrong)
+        {
+            draft.Check = check.Done ? DraftCheck.Passed : DraftCheck.Unchecked;
+            draft.CheckNote = check.Note is null ? null : InboxText.Cut(check.Note, 200);
+            return draft;
+        }
+        draft.Status = DraftStatus.HeldBack;
+        draft.ReviewedBy = DraftChecker.Reviewer;
+        draft.ReviewedAt = now;
+        draft.Note = InboxText.Cut(wrong.Why, 200);
+        db.ReplyDrafts.Add(draft);
+        return new ReplyDraft
+        {
+            ConversationId = draft.ConversationId, ContactId = draft.ContactId, CallId = call.Id, Channel = draft.Channel,
+            Body = draft.Channel == MessageChannel.Email ? rules.EmailBody : rules.SmsBody,
+            Subject = draft.Channel == MessageChannel.Email ? rules.Subject : null,
+            Model = RulesModel, CreatedAt = now, CheckNote = InboxText.Cut($"The AI's version was held back: {wrong.Why}", 200),
+        };
+    }
+
+    private const string RulesModel = "Rules (call follow-up)";
 
     /// Email when they have an address the send check doesn't block (consent on record); otherwise SMS, which the call's
     /// 24-hour reply window allows. Null when neither can reach them.

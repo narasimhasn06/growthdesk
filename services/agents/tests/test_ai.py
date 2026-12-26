@@ -11,7 +11,7 @@ def test_a_manager_gets_an_answer_with_tokens_and_cost(client, outside):
     body = client.post(TEST, headers=headers()).json()
     assert body["text"] == "They could sort enquiries."  # the model's thinking is left out
     assert (body["inputTokens"], body["outputTokens"]) == (1000, 100)  # thinking counts as output
-    assert body["costUsd"] == 0.00014  # 1000 x $0.10 + 100 x $0.40, per million
+    assert body["costUsd"] == 0.00055  # 1000 x $0.30 + 100 x $2.50, per million
     sent = outside.requests[-1]
     assert sent.headers["x-goog-api-key"] == "g-test"
     assert "Authorization" not in sent.headers  # the user's token never goes to the provider
@@ -28,7 +28,7 @@ def test_claude_by_config(make_client, outside):
     client = make_client(ai_provider="claude", anthropic_api_key="a-test")
     body = client.post(TEST, headers=headers()).json()
     assert body["text"] == "They could book viewings."
-    assert body["costUsd"] == 0.0015
+    assert body["costUsd"] == 0.00015  # 1000 x $0.10 + 100 x $0.50, per million
     assert json.loads(outside.requests[-1].content)["model"] == "claude-haiku-5-5"
 
 

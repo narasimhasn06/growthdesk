@@ -2,7 +2,7 @@
 
 Day 24: the service itself. The gateway lets a signed-in user through, this service checks the same token again, asks
 the CRM whether the user belongs to the workspace, and can make one AI call. Day 25 adds the knowledge base
-(documents.py), Day 26 the agent team (runs.py and team.py).
+(documents.py), Day 26 the agent team (runs.py and team.py), Day 27 the second model that checks it (checker.py).
 """
 
 import logging
@@ -110,7 +110,9 @@ def create_app(settings: Settings | None = None, http: httpx.AsyncClient | None 
             "canManage": workspace.can_manage,
             "knowledge": db.configured,
             "python": platform.python_version(),
-            "ai": {"on": bool(llm.provider), "provider": llm.provider, "model": llm.model},
+            "ai": {
+                "on": bool(llm.provider), "provider": llm.provider, "model": llm.model, "checker": llm.checker_model,
+            },
         }
 
     @app.post("/api/agents/w/{ws}/test")

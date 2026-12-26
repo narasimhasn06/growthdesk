@@ -10,6 +10,11 @@ public sealed class ScriptedChatClient(string provider = "Scripted", Func<string
 {
     public ConcurrentQueue<string> Prompts { get; } = new();
 
+    /// Day 27: the model each prompt asked for; "" is the main one. The checker asks for another.
+    public ConcurrentQueue<string> Models { get; } = new();
+    public static bool IsCheck(string prompt) => prompt.StartsWith("<proof>", StringComparison.Ordinal);
+    public const string NothingWrong = """{"problems":[]}""";
+
     public const string Booking = """
         {"category":"Booking","urgency":"Normal","mood":"Positive","needsHuman":false,"humanReason":null,
          "summary":"The customer wants a valuation on Saturday.",
@@ -28,7 +33,8 @@ public sealed class ScriptedChatClient(string provider = "Scripted", Func<string
         """;
 
     public static string Default(string prompt) =>
-        prompt.Contains("furious", StringComparison.OrdinalIgnoreCase) ? Angry
+        IsCheck(prompt) ? NothingWrong
+        : prompt.Contains("furious", StringComparison.OrdinalIgnoreCase) ? Angry
         : prompt.Contains("send me the link", StringComparison.OrdinalIgnoreCase) ? WithLink
         : Booking;
 
@@ -37,6 +43,7 @@ public sealed class ScriptedChatClient(string provider = "Scripted", Func<string
     {
         var user = string.Join("\n", messages.Where(m => m.Role == ChatRole.User).Select(m => m.Text));
         Prompts.Enqueue(user);
+        Models.Enqueue(options?.ModelId ?? "");
         var text = (answer ?? Default)(user);
         if (text == "throw") throw new HttpRequestException("Scripted failure");
         return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, text)));

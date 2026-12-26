@@ -1,14 +1,15 @@
 """The agent team: a manager that hands a task to three specialists, as a LangGraph graph.
 
         START -> manager -> triage ----+
-                   ^  |---> research --+--> back to the manager, until it says "finish" -> writer -> END
-                   |  +---> reporting -+
-                   +-------------------+
+                   ^  |---> research --+--> back to the manager, until it says "finish" -> writer
+                   |  +---> reporting -+                                             |
+                   +-------------------+                              checker <------+   (Day 27)
 
 - LangGraph runs the boxes ("nodes") and carries the shared state between them. Each node is an ordinary async method.
   The manager returns a `Command`: "go to this node next, and add this to the state".
 - The agents can only read. The CRM client has no way to write, so the worst a trick inside a customer's message can do
   is to spoil a sentence. Acting on what they find comes on Day 28, with permission levels.
+- The checker, a second model, compares every text with the facts before it is shown (checker.py).
 - Everything an agent does is written to agents.run_steps at that moment, so a run that breaks still has its story.
 - When the AI is off or doesn't answer, rules choose the agents and the facts are shown without prose.
 """
@@ -28,6 +29,7 @@ from langgraph.runtime import Runtime
 from langgraph.types import Command
 
 from .auth import User
+from .checker import Checker, Mistake
 from .crm import CrmClient, Workspace
 from .errors import Problem
 from .knowledge import Knowledge, figures, mask
@@ -59,6 +61,8 @@ class State(TypedDict):
     results: Annotated[list[dict], operator.add]
     answer: str | None
     note: str | None
+    mistakes: dict[str, Mistake]  # what the checker found, by the part's id
+    checked: str | None  # Passed, Corrected or Unchecked; None when there was nothing to check
 
 
 @dataclass
@@ -81,24 +85,28 @@ class Team:
         self._crm = crm
         self._knowledge = knowledge
         self._llm = llm
+        self._second = Checker(llm)
         graph = StateGraph(State, context_schema=Job)
         graph.add_node("manager", self._manager)
         graph.add_node("triage", self._triage)
         graph.add_node("research", self._research)
         graph.add_node("reporting", self._reporting)
         graph.add_node("writer", self._writer)
+        graph.add_node("checker", self._checker)
         graph.add_edge(START, "manager")
         for name in SPECIALISTS:
             graph.add_edge(name, "manager")
-        graph.add_edge("writer", END)
+        graph.add_edge("writer", "checker")
+        graph.add_edge("checker", END)
         self._graph = graph.compile()
 
     async def work(self, task: str, job: Job) -> dict:
-        """Runs a task to its end. Returns {"answer", "note", "results"}."""
-        start = {"task": mask(task), "instruction": "", "done": [], "results": [], "answer": None, "note": None}
+        """Runs a task to its end. Returns {"answer", "note", "results", "checked"}."""
+        start = {"task": mask(task), "instruction": "", "done": [], "results": [], "answer": None, "note": None,
+                 "mistakes": {}, "checked": None}
         # The limit is LangGraph's own brake, above what MAX_HANDOFFS allows (a manager and a specialist each time)
-        state = await self._graph.ainvoke(start, context=job, config={"recursion_limit": 2 * MAX_HANDOFFS + 5})
-        return {"answer": state["answer"], "note": state["note"], "results": state["results"]}
+        state = await self._graph.ainvoke(start, context=job, config={"recursion_limit": 2 * MAX_HANDOFFS + 6})
+        return corrected(state, job.names) | {"checked": state["checked"]}
 
     # ---- the manager ----
 
@@ -169,7 +177,15 @@ class Team:
              "next": with_names(step, job.names)}
             for w, step in zip(waiting, steps, strict=True)
         ]
-        return _result("triage", state, text, job.names, for_ai=f"{text}\n{order}", note=note, items=items)
+        check = {"proof": "\n".join(w.proof for w in waiting), "parts": {}, "plain": {}}
+        for n, w in enumerate(waiting, 1):
+            if w.reason:
+                check["parts"][f"why.{n}"], check["plain"][f"why.{n}"] = w.reason, w.plain_why
+            if steps[n - 1] != w.next:
+                check["parts"][f"next.{n}"], check["plain"][f"next.{n}"] = steps[n - 1], w.next
+        if self._llm.provider and not note:
+            check["parts"]["text"] = text
+        return _result("triage", state, text, job.names, for_ai=f"{text}\n{order}", note=note, items=items, check=check)
 
     async def _research(self, state: State, runtime: Runtime[Job]) -> dict:
         job, started = runtime.context, time.monotonic()
@@ -187,7 +203,9 @@ class Team:
         passages = " ".join(f"{s['title']}: {s['text']}" for s in found["sources"][:2])
         text = found["answer"] or passages or found["note"] or "The documents don't answer this."
         note = found["note"] if found["sources"] else None
-        return _result("research", state, text, note=note, sources=found["sources"])
+        check = {"proof": "\n".join(f"{s['title']} > {s['heading']}: {s['text']}" for s in found["sources"]),
+                 "parts": {"text": text} if found["answer"] else {}, "plain": {}}
+        return _result("research", state, text, note=note, sources=found["sources"], check=check)
 
     async def _reporting(self, state: State, runtime: Runtime[Job]) -> dict:
         job, days = runtime.context, period(state["task"])
@@ -207,7 +225,8 @@ class Team:
             except (Problem, HeldBack) as e:
                 note = await self._without_words(job, "reporting", e)
         # The manager gets the numbers too: the text needn't repeat them all, and its own answer is checked against them
-        return _result("reporting", state, text, for_ai=f"{text}\n{given}", note=note, facts=facts)
+        check = {"proof": given, "parts": {"text": text} if self._llm.provider and not note else {}, "plain": {}}
+        return _result("reporting", state, text, for_ai=f"{text}\n{given}", note=note, facts=facts, check=check)
 
     # ---- the last word ----
 
@@ -231,7 +250,33 @@ class Team:
         except (Problem, HeldBack) as e:
             return {"note": await self._without_words(job, "manager", e)}
         await job.log_step("manager", "Finished", f"Answer written from {len(good)} results.")
-        return {"answer": with_names(text, job.names)}
+        return {"answer": text}
+
+    async def _checker(self, state: State, runtime: Runtime[Job]) -> dict:
+        """Nothing the AI wrote is shown before the second model has compared it with the facts."""
+        job, results = runtime.context, state["results"]
+        parts = {f"{i}.{key}": text for i, r in enumerate(results, 1) for key, text in r["check"]["parts"].items()}
+        if state["answer"] and sum(not r["failed"] for r in results) > 1:  # with one result, its text is the answer
+            parts["answer"] = state["answer"]
+        if not parts or not self._second.on:
+            return {}
+        proof = "\n\n".join(f"[{r['agent']}]\n{r['check']['proof'] or r['forAi']}" for r in results)
+
+        async def used(reply, model: str) -> None:
+            count = f"{len(parts)} text{'s' if len(parts) > 1 else ''}"
+            await job.log_step("checker", "Asked the AI", f"Compared {count} with the facts ({model})",
+                               reply.input_tokens, reply.output_tokens, reply.cost_usd, reply.ms)
+
+        verdict = await self._second.check(job.workspace, f"{proof}\n\n[Task]\n{state['task']}", parts, used)
+        if not verdict.done:
+            await job.log_step("checker", "Failed", f"{verdict.why_not} The texts are shown unchecked.")
+            return {"checked": "Unchecked"}
+        for name, mistake in verdict.mistakes.items():
+            text = with_names(f"{_place(name, results)}: \u201c{mistake.quote}\u201d {mistake.why}", job.names)
+            await job.log_step("checker", "Held back", text)
+        if not verdict.mistakes:
+            await job.log_step("checker", "Passed", "Nothing wrong found.")
+        return {"mistakes": verdict.mistakes, "checked": "Corrected" if verdict.mistakes else "Passed"}
 
     # ---- what they share ----
 
@@ -261,10 +306,47 @@ class Team:
 
 
 def _result(agent: str, state: State, text: str, names: list[str] | None = None, for_ai: str = "", **extra) -> dict:
-    """`forAi` is what the manager's model may read; `text` is the same with the customers' names put back."""
-    base = {"agent": agent, "instruction": state["instruction"], "note": None, "failed": False}
+    """`forAi` is what the manager's model may read; `text` is the same with the customers' names put back.
+    `check` is for the checker: the proof, the AI's texts, and the rule's own words where there are any."""
+    base = {"agent": agent, "instruction": state["instruction"], "note": None, "failed": False,
+            "check": {"proof": "", "parts": {}, "plain": {}}}
     words = {"forAi": for_ai or text, "text": with_names(text, names or [])}
     return {"done": [agent], "results": [base | words | extra]}
+
+
+def corrected(state: State, names: list[str]) -> dict:
+    """The results as they are shown: a text with a mistake gives way to the facts it was made from."""
+    answer, note, mistakes = state["answer"], state["note"], state["mistakes"]
+    results = [r | {"items": [dict(x) for x in r["items"]]} if "items" in r else dict(r) for r in state["results"]]
+    for name, mistake in mistakes.items():
+        why = with_names(mistake.why, names)
+        if name == "answer":
+            answer, note = None, f"The checker held the answer back: {why} Here is what each agent found."
+            continue
+        i, _, key = name.partition(".")
+        r = results[int(i) - 1]
+        if key == "text":
+            r["text"] = ""
+            r["note"] = f"The checker held this text back: {why} Here are the facts."
+            if sum(not x["failed"] for x in results) == 1:
+                answer, note = None, r["note"]
+            elif answer:  # it was written from this text, so the same mistake may stand in it, also when not reported
+                answer, note = None, f"The checker held a text back that the answer was made from: {why} " \
+                                     "Here is what each agent found."
+        else:
+            what, _, n = key.partition(".")
+            r["items"][int(n) - 1][what] = r["check"]["plain"][key]
+    return {"answer": answer and with_names(answer, names), "note": note, "results": results}
+
+
+def _place(name: str, results: list[dict]) -> str:
+    """Where a part stands, in words for the log."""
+    if name == "answer":
+        return "The answer"
+    i, _, key = name.partition(".")
+    what, _, n = key.partition(".")
+    agent = results[int(i) - 1]["agent"].capitalize()
+    return {"text": f"{agent}'s text", "next": f"Next step for Customer {n}", "why": f"Label of Customer {n}"}[what]
 
 
 def _ms(started: float) -> int:
@@ -301,7 +383,8 @@ def triage_prompt(workspace: Workspace) -> str:
         f"You sort the inbox of {workspace.name} ({workspace.industry}) for its staff. The customers below are "
         f"already in the order they should be answered. {DATA_RULE}\n"
         "For each, give the next step for the staff in at most 15 words. Then sum up in two or three sentences who "
-        "comes first and why. Call them Customer 1, Customer 2 and so on. Use no other numbers than the ones "
+        "comes first and why. Call them Customer 1, Customer 2 and so on, with the word Customer "
+        "before every number. Use no other numbers than the ones "
         "given. You can't see whether a phone number is on file, so say reply or contact, "
         "never call. Promise nothing and answer no customer yourself.\n"
         'Reply with JSON only: {"summary": "...", "steps": [{"customer": 1, "next": "..."}]}.'
@@ -312,10 +395,10 @@ def report_prompt(workspace: Workspace) -> str:
     return (
         f"You write a short report for the owner of {workspace.name} ({workspace.industry}) from the numbers given. "
         f"{DATA_RULE}\nTwo to four plain sentences. The owner sees the full table below your text, so don't read it "
-        "out: pick the two or three numbers that matter most and end with one thing to look at. Leave out numbers that "
-        "are 0, unless that is the news; if nearly all are 0, say it was a quiet period. Copy each number you use "
-        "exactly as written, in digits. Never add up, round, compare in percent or guess a cause. No headings, "
-        "lists or links."
+        "out: pick the two or three numbers that matter most and end with one thing to look at. Name no other "
+        "period or date than the one given. Leave out numbers that are 0, unless that is the news; if nearly all "
+        "are 0, say it was a quiet period. Copy each number you use exactly as written, in digits. Never add up, "
+        "round, compare in percent or guess a cause. No headings, lists or links."
     )
 
 
@@ -324,8 +407,10 @@ def writer_prompt(workspace: Workspace) -> str:
         f"You manage a team of agents for {workspace.name} ({workspace.industry}). Answer the task from their results "
         f"only. {DATA_RULE}\nAt most 80 words, plain sentences, in the language of the task. The full results stand "
         "below your answer: give the point of each, don't repeat them word for word. Copy numbers exactly as written, "
-        "in digits; never calculate. Keep names like Customer 1 as they are. If a part of the task has no result, say "
-        "so. Nothing has been sent or changed: never say that it has. No headings or links."
+        "in digits; never calculate. Keep names like Customer 1 as they are, with the word "
+        "Customer before every number. A waiting time stands right after its customer; never write respectively. If a "
+        "part of the task has no result, say so. Nothing has been sent or changed: never say that it has. No headings "
+        "or links."
     )
 
 

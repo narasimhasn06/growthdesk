@@ -5,7 +5,7 @@ import type { SendVerdict } from './crm'
 
 export type AiCategory = 'Sales' | 'Booking' | 'Question' | 'Support' | 'Billing' | 'Complaint' | 'Feedback' | 'OptOut' | 'Spam' | 'Other'
 export type AiMood = 'Positive' | 'Neutral' | 'Negative' | 'Angry'
-export type DraftStatus = 'Pending' | 'Approved' | 'Edited' | 'Rejected' | 'Superseded'
+export type DraftStatus = 'Pending' | 'Approved' | 'Edited' | 'Rejected' | 'Superseded' | 'HeldBack'
 
 export const categoryLabel: Record<AiCategory, string> = {
   Sales: 'Sales', Booking: 'Booking', Question: 'Question', Support: 'Support', Billing: 'Billing',
@@ -13,13 +13,15 @@ export const categoryLabel: Record<AiCategory, string> = {
 }
 export const moodTone: Record<AiMood, Tone> = { Positive: 'ok', Neutral: 'neutral', Negative: 'warn', Angry: 'bad' }
 export const draftTone: Record<DraftStatus, Tone> = {
-  Pending: 'info', Approved: 'ok', Edited: 'ok', Rejected: 'neutral', Superseded: 'neutral',
+  Pending: 'info', Approved: 'ok', Edited: 'ok', Rejected: 'neutral', Superseded: 'neutral', HeldBack: 'warn',
 }
+export const draftStatusLabel = (s: DraftStatus) => (s === 'HeldBack' ? 'Held back' : s)
 
 export type Draft = {
   id: string; conversationId: string; forMessageId: string | null; channel: MessageChannel; body: string; status: DraftStatus
   model: string; createdAt: string; reviewedBy: string | null; reviewedAt: string | null; note: string | null
   callId?: string | null; subject?: string | null   // Day 14: a follow-up after a voice call
+  check?: 'Passed' | 'Unchecked' | null; checkedBy?: string | null; checkNote?: string | null   // Day 27: the second model
 }
 export type ConversationAi = {
   enabled: boolean; provider: string; summary: string | null; summaryAt: string | null
@@ -40,6 +42,7 @@ export type BotSettings = {
 export type AiStatus = {
   enabled: boolean; provider: string; model: string; suggestReplies: boolean; tone: string
   callsLastHour: number; maxCallsPerHour: number; pending: number; needsHuman: number; oldestPendingAt: string | null
+  checker: string   // Day 27: the model that checks drafts; empty when it is off
 }
 export type EvalRow = {
   id: string; text: string; expected: string; got: string

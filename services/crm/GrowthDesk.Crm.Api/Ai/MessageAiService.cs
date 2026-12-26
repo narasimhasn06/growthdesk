@@ -48,9 +48,9 @@ public sealed class MessageAiWorker(IServiceScopeFactory scopes, MessageAiQueue 
 }
 
 /// Labels a customer message, keeps the thread's summary up to date and puts a suggested reply in the approval queue.
-/// The caller (MessageAiWorker, the start-up step) sets the workspace first.
-public sealed class MessageAiService(CrmDb db, WorkspaceAccess access, MessageAnalyzer analyzer, TimeProvider clock,
-    ILogger<MessageAiService> log)
+/// Day 27: the checker looks at the suggestion first. The caller (MessageAiWorker, the start-up step) sets the workspace first.
+public sealed class MessageAiService(CrmDb db, WorkspaceAccess access, MessageAnalyzer analyzer, DraftChecker checker,
+    TimeProvider clock, ILogger<MessageAiService> log)
 {
     public const int MaxRequeue = 50;
 
@@ -81,6 +81,9 @@ public sealed class MessageAiService(CrmDb db, WorkspaceAccess access, MessageAn
 
         var input = new AnalysisInput(ws.Name, ws.Industry, ws.AiTone, message.Channel, lines, Names(contact), wantReply);
         var result = await analyzer.AnalyzeAsync(input, ct);
+        ReplyDraft? draft = null;
+        var summaryDropped = false;
+        if (isLatest) (result, draft, summaryDropped) = await CheckAsync(input, result, ct);
         var now = clock.GetUtcNow().UtcDateTime;
 
         message.AiCategory = result.Category;
@@ -105,26 +108,73 @@ public sealed class MessageAiService(CrmDb db, WorkspaceAccess access, MessageAn
                 conversation.Summary = result.Summary;
                 conversation.SummaryAt = now;
             }
-            if (result.Reply is not null && wantReply)
+            else if (summaryDropped)
             {
-                await SupersedeAsync(conversation.Id, "Replaced by a newer suggestion.", ct);
-                db.ReplyDrafts.Add(new ReplyDraft
-                {
-                    ConversationId = conversation.Id, ContactId = contact.Id, ForMessageId = message.Id, Channel = message.Channel,
-                    Body = result.Reply, CreatedAt = now, Model = Cut($"{analyzer.Provider} {analyzer.Model}".Trim(), 80),
-                });
+                conversation.Summary = null;   // an older summary may hold the same mistake
+                conversation.SummaryAt = null;
             }
+            if (draft is { Status: DraftStatus.Pending })
+                await SupersedeAsync(conversation.Id, "Replaced by a newer suggestion.", ct);
             else if (result.NeedsHuman)
-            {
                 await SupersedeAsync(conversation.Id, "The AI now says a person should answer.", ct);
+            if (draft is not null)
+            {
+                draft.ConversationId = conversation.Id;
+                draft.ContactId = contact.Id;
+                draft.ForMessageId = message.Id;
+                draft.Channel = message.Channel;
+                draft.CreatedAt = now;
+                draft.Model = Cut($"{analyzer.Provider} {analyzer.Model}".Trim(), 80);
+                if (draft.Status == DraftStatus.HeldBack) draft.ReviewedAt = now;
+                db.ReplyDrafts.Add(draft);
             }
         }
         await db.SaveChangesAsync(ct);
         log.LogInformation("AI {By} labels for message {Message} in {Workspace}: {Category}, {Urgency}, {Mood}{Human}{Draft}",
             result.By, message.Id, ws.Slug, result.Category, result.Urgency, result.Mood,
-            result.NeedsHuman ? ", needs a person" : "", result.Reply is not null && wantReply ? ", draft queued" : "");
+            result.NeedsHuman ? ", needs a person" : "", draft is null ? "" : draft.Status == DraftStatus.HeldBack ? ", draft held back" : $", draft queued ({draft.Check?.ToString() ?? "no check"})");
         return result;
     }
+
+    /// Day 27: the second model compares the suggested reply, and the reason a person is needed, with the conversation. A
+    /// message with neither is not sent to it: nothing of the AI's would be read as a fact or go to a customer.
+    private async Task<(MessageAnalysis Result, ReplyDraft? Draft, bool SummaryDropped)> CheckAsync(AnalysisInput input, MessageAnalysis result,
+        CancellationToken ct)
+    {
+        var draft = result.Reply is null || !input.WantReply ? null : new ReplyDraft { Body = result.Reply };
+        var last = input.Thread.LastOrDefault(l => l.Direction == MessageDirection.In);
+        var byRule = HumanReview.Reason(result.Category, result.Mood, $"{last?.Subject} {last?.Body}");
+        var aiReason = result.NeedsHuman && result.HumanReason is { } r && r != byRule && !r.StartsWith(HeldBack, StringComparison.Ordinal);
+        if (result.By != MessageAnalyzer.ByAi || !checker.Enabled || (draft is null && !aiReason)) return (result, draft, false);
+
+        var parts = new List<CheckPart>();
+        if (draft is not null) parts.Add(new("reply", draft.Body));
+        if (aiReason) parts.Add(new("reason", result.HumanReason!));
+        if (result.Summary is not null) parts.Add(new("summary", result.Summary));
+        var check = await checker.CheckAsync(input.Business, input.Industry, input.Tone, AiPrompt.UserPrompt(input), parts, input.Names, ct);
+
+        if (check.For("reason") is not null) result = result with { HumanReason = byRule ?? "The AI thinks a person should answer this one." };
+        var dropped = check.For("summary") is not null;
+        if (dropped) result = result with { Summary = null };
+        if (draft is null) return (result, null, dropped);
+
+        draft.CheckedBy = check.By.Length > 0 ? check.By : null;
+        if (check.For("reply") is { } wrong)
+        {
+            draft.Status = DraftStatus.HeldBack;
+            draft.ReviewedBy = DraftChecker.Reviewer;
+            draft.Note = Cut(wrong.Why, 200);
+            result = result with { Reply = null, NeedsHuman = true, HumanReason = $"{HeldBack} {wrong.Why} Write this reply yourself." };
+        }
+        else
+        {
+            draft.Check = check.Done ? DraftCheck.Passed : DraftCheck.Unchecked;
+            draft.CheckNote = check.Note is null ? null : Cut(check.Note, 200);
+        }
+        return (result, draft, dropped);
+    }
+
+    private const string HeldBack = "AI draft held back:";
 
     /// Pending drafts of a conversation become Superseded (a newer message, a reply from the team, an opt-out).
     /// Saving is left to the caller. A draft already approved in memory but not yet saved is left alone.

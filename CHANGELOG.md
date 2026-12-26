@@ -16,6 +16,14 @@ GrowthDesk is built in phases. Each phase ends with a release, a walkthrough vid
   The agents only read, customers' names stay out of the prompts, figures are checked against the facts, and every action is
   logged with its tokens and cost. [docs/agent-team.md](docs/agent-team.md),
   [ADR 0009](docs/adr/0009-agent-team-with-langgraph.md)
+- **The checker (Day 27).** A second model compares every suggested reply, call follow-up and agent text with the
+  evidence before it waits for approval or is shown: invented facts and numbers, promises, advice, things that weren't done.
+  A mistake is held back with its reason. [docs/checker.md](docs/checker.md),
+  [ADR 0010](docs/adr/0010-a-second-model-checks.md)
+
+### Fixed
+- The CRM's AI calls try a busy model again, as the Python agents do, before falling back to keyword rules (Day 27).
+- AI cost estimates use each model's current list price; the Gemini one was too low by a factor of three to six (Day 27).
 
 ### Changed
 - Postgres in Docker and in the agents CI job is the pgvector build of the same Postgres 17.

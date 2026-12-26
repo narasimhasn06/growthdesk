@@ -4,6 +4,7 @@ import { apiPost, type ApiError } from '../../lib/api'
 import { categoryLabel, moodTone, type DraftDecision } from '../../lib/ai'
 import { verdictTone, ws } from '../../lib/crm'
 import { maxBody, messageChannelLabel, timeAgo, urgencyTone, type ConversationView } from '../../lib/inbox'
+import { DraftCheck } from '../DraftCheck'
 import { Button, Chip, ErrorNote, fieldClass } from '../ui'
 
 /** Day 8: what the AI made of the thread: a "needs a person" banner, the summary, the latest message's labels, and "Ask AI again". */
@@ -42,6 +43,7 @@ export function AiSummary({ slug, view, canEdit }: { slug: string; view: Convers
           <p className="text-sm">
             {ai.summary
               ?? (ai.by === null ? 'Not looked at yet.'
+                : ai.by === 'ai' ? "No summary: the checker found that the AI's version didn't match the conversation."
                 : ai.enabled ? 'No summary: the AI was busy or unreachable, so keyword rules labelled this one.'
                   : 'AI is off, so there is no summary or suggested reply. Add AI_PROVIDER and its key in .env to switch it on.')}
           </p>
@@ -111,6 +113,7 @@ function DraftEditor({ slug, view, canEdit }: { slug: string; view: Conversation
           <textarea className={`${fieldClass} min-h-20 resize-y`} rows={3} value={body} aria-label="Suggested reply text"
             onChange={e => { setBody(e.target.value); setDone(null) }} />
         ) : <p className="whitespace-pre-wrap break-words text-sm">{draft.body}</p>}
+        <DraftCheck draft={draft} />
         {blocked && <p className="text-label text-bad">{option?.reason} Reject it, or answer on another channel below.</p>}
         {canEdit && (
           <div className="flex flex-wrap items-center gap-2">
