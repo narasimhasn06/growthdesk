@@ -45,7 +45,7 @@ public sealed partial class DraftChecker(IChatClient chat, AiBudget budget, IOpt
         var system = SystemPrompt(business, industry, houseStyle);
         var user = UserPrompt(proof, parts);
         var writer = Meta?.DefaultModelId ?? "";
-        // A checker model that is over its quota, overloaded, too slow or gone: the writer's own model checks instead, in a fresh
+        // A checker model that is over its quota, overloaded, too slow, gone or unreadable: the writer's own model checks instead, in a fresh
         // conversation. That is a weaker check than a second model's, and the draft shows which one it was.
         string[] models = Model == writer ? [Model] : [Model, writer];
         var why = "";
@@ -73,8 +73,8 @@ public sealed partial class DraftChecker(IChatClient chat, AiBudget budget, IOpt
                         log.LogInformation("Checker ({Model}) objects to the {Part}: \"{Quote}\"", model, p.Part, AiOutput.Clip(p.Quote, 120));
                     return new(true, problems, InboxCut($"{Provider} {model}", 80), null);
                 }
+                log.LogWarning("Checker model {Model} gave an answer that can't be read", model);   // Day 29: then the main model looks
                 why = "its answer could not be read";
-                break;
             }
             catch (HttpRequestException ex) when (ex.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.TooManyRequests
                 || ex.StatusCode is { } s && BusyRetryHandler.IsBusy(s))

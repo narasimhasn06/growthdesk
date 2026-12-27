@@ -99,6 +99,18 @@ test.describe('as Ava (admin)', () => {
     await expect(control.getByText('Switched on', { exact: true })).toBeVisible()
   })
 
+  test('the scores count the work the agents did', async ({ page }) => {
+    await page.getByRole('link', { name: 'Agents' }).first().click()
+    const scores = page.locator('section', { has: page.getByRole('heading', { name: 'How the agents are doing' }) })
+    await expect(scores.getByRole('columnheader', { name: 'Asked for by triage' })).toBeVisible()
+    // the tests above gave the reporting agent two tasks, and one of its reports was declined
+    const reporting = scores.getByRole('row', { name: /^Reporting/ })
+    await expect(reporting.getByRole('cell').nth(0)).toHaveText(/^[1-9]/)
+    await scores.getByLabel('Period').selectOption('7')
+    await expect(reporting.getByRole('cell').nth(0)).toHaveText(/^[1-9]/)
+    await expect(scores.getByText('Changes to the prompts')).toBeVisible()
+  })
+
   test('bookings and calls show the diary and the call list', async ({ page }) => {
     await page.getByRole('link', { name: 'Bookings' }).first().click()
     await expect(page.getByRole('heading', { name: 'Bookings', level: 1 })).toBeVisible()

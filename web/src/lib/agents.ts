@@ -53,7 +53,27 @@ export interface AgentControlView {
   history: { at: string; who: string; what: string }[]
 }
 
-const names: Record<string, string> = { manager: 'Manager', triage: 'Triage', research: 'Research', reporting: 'Reporting', checker: 'Checker' }
+// Day 29: the scores. Mirrors services/agents/app/scores.py.
+export interface AgentScore {
+  agent: string; tasks: number; failed: number; heldBack: number; alone: number; approved: number; declined: number
+  unanswered: number; waiting: number; approvedPercent: number | null; costUsd: number
+}
+/** The way of the AI's suggested replies, from written to sold. */
+export interface ReplyScore {
+  written: number; heldBack: number; waiting: number; replaced: number; rejected: number; asWritten: number; edited: number
+  usedPercent: number | null; sent: number; answered: number; bookings: number; won: number; wonValue: number
+}
+export interface PromptChange {
+  date: string; prompt: string; what: string; model: string; before: number | null; after: number; accepted: string | null
+}
+export interface AgentScores {
+  days: number; currency: string; creditDays: number; few: number; agents: AgentScore[]; checkerCostUsd: number
+  replies: { triage: ReplyScore; inbox: ReplyScore }; prompts: PromptChange[]
+}
+
+const names: Record<string, string> = {
+  manager: 'Manager', triage: 'Triage', research: 'Research', reporting: 'Reporting', checker: 'Checker', writer: 'Final answer',
+}
 export const agentName = (agent: string) => names[agent] ?? agent
 
 export const runsKey = (slug: string) => ['agents', slug, 'runs']

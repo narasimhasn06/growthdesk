@@ -505,3 +505,6 @@ deploy/secrets.local.txt
 
 # Scratch files that Claude passes between machines
 Claude outputs/
+
+# Day 29: the earlier prompts, unpacked for measuring
+.measure/

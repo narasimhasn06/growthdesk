@@ -52,8 +52,9 @@ class Checker:
         """`used` is told about every AI call, so that it lands in the run's log with its cost."""
         system, user = system_prompt(workspace), user_prompt(proof, parts)
         why = ""
-        # A checker model that is over its quota, overloaded, too slow or gone: the main model checks instead, in a
-        # fresh conversation. That is weaker than a second model, and the log shows which one it was.
+        # A checker model that is over its quota, overloaded, too slow or gone, or whose answer can't be read (Day 29):
+        # the main model checks instead, in a fresh conversation. That is weaker than a second model, and the log
+        # shows which one it was.
         for model in dict.fromkeys((self._llm.checker_model, self._llm.model)):
             try:
                 reply = await self._llm.ask(
@@ -67,9 +68,10 @@ class Checker:
                 continue
             await used(reply, model)
             mistakes = read(reply.text, parts)
-            if mistakes is None:
-                return Verdict(False, why_not="The checker's answer couldn't be read.")
-            return Verdict(True, mistakes)
+            if mistakes is not None:
+                return Verdict(True, mistakes)
+            log.warning("Checker model %s gave an answer that can't be read", model)
+            why = "The checker's answer couldn't be read."
         return Verdict(False, why_not=why)
 
 
@@ -79,8 +81,8 @@ def _status(e: Problem) -> int | None:
 
 
 def system_prompt(workspace: Workspace) -> str:
-    """Measured on 26 Dec with both models (docs/checker.md): measure again after changing it. Rule 0 is the way out for
-    an objection to something that is allowed."""
+    """Measured by app/evaluation: after a change CI fails until the new score is logged (docs/improvement.md). Rule 0
+    is the way out for an objection to something that is allowed."""
     return (
         f"You check what other AI agents wrote for the team of {workspace.name}, a {workspace.industry} business, "
         "before it is used. You didn't write it. The proof is everything that is known. Report a part when it:\n"

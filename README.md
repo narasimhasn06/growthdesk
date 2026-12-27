@@ -50,11 +50,12 @@ Three fictional businesses share the platform:
 | AI agent team | A LangGraph manager hands a task to triage, research and reporting agents; every action logged with its cost | 26 | [agent team](docs/agent-team.md) |
 | Checker | A second model compares every suggested reply, call follow-up and agent text with the evidence; mistakes and promises are held back with the reason | 27 | [checker](docs/checker.md) |
 | Autonomy and stop switch | Each agent acts alone, asks first or only reads; one switch stops them all; the team is told when a task fails | 28 | [autonomy](docs/autonomy.md) |
+| Improvement loop | Scores from what people did: replies used, and the answers, bookings and sales after them; 51 evaluation cases; no prompt change passes CI without a score before and after | 29 | [improvement](docs/improvement.md) |
 | Operations | Alert emails with recipients you manage, error throttling, report-a-problem with screenshot, audit log | 1, 8 | |
 
 ## Results so far
 
-- **559 automated .NET tests, 147 Python tests and 14 Playwright end-to-end tests** run on every push, with web lint and
+- **569 automated .NET tests, 235 Python tests and 15 Playwright end-to-end tests** run on every push, with web lint and
   build, the whole stack in Docker, a secret scan, then a deploy job: six CI jobs in all. OWASP ZAP scans the live site weekly
   (no High findings).
 - **AI evaluation: 90 / 100** on a fixed set of ten invented messages (category, needs-a-person, urgency, mood),
@@ -92,7 +93,8 @@ tables. Decisions are written down as ADRs:
 [0008 knowledge base in Postgres](docs/adr/0008-knowledge-base-in-postgres.md) ·
 [0009 agent team with LangGraph](docs/adr/0009-agent-team-with-langgraph.md) ·
 [0010 a second model checks](docs/adr/0010-a-second-model-checks.md) ·
-[0011 autonomy and the stop switch](docs/adr/0011-autonomy-and-the-stop-switch.md)
+[0011 autonomy and the stop switch](docs/adr/0011-autonomy-and-the-stop-switch.md) ·
+[0012 scores and measured prompts](docs/adr/0012-scores-and-measured-prompts.md)
 
 **Stack:** ASP.NET Core (.NET 10), EF Core + Npgsql, YARP, Microsoft.Extensions.AI, Serilog, Python (FastAPI, LangGraph, psycopg), pgvector, React + Vite + Tailwind,
 Postgres, Docker, n8n, Playwright, GitHub Actions, Render, Vercel, Neon, Cloudflare. Integrations: Gemini and Claude,

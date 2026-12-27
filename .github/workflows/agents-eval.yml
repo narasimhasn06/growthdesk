@@ -1,0 +1,30 @@
+name: Agents evaluation
+
+# Day 29: the agents' prompts against the real models, compared with the scores in the log. CI itself asks no AI: it only checks
+# that every prompt was measured as it is now. This run finds what no commit shows, a provider that changed its model. It
+# needs the repository secret GEMINI_API_KEY, uses about 120 AI calls, and never holds up a deploy.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "41 2 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  evaluate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: Measure the prompts
+        env:
+          AI_PROVIDER: Gemini
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          if [ -z "$GEMINI_API_KEY" ]; then echo "::notice::GEMINI_API_KEY is not set: nothing measured"; exit 0; fi
+          docker build --target final -t agents services/agents
+          # The service won't start without its two keys; no request is served here, so any value will do
+          docker run --rm -e AI_PROVIDER -e GEMINI_API_KEY \
+            -e JWT_SIGNING_KEY="$(openssl rand -hex 32)" -e INTERNAL_KEY="$(openssl rand -hex 16)" \
+            agents python -m app.evaluation.run --compare

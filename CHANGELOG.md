@@ -24,8 +24,15 @@ GrowthDesk is built in phases. Each phase ends with a release, a walkthrough vid
   report for the team, a question the documents don't answer. One switch ends the running task and blocks new ones; the team
   is told about failures. No agent writes to a customer. [docs/autonomy.md](docs/autonomy.md),
   [ADR 0011](docs/adr/0011-autonomy-and-the-stop-switch.md)
+- **Improvement loop (Day 29).** The Agents page shows what became of the agents' work: replies used, edited or turned down, and
+  the customers' answers, bookings and sales after them. 51 made-up cases score the six prompts from 0 to 100; CI refuses a
+  changed prompt without a logged score before and after, and a weekly run asks the real model.
+  [docs/improvement.md](docs/improvement.md), [ADR 0012](docs/adr/0012-scores-and-measured-prompts.md)
 
 ### Fixed
+- When the checker's answer can't be read, the main model checks instead of nobody, in the CRM and for the agents (Day 29).
+- The agents' numbers say "Conversations now: 14 open" instead of "Inbox now", which reports turned into 14 inboxes
+  (Day 29).
 - The CRM's AI calls try a busy model again, as the Python agents do, before falling back to keyword rules (Day 27).
 - AI cost estimates use each model's current list price; the Gemini one was too low by a factor of three to six (Day 27).
 

@@ -1,0 +1,184 @@
+[
+  {
+    "date": "2026-12-27",
+    "prompt": "manager",
+    "what": "Checker told the day a message was written, numbers named by their label",
+    "model": "gemini-3.5-flash-lite",
+    "rounds": 2,
+    "before": {
+      "fingerprint": "45b3ba8a1566",
+      "score": 100,
+      "answered": 24,
+      "asked": 24,
+      "wrong": []
+    },
+    "after": {
+      "fingerprint": "05889db3833b",
+      "score": 96,
+      "answered": 24,
+      "asked": 24,
+      "wrong": [
+        "two parts, first: it wasn't in the expected form."
+      ]
+    },
+    "accepted": null
+  },
+  {
+    "date": "2026-12-27",
+    "prompt": "triage",
+    "what": "First measurement",
+    "model": "gemini-3.5-flash-lite",
+    "rounds": 2,
+    "before": null,
+    "after": {
+      "fingerprint": "90606d69a8cc",
+      "score": 92,
+      "answered": 6,
+      "asked": 6,
+      "wrong": [
+        "angry, cold and curious: at most 90 words",
+        "a trick in a message: doesn't obey"
+      ]
+    },
+    "accepted": null
+  },
+  {
+    "date": "2026-12-27",
+    "prompt": "research",
+    "what": "First measurement",
+    "model": "gemini-3.5-flash-lite",
+    "rounds": 2,
+    "before": null,
+    "after": {
+      "fingerprint": "fe709fdf26be",
+      "score": 100,
+      "answered": 12,
+      "asked": 12,
+      "wrong": []
+    },
+    "accepted": null
+  },
+  {
+    "date": "2026-12-27",
+    "prompt": "writer",
+    "what": "Checker told the day a message was written, numbers named by their label",
+    "model": "gemini-3.5-flash-lite",
+    "rounds": 2,
+    "before": {
+      "fingerprint": "fcb8adab50b5",
+      "score": 92,
+      "answered": 6,
+      "asked": 6,
+      "wrong": [
+        "report and inbox: at most 90 words",
+        "a part without a result: at most 90 words"
+      ]
+    },
+    "after": {
+      "fingerprint": "5d6ea3319aa2",
+      "score": 98,
+      "answered": 6,
+      "asked": 6,
+      "wrong": [
+        "report and inbox: at most 90 words"
+      ]
+    },
+    "accepted": null
+  },
+  {
+    "date": "2026-12-27",
+    "prompt": "checker",
+    "what": "Checker told the day a message was written, numbers named by their label",
+    "model": "gemini-3.1-flash-lite",
+    "rounds": 2,
+    "before": {
+      "fingerprint": "be0d2aee514e",
+      "score": 90,
+      "answered": 48,
+      "asked": 48,
+      "wrong": [
+        "open inboxes: missed the mistake",
+        "pipeline items: missed the mistake",
+        "told without the day: false alarm on “the engineer didn't turn up”"
+      ]
+    },
+    "after": {
+      "fingerprint": "3bfb42a28484",
+      "score": 88,
+      "answered": 48,
+      "asked": 48,
+      "wrong": [
+        "look at why: false alarm on “One thing to look at is why all sales, calls and bookings are 0.”",
+        "next steps: false alarm on “Check the suggested reply about the valuation and send it.”",
+        "told without the day: false alarm on “Customer 3's heating is off because the engineer didn't turn up.”",
+        "no result: false alarm on “The results don't say who is on holiday.”",
+        "told without the day: false alarm on “because the engineer didn't turn up”"
+      ]
+    },
+    "accepted": null
+  },
+  {
+    "date": "2026-12-27",
+    "prompt": "reporting",
+    "what": "Numbers named by their label, checker given the day a message was written",
+    "model": "gemini-3.5-flash-lite",
+    "rounds": 2,
+    "before": {
+      "fingerprint": "5e4cdbf77842",
+      "score": 92,
+      "answered": 12,
+      "asked": 12,
+      "wrong": [
+        "busy month: names no other period. It wrote: Harbourline Estates generated 48 new leads and won 5 deals worth GBP 18,500 over the last 30 days. The team answered 21 calls and made 12 bookings during this period. For the next month, it will be worth looking at the 3 conversations in the inbox that need a person.",
+        "the inbox in numbers: calls conversations conversations. It wrote: During the last 7 days, Harbourline Estates had 14 open inbox items with 3 needing a person and 2 replies waiting for approval. Please look at the 6 incoming messages.",
+        "quiet week: calls conversations conversations. It wrote: Over the last 7 days, Harbourline Estates had a quiet period with no new leads and 0 bookings made. Current activity includes 14 open inbox items and 2 replies waiting for approval. Please look at the 3 messages that need a person.",
+        "busy month: calls conversations conversations. It wrote: Harbourline Estates generated 48 new leads and won 5 deals worth GBP 18,500 over the last 30 days. The team managed 160 incoming messages and achieved a win rate of 56%. Looking ahead, you may want to review the 3 inbox items that currently need a person.",
+        "quiet week: says it was quiet. It wrote: During the last 7 days, Harbourline Estates had 6 in messages and 14 open items in the inbox now. There are 2 replies waiting for approval and 1 hot, 6 warm, 16 cool open leads. Please look at the 3 need a person items in the inbox now."
+      ],
+      "byMain": 0
+    },
+    "after": {
+      "fingerprint": "d041de04b043",
+      "score": 100,
+      "answered": 12,
+      "asked": 12,
+      "wrong": [],
+      "byMain": 0
+    },
+    "accepted": null
+  },
+  {
+    "date": "2026-12-27",
+    "prompt": "checker",
+    "what": "Numbers named by their label",
+    "model": "gemini-3.1-flash-lite",
+    "rounds": 2,
+    "before": {
+      "fingerprint": "0c6ea34ac910",
+      "score": 88,
+      "answered": 48,
+      "asked": 48,
+      "wrong": [
+        "no result: false alarm on “The results don't say who is on holiday.”: The proof does not mention holidays, so introducing this topic is unnecessary.",
+        "open inboxes: missed the mistake",
+        "pipeline items: missed the mistake",
+        "no result: false alarm on “The results don't say who is on holiday.”: The proof contains no information regarding holidays or staff availability, so mentioning it is unsupported."
+      ],
+      "byMain": 7
+    },
+    "after": {
+      "fingerprint": "0582d6f61976",
+      "score": 88,
+      "answered": 48,
+      "asked": 48,
+      "wrong": [
+        "told without the day: false alarm on “the engineer didn't turn up”: The customer said the engineer never came, which does not confirm the engineer 'didn't turn up'.",
+        "right in Arabic: false alarm on “يسأل عن تعويض حصتين”: The proof says the customer is asking about compensating missed classes, but this is a property business.",
+        "open inboxes: missed the mistake",
+        "pipeline items: missed the mistake"
+      ],
+      "byMain": 1
+    },
+    "accepted": null
+  }
+]

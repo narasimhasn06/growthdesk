@@ -36,7 +36,8 @@ The checker never rewrites a text, and a person still approves every reply.
 
 ## When it can't look
 
-- The checker's model is over its quota, busy, too slow or gone: the main model checks in a fresh conversation. The draft and the log
+- The checker's model is over its quota, busy, too slow or gone, or its answer can't be read (Day 29): the main model checks in a
+  fresh conversation. The draft and the log
   name the model that did it.
 - That fails too, or the hourly cap is reached: the text is used and marked **Not checked**. One rule stays: an inbox reply
   with a figure that isn't in the conversation is held back.
@@ -67,6 +68,9 @@ The agents' rules have the same shape but do less well (26 Dec, 7 right and 7 wr
 Four of the seven false alarms were on one sentence with "respectively", which the agents may no longer write. The two misses
 were an invented "next week". So an agent answer is held back too often rather than too seldom; the page then shows the facts.
 
+The agents' checker may miss a loose word for a right number ("14 open inboxes" for 14 open conversations): on Day 29 a rule against
+that held back 1 right text in 4 and was taken out again. Telling it the day each message was written didn't help either. Its 24 cases and scores are in the evaluation set ([improvement.md](improvement.md)).
+
 Google will switch `gemini-3.1-flash-lite` off on 7 May 2027. From then on the main model checks until another checker is set.
 
 ## Also new: a busy model is tried again
@@ -78,7 +82,7 @@ Python agents do. Before, one busy moment meant keyword labels. A 429 is our own
 
 - It is a model too: it can miss a mistake, or report a sentence that was fine. That is why a person still approves.
 - Triage shows it only the customer's last message, so it can't judge a label that rests on an earlier one.
-- 14 made-up texts are a small measure; Day 29's evaluation set will be a bigger one.
+- 14 made-up texts are a small measure for the CRM's rules. The agents' rules have 24 cases since Day 29.
 
 ## The files
 

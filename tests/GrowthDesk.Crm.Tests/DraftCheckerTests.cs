@@ -75,6 +75,16 @@ public sealed class DraftCheckerRulesTests
     }
 
     [Fact]
+    public async Task After_an_answer_that_cannot_be_read_the_main_model_checks()
+    {
+        var asked = 0;
+        var chat = new ScriptedChatClient(answer: _ => asked++ == 0 ? "I think it is fine" : ScriptedChatClient.NothingWrong);
+        var r = await Check(Checker(chat), new CheckPart("reply", "We'll ring you."));
+        Assert.True(r.Done);
+        Assert.Equal("Scripted script-1", r.By);   // the draft shows which model it was
+    }
+
+    [Fact]
     public async Task Without_the_checker_a_new_figure_still_holds_a_reply_back()
     {
         var down = Checker(new ScriptedChatClient(answer: _ => "throw"));

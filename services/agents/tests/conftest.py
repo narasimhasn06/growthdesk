@@ -84,6 +84,7 @@ class FakeOutside:
         self.queued = 1  # what the CRM answers when it is asked for a suggested reply
         self.write_status = 200
         self.told = {"telegram": "Sent", "slack": "Off", "email": "Off"}  # where a message to the team went
+        self.outcomes: list[dict] = []  # Day 29: what became of the suggested replies
         self.on_write = None  # called at each POST to the CRM
         self.replies: list[str] = []  # what Gemini says next, one for each call; then gemini_parts again
         self.check_status = 200  # of the checker's model, which is another one
@@ -109,6 +110,10 @@ class FakeOutside:
                 return httpx.Response(self.reads_status)
             if rest == "inbox/conversations":
                 return httpx.Response(200, json={"items": self.conversations, "total": len(self.conversations)})
+            if rest == "agents/outcomes":
+                days = int(request.url.params["days"])
+                return httpx.Response(200, json={
+                    "days": days, "currency": "GBP", "creditDays": 14, "replies": self.outcomes})
             if rest == "dashboard":
                 return httpx.Response(200, json=dashboard(int(request.url.params["days"])))
             if self.crm_status != 200 or slug not in self.workspaces:

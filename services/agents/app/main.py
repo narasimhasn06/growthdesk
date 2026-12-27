@@ -3,7 +3,8 @@
 Day 24: the service itself. The gateway lets a signed-in user through, this service checks the same token again, asks
 the CRM whether the user belongs to the workspace, and can make one AI call. Day 25 adds the knowledge base
 (documents.py), Day 26 the agent team (runs.py and team.py), Day 27 the second model that checks it (checker.py),
-Day 28 what the agents may do and the switch that stops them (actions.py and control.py).
+Day 28 what the agents may do and the switch that stops them (actions.py and control.py), Day 29 their scores
+(scores.py) and the evaluation set of their prompts (evaluation/).
 """
 
 import logging
@@ -33,6 +34,8 @@ from .knowledge import Knowledge
 from .llm import Llm
 from .runs import Runs
 from .runs import router as runs_router
+from .scores import Scores
+from .scores import router as scores_router
 from .team import Team
 
 log = logging.getLogger("agents")
@@ -67,6 +70,8 @@ def create_app(settings: Settings | None = None, http: httpx.AsyncClient | None 
     app.include_router(runs_router)
     app.include_router(control_router)
     app.include_router(actions_router)
+    app.state.scores = Scores(db, crm)
+    app.include_router(scores_router)
 
     @app.middleware("http")
     async def gateway_only(request: Request, call_next):

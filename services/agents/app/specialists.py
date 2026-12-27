@@ -162,7 +162,8 @@ def report_facts(d: dict) -> list[dict]:
         facts.append(("Time to first message", f"{span(speed['medianSeconds'])} in the middle case; {answered}"))
     facts += [
         ("Messages", f"{inbox['inbound']} in, {inbox['outbound']} out"),
-        ("Inbox now", f"{inbox['open']} open, {inbox['unread']} unread, {inbox['needsHuman']} need a person"),
+        # Not "Inbox now: 14 open": the reports made "14 open inboxes" of it (26 Dec)
+        ("Conversations now", f"{inbox['open']} open, {inbox['unread']} unread, {inbox['needsHuman']} need a person"),
         ("Replies waiting for approval", str(inbox["pendingDrafts"])),
         ("Calls", f"{calls['answered']} answered, {calls['missed']} missed, {calls['textedBack']} texted back"),
         ("Bookings", f"{bookings['made']} made, {bookings['cancelled']} cancelled"),

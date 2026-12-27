@@ -47,7 +47,8 @@ quota, so that one isn't tried again.
 ## How well does it search?
 
 Ten questions about the nine demo documents run in CI, by words only: the right section is always in the first three, and
-first for 8 of 10. The model gets the first five. Day 29 adds the full evaluation, with AI.
+first for 8 of 10. The model gets the first five. What it makes of them is measured with AI since Day 29, on six questions
+([improvement.md](improvement.md)).
 
 ## Endpoints
 

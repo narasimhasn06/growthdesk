@@ -5,6 +5,7 @@ import { agentsPath, type AgentsStatus, type AgentsTestResult } from '../lib/age
 import type { WorkspaceInfo } from '../lib/crm'
 import { WorkspaceGate } from '../components/WorkspaceGate'
 import { AgentControl } from '../components/AgentControl'
+import { AgentScoresCard } from '../components/AgentScores'
 import { AgentTeam } from '../components/AgentTeam'
 import { KnowledgeBase } from '../components/KnowledgeBase'
 import { Button, Card, Chip, ErrorNote, PageHeader, SkeletonRows } from '../components/ui'
@@ -75,6 +76,7 @@ function Agents({ info }: { info: WorkspaceInfo }) {
       )}
       {s?.knowledge && <AgentControl slug={info.slug} />}
       {s && <AgentTeam slug={info.slug} status={s} />}
+      {s?.knowledge && <AgentScoresCard slug={info.slug} />}
       {s && <KnowledgeBase slug={info.slug} status={s} />}
     </section>
   )

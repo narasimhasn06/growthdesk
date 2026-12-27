@@ -145,11 +145,19 @@ def test_with_one_result_its_text_is_the_answer(kb, outside):
 
 
 def test_a_checker_that_cannot_look_says_so(kb, outside):
-    outside.replies = [choose("reporting"), "There were 12 new leads.", choose("finish")]
+    outside.replies = [choose("reporting"), "There were 12 new leads.", choose("finish"), "Looks fine to me too"]
     outside.check_reply = "I think it is fine"
     body = run(kb, "Weekly report")
     assert (body["checked"], body["answer"]) == ("Unchecked", "There were 12 new leads.")
-    assert [x for x in log_of(body) if x[0] == "checker"] == [("checker", "Asked the AI"), ("checker", "Failed")]
+    asked = ("checker", "Asked the AI")
+    assert [x for x in log_of(body) if x[0] == "checker"] == [asked, asked, ("checker", "Failed")]
+
+
+def test_after_an_answer_that_cannot_be_read_the_main_model_checks(kb, outside):
+    # 26 Dec: a right answer was shown as "Not checked" because of this
+    outside.replies = [choose("reporting"), "There were 12 new leads.", choose("finish"), '{"problems": []}']
+    outside.check_reply = "I think it is fine"
+    assert run(kb, "Weekly report")["checked"] == "Passed"
 
 
 @pytest.mark.parametrize("trouble", [{"check_status": 429}, {"check_slow": True}])
