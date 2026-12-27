@@ -17,6 +17,7 @@ using Microsoft.IdentityModel.Tokens;
 namespace GrowthDesk.Tests;
 
 /// Day 30: Claude's sign-in, played from both sides: the person at the consent page and Claude at the token endpoint.
+[Collection(GatewayFactory.OneAtATime)]
 public sealed class ConnectTests(GatewayFactory factory) : IClassFixture<GatewayFactory>
 {
     private const string Site = "http://localhost:5174";

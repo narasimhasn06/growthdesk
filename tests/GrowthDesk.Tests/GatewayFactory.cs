@@ -7,6 +7,11 @@ namespace GrowthDesk.Tests;
 
 public sealed class GatewayFactory : WebApplicationFactory<Program>
 {
+    /// Day 30: every class that starts a gateway belongs to this collection, so they run one after another. On an empty database, as
+    /// in CI, two gateways starting together both try to create the tables and the users. Each class keeps its own gateway,
+    /// because the rate limits count per gateway.
+    public const string OneAtATime = "gateway";
+
     public const string Password = "Test-Password-123!";
     public const string SigningKey = "test-only-signing-key-at-least-32-bytes-long!";
     public const string ServiceKey = "gateway-only-service-key";

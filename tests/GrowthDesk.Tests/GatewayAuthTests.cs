@@ -7,6 +7,7 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace GrowthDesk.Tests;
 
+[Collection(GatewayFactory.OneAtATime)]
 public sealed class GatewayAuthTests(GatewayFactory factory) : IClassFixture<GatewayFactory>
 {
     [Fact]
