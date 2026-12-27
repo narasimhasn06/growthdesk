@@ -31,7 +31,7 @@ if ($ok) {
     Write-Host 'Gateway up; giving the services 20 seconds to seed the demo data...'
     Start-Sleep 20
 
-    Step 'Playwright (expect 1 setup + 15 tests passed)'
+    Step 'Playwright (expect 1 setup + 16 tests passed)'
     Push-Location web
     npx playwright install chromium
     npm run build

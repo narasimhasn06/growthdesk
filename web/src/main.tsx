@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AuthProvider } from './lib/auth'
 import AppLayout from './components/AppLayout'
 import LoginPage from './pages/LoginPage'
+import ConnectPage from './pages/ConnectPage'
 import HomePage from './pages/HomePage'
 import SettingsPage from './pages/SettingsPage'
 import PipelinePage from './pages/PipelinePage'
@@ -28,6 +29,7 @@ import './index.css'
 
 const router = createBrowserRouter([
   { path: '/login', element: <LoginPage /> },
+  { path: '/connect', element: <ConnectPage /> },   // Day 30: Claude asks to be let in
   {
     element: <AppLayout />,
     children: [

@@ -1,5 +1,6 @@
 using System.Threading.RateLimiting;
 using GrowthDesk.Gateway.Auth;
+using GrowthDesk.Gateway.Connect;
 using GrowthDesk.Gateway.Data;
 using GrowthDesk.Gateway.Proxy;
 using GrowthDesk.Shared.Audit;
@@ -42,6 +43,7 @@ builder.Services.AddGrowthDeskErrors();
 builder.Services.AddGrowthDeskAudit<IdentityDb>();
 builder.Services.AddScoped<TokenService>();
 builder.Services.AddSingleton<MfaTokens>();
+builder.Services.AddScoped<ConnectService>();   // Day 30: Claude's sign-in
 var proxyHops = builder.Configuration.GetValue<int>("Proxy:Hops");          // 0 locally, 2 on Render (Vercel + Render)
 builder.Services.Configure<ForwardedHeadersOptions>(o =>
 {
@@ -115,11 +117,13 @@ app.Use(async (ctx, next) =>
 app.UseSerilogRequestLogging();
 app.UseCors();
 app.UseRateLimiter();
+app.UseMiddleware<ConnectGate>();   // Day 30: /api/mcp, before the token check below
 app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
 app.MapAuthEndpoints();
+app.MapConnectEndpoints();
 app.MapReverseProxy();
 
 await IdentitySeeder.RunAsync(app.Services, app.Configuration);

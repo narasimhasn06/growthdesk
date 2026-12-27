@@ -2,6 +2,7 @@ using System.Buffers.Text;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
+using GrowthDesk.Gateway.Connect;
 using GrowthDesk.Gateway.Data;
 using GrowthDesk.Shared.Auth;
 using Microsoft.AspNetCore.Identity;
@@ -31,15 +32,7 @@ public sealed class TokenService(IOptions<JwtOptions> options, UserManager<AppUs
         };
         claims.AddRange(roles.Select(r => new Claim("role", r)));
 
-        var access = new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
-        {
-            Issuer = _jwt.Issuer,
-            Audience = _jwt.Audience,
-            Subject = new ClaimsIdentity(claims),
-            IssuedAt = now, NotBefore = now, Expires = now.AddMinutes(_jwt.AccessTokenMinutes),
-            SigningCredentials = new SigningCredentials(
-                new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_jwt.SigningKey)), SecurityAlgorithms.HmacSha256)
-        });
+        var access = Sign(claims, now, _jwt.AccessTokenMinutes);
 
         var raw = Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(32));
         var refresh = new RefreshToken
@@ -53,6 +46,30 @@ public sealed class TokenService(IOptions<JwtOptions> options, UserManager<AppUs
         return new IssuedTokens(access, _jwt.AccessTokenMinutes * 60, raw, refresh.ExpiresAt,
             new AuthUser(user.Id, user.Email!, user.DisplayName, roles));
     }
+
+    /// Day 30: the token for one call from Claude. It stays between our own services. The name shows in the CRM who did it.
+    public async Task<string> ForConnectorAsync(AppUser user, McpConnection c)
+    {
+        var claims = new List<Claim>
+        {
+            new("sub", user.Id), new("email", user.Email!), new("name", $"{user.DisplayName} ({c.ClientName})"),
+            new("jti", Guid.NewGuid().ToString()), new(ConnectorClaims.Workspace, c.Workspace),
+            new(ConnectorClaims.Access, c.CanWrite ? ConnectorClaims.Write : ConnectorClaims.Read), new(ConnectorClaims.Client, c.ClientName)
+        };
+        claims.AddRange((await users.GetRolesAsync(user)).Select(r => new Claim("role", r)));
+        return Sign(claims, clock.GetUtcNow().UtcDateTime, 2);
+    }
+
+    private string Sign(List<Claim> claims, DateTime now, int minutes) =>
+        new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
+        {
+            Issuer = _jwt.Issuer,
+            Audience = _jwt.Audience,
+            Subject = new ClaimsIdentity(claims),
+            IssuedAt = now, NotBefore = now, Expires = now.AddMinutes(minutes),
+            SigningCredentials = new SigningCredentials(
+                new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_jwt.SigningKey)), SecurityAlgorithms.HmacSha256)
+        });
 
     public Task<RefreshToken?> FindAsync(string raw)
     {

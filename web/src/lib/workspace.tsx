@@ -2,15 +2,13 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { api } from './api'
 import { ws, type WorkspaceCard, type WorkspaceInfo } from './crm'
-import { WorkspaceContext, type WorkspaceState } from './workspaceContext'
+import { WORKSPACE_KEY, WorkspaceContext, lastWorkspace, type WorkspaceState } from './workspaceContext'
 
-const KEY = 'gd.workspace'
-const read = () => { try { return localStorage.getItem(KEY) } catch { return null } }
-const write = (slug: string) => { try { localStorage.setItem(KEY, slug) } catch { /* private mode: keep it in memory */ } }
+const write = (slug: string) => { try { localStorage.setItem(WORKSPACE_KEY, slug) } catch { /* private mode: keep it in memory */ } }
 
 /** Which workspace (tenant) the user is working in. Remembered per browser; falls back to the first one. */
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
-  const [chosen, setChosen] = useState<string | null>(read)
+  const [chosen, setChosen] = useState<string | null>(lastWorkspace)
   const list = useQuery({ queryKey: ['workspaces'], queryFn: () => api<WorkspaceCard[]>('/api/crm/workspaces') })
   const slug = list.data?.some(w => w.slug === chosen) ? chosen : (list.data?.[0]?.slug ?? null)
   const info = useQuery({

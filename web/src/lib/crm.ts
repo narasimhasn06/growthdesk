@@ -41,6 +41,8 @@ export type ContactDetail = {
 export type ContactBody = {
   firstName: string; lastName: string; email: string; phone: string; company: string; source: string; tags: string[]; birthday?: string | null
 }
+/** Day 30 */
+export type ContactNote = { id: string; body: string; by: string; at: string }
 export type Page<T> = { items: T[]; total: number; pageNumber: number; pageSize: number }
 export type TagCount = { tag: string; contacts: number }
 

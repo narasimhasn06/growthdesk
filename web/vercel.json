@@ -2,6 +2,9 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "rewrites": [
     { "source": "/api/:path*", "destination": "https://growthdesk-ubvh.onrender.com/api/:path*" },
+    { "source": "/.well-known/oauth-protected-resource/api/mcp", "destination": "https://growthdesk-ubvh.onrender.com/.well-known/oauth-protected-resource/api/mcp" },
+    { "source": "/.well-known/oauth-protected-resource", "destination": "https://growthdesk-ubvh.onrender.com/.well-known/oauth-protected-resource" },
+    { "source": "/.well-known/oauth-authorization-server", "destination": "https://growthdesk-ubvh.onrender.com/.well-known/oauth-authorization-server" },
     { "source": "/(.*)", "destination": "/index.html" }
   ],
   "headers": [

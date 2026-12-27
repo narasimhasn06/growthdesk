@@ -4,7 +4,7 @@ Day 24: the service itself. The gateway lets a signed-in user through, this serv
 the CRM whether the user belongs to the workspace, and can make one AI call. Day 25 adds the knowledge base
 (documents.py), Day 26 the agent team (runs.py and team.py), Day 27 the second model that checks it (checker.py),
 Day 28 what the agents may do and the switch that stops them (actions.py and control.py), Day 29 their scores
-(scores.py) and the evaluation set of their prompts (evaluation/).
+(scores.py) and the evaluation set of their prompts (evaluation/). Day 30: the MCP server for Claude (connector.py).
 """
 
 import logging
@@ -16,12 +16,15 @@ from contextlib import asynccontextmanager
 import httpx
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
+from mcp.server.transport_security import TransportSecuritySettings
 from starlette.exceptions import HTTPException
 
 from .actions import Actions
 from .actions import router as actions_router
 from .auth import INTERNAL_HEADER, from_gateway
 from .config import Settings
+from .connector import PATH as MCP_PATH
+from .connector import build as build_connector
 from .control import Control
 from .control import router as control_router
 from .crm import CrmClient
@@ -52,7 +55,8 @@ def create_app(settings: Settings | None = None, http: httpx.AsyncClient | None 
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
-        yield
+        async with connector.session_manager.run():
+            yield
         await app.state.runs.close()  # before the database: a cut-off run still notes that it was
         await db.close()
         await http.aclose()
@@ -72,6 +76,14 @@ def create_app(settings: Settings | None = None, http: httpx.AsyncClient | None 
     app.include_router(actions_router)
     app.state.scores = Scores(db, crm)
     app.include_router(scores_router)
+
+    connector = build_connector(crm, settings)
+    # Its one route goes into this app, so the gateway check below covers it too. Stateless: no session to lose
+    app.router.routes.extend(connector.streamable_http_app(
+        streamable_http_path=MCP_PATH, stateless_http=True, json_response=True,
+        # That check is for servers a browser can reach by themselves; this one answers the gateway only
+        transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False),
+    ).routes)
 
     @app.middleware("http")
     async def gateway_only(request: Request, call_next):

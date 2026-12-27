@@ -109,7 +109,7 @@ public static class AiEndpoints
     }
 
     /// What the send check would do with a reply on this channel right now.
-    private static async Task<(string Verdict, string Reason)> VerdictAsync(Contact contact, MessageChannel channel,
+    internal static async Task<(string Verdict, string Reason)> VerdictAsync(Contact contact, MessageChannel channel,
         ConsentService consent, InboxService inbox, DateTime now, CancellationToken ct)
     {
         if (channel == MessageChannel.WebChat)

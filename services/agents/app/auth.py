@@ -22,6 +22,7 @@ class User:
     email: str
     roles: tuple[str, ...]
     token: str  # passed on to the CRM, which applies its own rules to the same user
+    connected_to: str = ""  # Day 30: the one workspace of a token that the gateway made for Claude
 
 
 def from_gateway(given: str | None, settings: Settings) -> bool:
@@ -50,4 +51,4 @@ def read_user(authorization: str | None, settings: Settings) -> User:
     roles = tuple(r for r in ([role] if isinstance(role, str) else role) if r in KNOWN_ROLES)
     if not roles:
         raise Problem(403, "Your account has no GrowthDesk role.")
-    return User(claims["sub"], claims.get("email", ""), roles, token)
+    return User(claims["sub"], claims.get("email", ""), roles, token, claims.get("mcp_ws", ""))

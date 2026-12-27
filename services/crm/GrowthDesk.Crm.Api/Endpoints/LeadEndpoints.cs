@@ -2,6 +2,7 @@ using System.Security.Claims;
 using GrowthDesk.Crm.Api.Data;
 using GrowthDesk.Crm.Api.Scoring;
 using GrowthDesk.Shared.Audit;
+using GrowthDesk.Shared.Auth;
 using Microsoft.EntityFrameworkCore;
 
 namespace GrowthDesk.Crm.Api.Endpoints;
@@ -132,6 +133,7 @@ public static class LeadEndpoints
         return await Get(id, db, ct);
     }
 
+    [ConnectorMayWrite]   // Day 30
     private static async Task<IResult> Move(Guid id, MoveBody req, CrmDb db, WorkspaceAccess access, IAuditLog audit,
         ClaimsPrincipal user, TimeProvider clock, CancellationToken ct)
     {

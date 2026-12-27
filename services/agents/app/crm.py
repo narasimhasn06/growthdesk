@@ -19,6 +19,9 @@ log = logging.getLogger("agents.crm")
 # reply in the approval queue, the second tells the team something.
 WRITES = re.compile(r"/inbox/conversations/[0-9a-f-]{36}/analyze|/agents/notice")
 
+# Day 30: what Claude can make the CRM do through the MCP server. Nothing here sends; the CRM has the same list.
+CONNECTOR_WRITES = re.compile(r"/contacts/[0-9a-f-]{36}/(notes|drafts)|/leads/[0-9a-f-]{36}/move")
+
 
 @dataclass(frozen=True)
 class Workspace:
@@ -49,7 +52,20 @@ class CrmClient:
             raise ValueError(f"The agents may not write to {path}")
         return await self._send("POST", slug, path, user, correlation_id, json=body)
 
-    async def _send(self, method: str, slug: str, path: str, user: User, correlation_id: str, **request) -> dict:
+    async def connector(self, user: User, path: str, correlation_id: str, body: dict | None = None, **query: str | int):
+        """Day 30: a call for Claude, in the workspace it was connected to. A body makes it a write. The CRM's own words
+        about what is wrong come back, because Claude can act on them."""
+        if body is None:
+            return await self._send(
+                "GET", user.connected_to, path, user, correlation_id, explain=True, params=query or None
+            )
+        if not CONNECTOR_WRITES.fullmatch(path):
+            raise ValueError(f"Claude may not write to {path}")
+        return await self._send("POST", user.connected_to, path, user, correlation_id, explain=True, json=body)
+
+    async def _send(
+        self, method: str, slug: str, path: str, user: User, correlation_id: str, explain: bool = False, **request
+    ) -> dict:
         headers = {"Authorization": f"Bearer {user.token}", "X-Correlation-Id": correlation_id}
         url = f"{self._base}/api/crm/w/{slug}{path}"
         try:
@@ -57,6 +73,8 @@ class CrmClient:
         except httpx.HTTPError as e:
             log.warning("CRM not reached: %s", type(e).__name__)
             raise Problem(502, "The CRM service didn't answer. Try again in a minute.") from e
+        if explain and res.status_code in (400, 403, 404, 409):
+            raise Problem(res.status_code, reason(res))
         if res.status_code == 404:
             raise Problem(404, "Workspace not found." if method == "GET" else "The CRM service didn't find this.")
         if res.status_code in (401, 403):
@@ -65,3 +83,13 @@ class CrmClient:
             log.warning("CRM answered %s", res.status_code)
             raise Problem(502, f"The CRM service answered {res.status_code}.")
         return res.json()
+
+
+def reason(res: httpx.Response) -> str:
+    """The message of a ProblemDetails answer, with the fields it is about."""
+    try:
+        body = res.json()
+        fields = [text for texts in (body.get("errors") or {}).values() for text in texts]
+        return " ".join(fields) or body.get("detail") or f"The CRM service answered {res.status_code}."
+    except (ValueError, AttributeError):
+        return f"The CRM service answered {res.status_code}."

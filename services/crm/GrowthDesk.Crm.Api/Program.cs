@@ -152,6 +152,7 @@ var workspace = app.MapWorkspaceEndpoints();
 workspace.MapPipelineEndpoints();
 workspace.MapContactEndpoints();
 workspace.MapLeadEndpoints();
+workspace.MapNoteEndpoints();       // Day 30: notes on a contact, and drafts written in Claude
 workspace.MapIntakeEndpoints();
 workspace.MapScoringEndpoints();
 workspace.MapConsentEndpoints();

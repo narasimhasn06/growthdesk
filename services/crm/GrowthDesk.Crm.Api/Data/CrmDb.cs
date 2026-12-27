@@ -23,6 +23,7 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
     public DbSet<ConsentRecord> Consents => Set<ConsentRecord>();
     public DbSet<OutboundMessage> Outbound => Set<OutboundMessage>();
     public DbSet<InboxChannel> InboxChannels => Set<InboxChannel>();
+    public DbSet<ContactNote> ContactNotes => Set<ContactNote>();   // Day 30
     public DbSet<Conversation> Conversations => Set<Conversation>();
     public DbSet<InboxMessage> InboxMessages => Set<InboxMessage>();
     public DbSet<ChatSession> ChatSessions => Set<ChatSession>();
@@ -165,6 +166,16 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
                 && (CurrentSeatMemberId == null
                     || x.OwnerMemberId == CurrentSeatMemberId
                     || x.Leads.Any(l => l.AssignedMemberId == CurrentSeatMemberId)));
+        });
+
+        b.Entity<ContactNote>(e =>   // Day 30
+        {
+            e.ToTable("contact_notes");
+            e.HasIndex(x => new { x.ContactId, x.At });
+            e.Property(x => x.Body).HasMaxLength(2000);
+            e.Property(x => x.By).HasMaxLength(256);
+            e.HasOne<Contact>().WithMany().HasForeignKey(x => x.ContactId).OnDelete(DeleteBehavior.Cascade);
+            e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
         });
 
         b.Entity<Lead>(e =>

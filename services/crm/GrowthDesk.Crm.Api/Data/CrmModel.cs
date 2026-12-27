@@ -156,6 +156,17 @@ public sealed class Contact : IWorkspaceOwned
     public List<Lead> Leads { get; set; } = [];
 }
 
+/// Day 30: a note the team keeps on a contact. By is a name, with "(Claude)" behind it when it came through the MCP server.
+public sealed class ContactNote : IWorkspaceOwned
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid WorkspaceId { get; set; }
+    public Guid ContactId { get; set; }
+    public string Body { get; set; } = "";
+    public string By { get; set; } = "";
+    public DateTime At { get; set; }
+}
+
 public sealed class Lead : IWorkspaceOwned
 {
     public Guid Id { get; set; } = Guid.CreateVersion7();

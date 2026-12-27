@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { chooseWorkspace, enterPassword, signInAva, signInVera, users } from './helpers'
+import { chooseWorkspace, enterPassword, password, signInAva, signInVera, users } from './helpers'
 
 // Day 15: the main journeys through the built app, against the real gateway and services with the demo data.
 
@@ -155,4 +155,34 @@ test.describe('as Vera (viewer)', () => {
     await bar.getByRole('link', { name: 'Calls' }).click()
     await expect(page.getByRole('heading', { name: 'Calls', level: 1 })).toBeVisible()
   })
+})
+
+// Day 30: Claude's way in, up to the moment Claude gets its code (the .NET tests go on from there)
+test('Claude asks to be let in: sign in first, a viewer can only allow reading, and Disconnect ends it', async ({ page }) => {
+  const ask = (back: string) => '/connect?' + new URLSearchParams({
+    response_type: 'code', client_id: 'https://claude.ai/oauth/e2e', redirect_uri: back, state: 'e2e',
+    code_challenge: 'A'.repeat(43), code_challenge_method: 'S256',
+  })
+  await page.route('https://claude.ai/**', r => r.fulfill({ status: 200, body: 'Back in Claude' }))   // nothing leaves this machine
+
+  await page.goto(ask('https://claude.ai/api/mcp/auth_callback'))
+  await page.getByLabel('Email').fill(users.vera)
+  await page.getByLabel('Password').fill(password)
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Connect Claude to GrowthDesk?' })).toBeVisible()
+  await expect(page.getByRole('radio', { name: 'Read, and make changes' })).toBeDisabled()
+  await page.getByRole('combobox', { name: 'Workspace' }).selectOption('harbourline')
+  await page.getByRole('button', { name: 'Allow', exact: true }).click()
+  await page.waitForURL(/claude\.ai\/api\/mcp\/auth_callback\?state=e2e&code=/)
+
+  await page.goto(ask('https://evil.example/callback'))
+  await expect(page.getByRole('heading', { name: "This request can't be used" })).toBeVisible()
+  await page.waitForLoadState('networkidle')
+
+  await page.goto('/agents')
+  const mine = page.getByRole('list', { name: 'Your connections' }).getByRole('listitem').filter({ hasText: 'Claude in Harbourline Estates' })
+  await expect(mine.first()).toContainText('Read only')
+  const before = await mine.count()
+  await mine.first().getByRole('button', { name: 'Disconnect' }).click()
+  await expect(mine).toHaveCount(before - 1)
 })

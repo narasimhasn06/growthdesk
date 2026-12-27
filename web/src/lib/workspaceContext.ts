@@ -10,6 +10,10 @@ export type WorkspaceState = {
   select: (slug: string) => void
 }
 
+export const WORKSPACE_KEY = 'gd.workspace'
+/** The workspace this browser showed last. */
+export const lastWorkspace = () => { try { return localStorage.getItem(WORKSPACE_KEY) } catch { return null } }
+
 export const WorkspaceContext = createContext<WorkspaceState | null>(null)
 
 export function useWorkspace() {

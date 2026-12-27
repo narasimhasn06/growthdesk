@@ -47,6 +47,7 @@ public static class WorkspaceEndpoints
         {
             var member = await WorkspaceFilter.FindMemberAsync(db, ws.Id, user, ct);
             if (member is null && !isAdmin) continue;
+            if (user.FindFirstValue(ConnectorClaims.Workspace) is { } only && only != ws.Slug) continue;   // Day 30
             var role = isAdmin ? MemberRole.Manager : isViewer ? MemberRole.Viewer : member!.Role;
             Guid? seat = role == MemberRole.Seat ? member!.Id : null;
 

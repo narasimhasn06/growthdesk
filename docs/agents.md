@@ -30,6 +30,7 @@ Browser ─▶ gateway: signed in? within the rate limit?
 | `app/runs.py`, `team.py`, `specialists.py`, `checker.py` | The agent team ([agent-team.md](agent-team.md)) and its checker ([checker.md](checker.md)) | an endpoint file, its service and a background worker |
 | `app/actions.py`, `control.py` | What the agents may do, and the stop switch ([autonomy.md](autonomy.md)) | an endpoint file and its service |
 | `app/scores.py`, `app/evaluation/` | How the agents are doing, and the evaluation set of their prompts ([improvement.md](improvement.md)) | an endpoint file; `EvalSet.cs` |
+| `app/connector.py` | The MCP server for Claude ([mcp.md](mcp.md)) | an endpoint file |
 | `app/errors.py` | Errors as ProblemDetails | `ErrorHandling.cs` |
 | `tests/` | pytest tests with a fake CRM and a fake AI provider | the xUnit projects |
 | `requirements.txt` | Packages the service needs, versions fixed | the `.csproj` package list |
@@ -79,6 +80,6 @@ No Python needed on your PC; they run in the image's test stage, as in CI:
 docker build --target test --progress plain --no-cache-filter test -t agents-test services/agents
 ```
 
-The knowledge base's and the agent team's tests need a Postgres with pgvector and are skipped there. `scripts\day29-run.ps1` runs them against a
+The knowledge base's and the agent team's tests need a Postgres with pgvector and are skipped there. `scripts\day30-run.ps1` runs them against a
 separate database, `agents_test`, in the local stack. They empty the tables, so they refuse a database whose name doesn't end
 in `_test`.

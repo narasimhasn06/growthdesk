@@ -11,7 +11,7 @@ namespace GrowthDesk.Gateway.Proxy;
 public static class AgentsForwarding
 {
     public const string ClusterId = "agents";
-    private static readonly string[] Forwarded = ["Authorization", "Accept", Correlation.Header];
+    private static readonly string[] Forwarded = ["Authorization", "Accept", Correlation.Header, "MCP-Protocol-Version", "Mcp-Method", "Mcp-Name"];
 
     public static void Apply(TransformBuilderContext context, string? internalKey)
     {

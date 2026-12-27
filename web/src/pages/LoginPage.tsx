@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Navigate, useNavigate } from 'react-router'
+import { Navigate, useLocation, useNavigate } from 'react-router'
 import { QRCodeSVG } from 'qrcode.react'
 import { mfaSetup, useAuth } from '../lib/session'
 const demoEmail = import.meta.env.VITE_DEMO_EMAIL as string | undefined
@@ -17,13 +17,15 @@ const button = 'w-full rounded-lg bg-brand px-3 py-2 font-medium text-on-brand h
 export default function LoginPage() {
   const { user, login, verifyMfa } = useAuth()
   const navigate = useNavigate()
+  // Day 30: the consent page sends people here and wants them back. Only our own pages can set this.
+  const next = (useLocation().state as { next?: string } | null)?.next ?? '/'
   const [step, setStep] = useState<Step>({ kind: 'password' })
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [code, setCode] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  if (user && step.kind === 'password') return <Navigate to="/" replace />
+  if (user && step.kind === 'password') return <Navigate to={next} replace />
 
   async function run(action: () => Promise<void>) {
     setBusy(true)
@@ -35,7 +37,7 @@ export default function LoginPage() {
     e.preventDefault()
     void run(async () => {
       const r = await login(email, password)
-      if (r.done) { navigate('/', { replace: true }); return }
+      if (r.done) { navigate(next, { replace: true }); return }
       if (r.setupRequired) {
         const s = await mfaSetup(r.mfaToken)
         setStep({ kind: 'setup', mfaToken: r.mfaToken, sharedKey: s.sharedKey, uri: s.authenticatorUri })
@@ -52,7 +54,7 @@ export default function LoginPage() {
     void run(async () => {
       const codes = await verifyMfa(token, code)
       if (codes.length > 0) setStep({ kind: 'codes', codes })
-      else navigate('/', { replace: true })
+      else navigate(next, { replace: true })
     })
   }
 
@@ -82,7 +84,7 @@ export default function LoginPage() {
               <button type="button" disabled={busy}
                 onClick={() => void run(async () => {
                   const r = await login(demoEmail, demoPassword)
-                  if (r.done) navigate('/', { replace: true })
+                  if (r.done) navigate(next, { replace: true })
                 })}
                 className="w-full rounded-lg border border-line px-3 py-2 text-sm hover:bg-sunken">
                 Try the demo (read-only)
@@ -119,7 +121,7 @@ export default function LoginPage() {
             <ul className="grid grid-cols-2 gap-2 font-mono">
               {step.codes.map(c => <li key={c} className="rounded bg-sunken px-2 py-1">{c}</li>)}
             </ul>
-            <button onClick={() => navigate('/', { replace: true })} className={button}>I've saved them</button>
+            <button onClick={() => navigate(next, { replace: true })} className={button}>I've saved them</button>
           </div>
         )}
       </div>

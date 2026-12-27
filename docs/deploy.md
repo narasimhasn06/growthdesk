@@ -93,7 +93,8 @@ at most one of them awake.
 
 Root directory `web`, framework Vite. Environment variables `VITE_DEMO_EMAIL` and `VITE_DEMO_PASSWORD`
 (Production). Domain `growthdesk.narasimhasn.com`. `web/vercel.json` rewrites `/api/*` to the API domain and
-sets the security headers.
+sets the security headers. It also passes on the three `/.well-known/oauth-*` addresses where Claude reads how to sign in
+([mcp.md](mcp.md)).
 
 ## Cloudflare DNS (narasimhasn.com)
 

@@ -28,6 +28,10 @@ GrowthDesk is built in phases. Each phase ends with a release, a walkthrough vid
   the customers' answers, bookings and sales after them. 51 made-up cases score the six prompts from 0 to 100; CI refuses a
   changed prompt without a logged score before and after, and a weekly run asks the real model.
   [docs/improvement.md](docs/improvement.md), [ADR 0012](docs/adr/0012-scores-and-measured-prompts.md)
+- **GrowthDesk in Claude (Day 30).** An MCP server with seven tools: search contacts, read a contact and its conversation, add a
+  note, move a lead, draft a message. Claude signs in with OAuth as the user, for one workspace, read-only or with changes, and
+  can be disconnected at once. It can't send: drafts wait for approval. Also new: notes on a contact, and a Claude skill.
+  [docs/mcp.md](docs/mcp.md), [ADR 0013](docs/adr/0013-claude-through-mcp.md)
 
 ### Fixed
 - When the checker's answer can't be read, the main model checks instead of nobody, in the CRM and for the agents (Day 29).

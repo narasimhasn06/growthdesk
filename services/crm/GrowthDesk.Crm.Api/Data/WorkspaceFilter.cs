@@ -17,6 +17,9 @@ public sealed class WorkspaceFilter(CrmDb db, WorkspaceAccess access) : IEndpoin
         if (ws is null) return NotFound();
 
         var user = http.User;
+        // Day 30: a token made for Claude is good for one workspace, and only for the changes marked as open to it
+        var connected = user.FindFirstValue(ConnectorClaims.Workspace);
+        if (connected is not null && connected != slug) return NotFound();
         var member = await FindMemberAsync(db, ws.Id, user, http.RequestAborted);
         var isAdmin = user.IsInRole(Roles.Admin);
         if (member is null && !isAdmin) return NotFound();
@@ -24,6 +27,17 @@ public sealed class WorkspaceFilter(CrmDb db, WorkspaceAccess access) : IEndpoin
         var role = isAdmin ? MemberRole.Manager : member!.Role;
         if (!isAdmin && !user.IsInRole(Roles.Agent)) role = MemberRole.Viewer;   // a global Viewer never edits
         access.Set(ws, member?.Id, role);
+        if (connected is not null)
+        {
+            access.SetVia(user.FindFirstValue(ConnectorClaims.Client) ?? "connector");
+            if (!HttpMethods.IsGet(http.Request.Method))
+            {
+                if (user.FindFirstValue(ConnectorClaims.Access) != ConnectorClaims.Write)
+                    return CrmResults.Forbidden("This connection may only read. To let Claude make changes, disconnect it and connect it again with \"Read, and make changes\".");
+                if (http.GetEndpoint()?.Metadata.GetMetadata<ConnectorMayWriteAttribute>() is null)
+                    return CrmResults.Forbidden("Claude can't do this. A person does it in GrowthDesk.");
+            }
+        }
 
         if (member is { UserId: null })
         {

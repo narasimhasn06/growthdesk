@@ -95,18 +95,30 @@ public sealed class CrmFactory : WebApplicationFactory<Program>
     /// Day 8: for a second host built with WithWebHostBuilder (the scripted AI client), signed the same way.
     public static string TokenFor(string email, string role) => Token(email, role);
 
-    private static string Token(string email, string role)
+    /// Day 30: the token the gateway makes for one call from Claude: the same user, one workspace, "read" or "write".
+    public HttpClient AsClaude(string email, string role, string workspace, string access)
+    {
+        var client = CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", ClaudeToken(email, role, workspace, access));
+        return client;
+    }
+
+    public static string ClaudeToken(string email, string role, string workspace, string access) => Token(email, role,
+        new Claim("mcp_ws", workspace), new Claim("mcp_access", access), new Claim("mcp_client", "Claude"));
+
+    private static string Token(string email, string role, params Claim[] more)
     {
         var now = DateTime.UtcNow;
         return new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
         {
             Issuer = "growthdesk",
             Audience = "growthdesk-api",
-            Subject = new ClaimsIdentity(new Claim[]
-            {
+            Subject = new ClaimsIdentity((Claim[])
+            [
                 new Claim("sub", $"test-user-{email}"),   // stable, so the e-mail invite binds to the same id every run
-                new Claim("email", email), new Claim("name", email), new Claim("role", role)
-            }),
+                new Claim("email", email), new Claim("name", more.Length > 0 ? $"{email} (Claude)" : email),
+                new Claim("role", role), .. more
+            ]),
             IssuedAt = now, NotBefore = now, Expires = now.AddMinutes(10),
             SigningCredentials = new SigningCredentials(
                 new SymmetricSecurityKey(Encoding.UTF8.GetBytes(SigningKey)), SecurityAlgorithms.HmacSha256)

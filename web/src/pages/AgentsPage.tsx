@@ -7,6 +7,7 @@ import { WorkspaceGate } from '../components/WorkspaceGate'
 import { AgentControl } from '../components/AgentControl'
 import { AgentScoresCard } from '../components/AgentScores'
 import { AgentTeam } from '../components/AgentTeam'
+import { ClaudeCard } from '../components/ClaudeCard'
 import { KnowledgeBase } from '../components/KnowledgeBase'
 import { Button, Card, Chip, ErrorNote, PageHeader, SkeletonRows } from '../components/ui'
 
@@ -78,6 +79,7 @@ function Agents({ info }: { info: WorkspaceInfo }) {
       {s && <AgentTeam slug={info.slug} status={s} />}
       {s?.knowledge && <AgentScoresCard slug={info.slug} />}
       {s && <KnowledgeBase slug={info.slug} status={s} />}
+      <ClaudeCard />
     </section>
   )
 }

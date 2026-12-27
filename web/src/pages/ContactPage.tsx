@@ -10,6 +10,7 @@ import { VOICE_BY, dayKey, dayLabel, textLabel, timeLabel, type BookingRow } fro
 import { WorkspaceGate } from '../components/WorkspaceGate'
 import { ContactForm } from '../components/ContactForm'
 import { ConsentCard } from '../components/ConsentCard'
+import { NotesCard } from '../components/NotesCard'
 import { TemperatureChip } from '../components/Score'
 import { Button, Card, Chip, EmptyState, ErrorNote, LinkButton, PageHeader, SkeletonRows } from '../components/ui'
 
@@ -95,6 +96,7 @@ function Contact({ info }: { info: WorkspaceInfo }) {
           </ul>
         )}
       </Card>
+      <NotesCard info={info} contactId={c.id} />
       <ConsentCard info={info} contactId={c.id} hasEmail={!!c.email} hasPhone={!!c.phone} />
       <ContactJourneys slug={info.slug} contactId={c.id} />
       <ContactBookings slug={info.slug} contactId={c.id} timeZone={info.timeZone} />

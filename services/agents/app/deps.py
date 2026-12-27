@@ -17,7 +17,10 @@ SLUG = re.compile(r"[a-z0-9-]{1,60}")
 
 
 def current_user(request: Request) -> User:
-    return read_user(request.headers.get("Authorization"), request.app.state.settings)
+    user = read_user(request.headers.get("Authorization"), request.app.state.settings)
+    if user.connected_to:  # Day 30: Claude has its own way in (connector.py), and only the tools there
+        raise Problem(403, "This connection may use the MCP server only.")
+    return user
 
 
 CurrentUser = Annotated[User, Depends(current_user)]

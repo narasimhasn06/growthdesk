@@ -19,6 +19,10 @@ public sealed class WorkspaceAccess
     /// Set only for a seat: the member whose leads and contacts it may see.
     public Guid? SeatMemberId => Role == MemberRole.Seat ? MemberId : null;
 
+    /// Day 30: "Claude" when the call comes through the MCP server. It stands in the audit log.
+    public string? Via { get; private set; }
+    public void SetVia(string client) => Via = client;
+
     public void Set(Workspace ws, Guid? memberId, MemberRole role)
     {
         WorkspaceId = ws.Id;
@@ -30,5 +34,5 @@ public sealed class WorkspaceAccess
     }
 
     /// Prefix for audit details, so the workspace audit feed can find its own entries.
-    public string AuditTag => $"ws={Slug};";
+    public string AuditTag => Via is null ? $"ws={Slug};" : $"ws={Slug}; via={Via};";
 }
