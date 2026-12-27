@@ -29,6 +29,7 @@ class FakeCrm:
         self.answers = {
             "": {"slug": "harbourline", "name": "Harbourline Estates", "industry": "Property", "myRole": "Manager",
                  "canEdit": True, "canManage": True, "currency": "GBP", "timeZone": "Europe/London"},
+            "/ai": {"enabled": True, "tone": 'Warm and brief. Sign off as "The Harbourline team".'},
             "/contacts": {"total": 1, "items": [{
                 "id": NOOR, "name": "Noor Haddad", "email": "noor@example.com", "phone": "+447700900101",
                 "company": None, "source": "Website", "tags": ["seller"], "openLeads": 1,
@@ -148,6 +149,7 @@ def test_claude_is_told_what_it_can_do_and_which_tools_change_something(claude):
     assert reads == {"get_workspace", "search_contacts", "get_contact", "get_conversation"}
     assert set(tools) - reads == {"add_note", "move_lead", "draft_message"}
     assert "NOT sent" in tools["draft_message"]["description"]
+    assert "houseStyle" in tools["draft_message"]["description"]
 
 
 @pytest.mark.parametrize("bad", [token(), token(mcp_ws=""), connected(exp=1), connected(key="another-key-" * 4)])
@@ -172,8 +174,10 @@ def test_every_call_goes_to_the_connected_workspace_as_that_user(claude, crm):
 
 # ---- reading ----
 
-def test_the_workspace_names_the_stages_that_start_an_active_journey(claude):
-    stages = claude.call("get_workspace")["pipelines"][0]["stages"]
+def test_the_workspace_gives_the_house_style_and_the_stages_that_start_an_active_journey(claude):
+    workspace = claude.call("get_workspace")
+    assert workspace["houseStyle"].endswith('Sign off as "The Harbourline team".')
+    stages = workspace["pipelines"][0]["stages"]
     assert [s.get("startsJourney") for s in stages] == [None, "Valuation reminders", None]
 
 

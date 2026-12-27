@@ -19,7 +19,7 @@ A connection is for one workspace and lasts 90 days. **Disconnect** on the Agent
 
 | Tool | Changes something? | What it does |
 | --- | --- | --- |
-| `get_workspace` | no | The business, your role, the pipelines and stages; which stages start a journey |
+| `get_workspace` | no | The business, your role, the house style for messages, the pipelines and stages; which stages start a journey |
 | `search_contacts` | no | By a part of a name, email, phone or company; by Hot, Warm or Cool |
 | `get_contact` | no | Details, leads with stage and score, the last 20 notes |
 | `get_conversation` | no | The latest messages, which channels may be used now, the waiting draft |

@@ -15,7 +15,7 @@ again with "Read, and make changes".
 
 ## The order of work
 
-1. Call `get_workspace` once at the start: stage names, currency, the person's role, and which stages start a journey.
+1. Call `get_workspace` once at the start: stage names, currency, the person's role, the house style, and which stages start a journey.
 2. Find people with `search_contacts`. With several matches, show name, company and email or phone, and ask which one is meant.
 3. Read before you write: `get_contact` for leads and notes, `get_conversation` before any draft.
 4. Do what was asked, then say in one or two lines what you changed and what still waits for a person.
@@ -29,7 +29,7 @@ name, lead and stage, how long they have waited, and one next step. If there wer
 **"Prepare me for a call with …"** Who they are, what they want, the lead's stage and value, the last few messages in one or two
 sentences, open questions, and what the notes say. Keep it under 150 words.
 
-**"Write to …"** Read the conversation. Match the customer's language and the team's tone. Leave the channel out to answer where they
+**"Write to …"** Read the conversation. Follow the `houseStyle` from `get_workspace`, its sign-off too, and answer in the customer's language. Leave the channel out to answer where they
 last wrote; for another channel, pick one that is Allowed. Keep an SMS under 300 characters. Show the draft's text and say that it waits
 in the approval queue. If a draft was already waiting, say that yours replaced it. Pass on the checker's remark if there is one.
 
