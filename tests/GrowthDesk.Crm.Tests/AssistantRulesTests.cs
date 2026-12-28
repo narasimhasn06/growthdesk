@@ -16,7 +16,7 @@ public sealed class AssistantRulesTests
     private const string App = "https://app.test";
     private static readonly Workspace London = new() { Slug = "harbourline", Name = "Harbourline Estates", TimeZone = "Europe/London", RemindersEnabled = true };
 
-    private static readonly BriefingFacts Empty = new("Harbourline Estates", "Property", new DateOnly(2026, 12, 28), [], 0, 0, 0, 0, [], 0, 0, 0, 0, 0, 0, 0, null, null);
+    private static readonly BriefingFacts Empty = new("Harbourline Estates", new DateOnly(2026, 12, 28), [], 0, 0, 0, 0, [], 0, 0, 0, 0, 0, 0, 0, null, null);
     private static readonly BriefingFacts Busy = Empty with
     {
         Diary = [new(new DateTime(2026, 12, 28, 10, 0, 0), 60, "Property valuation", "Nina Brooks", null), new(new DateTime(2026, 12, 28, 14, 30, 0), 30, "Accountant", null, "Zoom")],

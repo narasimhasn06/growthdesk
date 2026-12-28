@@ -42,8 +42,10 @@ public sealed class BriefingWriter(IChatClient chat, AiBudget budget, IOptions<A
     }
 
     private static string SystemPrompt(BriefingFacts f) =>
-        $"You write the first lines of a morning briefing for the team of {f.Business}, a {f.Industry} business. " +
-        "From the counts you are given, say what to do first and why, in two or three short sentences, at most 60 words. " +
+        $"You write the first lines of a morning briefing for the team of {f.Business}. " +
+        "From the counts you are given, say what to do and in which order, in one to three short sentences, at most 45 words: " +
+        "one sentence for each kind of thing that waits, and no more. Say only what the counts say: no reasons, no benefits, " +
+        "no advice on how to do it, nothing about what the business sells. " +
         "A conversation that needs a person comes before everything else; then new leads without a message, then the call list. " +
         "Leave out what is zero. Use only the numbers given, exactly as they are; don't add, compare or estimate. " +
         "No greeting, no names, no links, no exclamation marks. Answer with one JSON object: {\"opening\": \"...\"}";

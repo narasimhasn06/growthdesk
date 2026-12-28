@@ -69,7 +69,7 @@ public sealed class BriefingService(CrmDb db, CallListService callList, Briefing
             shop = new(orders.Sum(o => o.Count), orders.OrderBy(o => o.Currency).Select(o => Money(o.Total, o.Currency)).ToList(), low);
         }
 
-        return new BriefingFacts(ws.Name, ws.Industry, today, diary, needPerson, unread, drafts, unanswered,
+        return new BriefingFacts(ws.Name, today, diary, needPerson, unread, drafts, unanswered,
             calls.Take(BriefingRules.CallFirstRows).ToList(), calls.Count,
             leads.Sum(l => l.Count), leads.Where(l => l.Key == Temperature.Hot).Sum(l => l.Count), messages, missed, booked,
             won.Count, won.Sum() > 0 ? Money(won.Sum(), ws.Currency) : null, shop);

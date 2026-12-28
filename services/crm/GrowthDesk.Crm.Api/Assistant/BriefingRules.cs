@@ -14,7 +14,7 @@ public sealed record DiaryLine(DateTime Local, int Minutes, string Title, string
 public sealed record ShopFacts(int Orders, IReadOnlyList<string> Takings, int LowStock);
 
 /// Everything the briefing says, counted before a word is written. Yesterday is the workspace's own day.
-public sealed record BriefingFacts(string Business, string Industry, DateOnly Day, IReadOnlyList<DiaryLine> Diary,
+public sealed record BriefingFacts(string Business, DateOnly Day, IReadOnlyList<DiaryLine> Diary,
     int NeedPerson, int Unread, int Drafts, int NewLeadsUnanswered, IReadOnlyList<CallListRow> CallFirst, int ToCall,
     int LeadsYesterday, int HotYesterday, int MessagesYesterday, int MissedYesterday, int BookedYesterday, int WonYesterday, string? WonValue,
     ShopFacts? Shop)
