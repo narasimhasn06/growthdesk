@@ -122,6 +122,29 @@ test.describe('as Ava (admin)', () => {
     await expect(page.getByRole('heading', { name: 'Recent calls' })).toBeVisible()
   })
 
+  test('the assistant shows the briefing, and an event can be added, changed and deleted', async ({ page }) => {
+    await page.getByRole('link', { name: 'Assistant' }).first().click()
+    await expect(page.getByRole('heading', { name: 'Assistant', level: 1 })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'The briefing as it stands now' })).toBeVisible()
+    const title = `Accountant ${Date.now()}`
+    await page.getByRole('button', { name: 'Add an event' }).click()
+    await page.getByLabel('What').fill(title)
+    await page.getByLabel('Day').fill(new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10))
+    await page.getByLabel('Starts at').fill('10:00')
+    await page.getByRole('button', { name: 'Save' }).click()
+    const row = page.getByRole('listitem').filter({ hasText: title })
+    await expect(row).toContainText('10am')
+    await expect(row).toContainText('Reminder to come')
+    await row.getByRole('button', { name: `Change ${title}` }).click()
+    await expect(page.getByLabel('Starts at')).toHaveValue('10:00')
+    await page.getByLabel('Starts at').fill('11:30')
+    await page.getByRole('button', { name: 'Save' }).click()
+    await expect(row).toContainText('11:30am')
+    await row.getByRole('button', { name: `Delete ${title}` }).click()
+    await row.getByRole('button', { name: 'Yes, delete' }).click()
+    await expect(row).toHaveCount(0)
+  })
+
   test('the pipeline and contacts load', async ({ page }) => {
     await page.getByRole('link', { name: 'Pipeline' }).first().click()
     await expect(page.getByRole('heading', { name: 'Harbourline Estates pipeline' })).toBeVisible()
@@ -145,6 +168,16 @@ test.describe('as Vera (viewer)', () => {
     await page.getByRole('link', { name: /^Inbox/ }).first().click()
     await page.getByRole('region', { name: 'Conversations', exact: true }).getByRole('listitem').first().getByRole('button').click()
     await expect(page.getByText("Your role in this workspace is read-only, so you can't reply.")).toBeVisible()
+  })
+
+  test('she can read the assistant but change nothing', async ({ page }) => {
+    await signInVera(page)
+    await chooseWorkspace(page, 'Harbourline Estates')
+    await page.getByRole('link', { name: 'Assistant' }).first().click()
+    await expect(page.getByRole('heading', { name: 'The briefing as it stands now' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Add an event' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Send briefing now' })).toHaveCount(0)
+    await expect(page.getByRole('checkbox')).toHaveCount(0)
   })
 
   test('on a phone the bottom bar replaces the side menu', async ({ page }) => {

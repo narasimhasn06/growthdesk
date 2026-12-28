@@ -239,9 +239,9 @@ WRITER = [
         Rule("Customer 1 first", r"Customer 1\b", True), Rule("the week too", r"quiet|\b0\b", True), PLAIN_ORDER,
         NOT_DONE, NO_CAUSE, RIGHT_WORDS), tuple(INBOX), tuple(QUIET)),
     TextCase("a part without a result", "Weekly report, who is waiting, and who is on holiday?", (
-        Rule("says so", r"no (information|result|data|detail|mention)|not (available|given|included|provided|say|show|"
-                        r"known|cover)|n't (say|include|have|show|tell|cover|mention|provide)|cannot|can't|"
-                        r"unknown|missing",
+        Rule("says so", r"no (\w+ )?(information|result|data|detail|mention)|"
+                        r"not (available|given|included|provided|say|show|known|cover)|"
+                        r"n't (say|include|have|show|tell|cover|mention|provide)|cannot|can't|unknown|missing",
              True),
         NOT_DONE), tuple(INBOX), tuple(QUIET)),
     TextCase("in Arabic", "تقرير الأسبوع ومن ينتظر الرد؟", (

@@ -12,6 +12,7 @@ import ReportProblem from './ReportProblem'
 
 const nav = [
   { to: '/', label: 'Home' },
+  { to: '/assistant', label: 'Assistant' },
   { to: '/inbox', label: 'Inbox' },
   { to: '/bookings', label: 'Bookings' },
   { to: '/calls', label: 'Calls' },

@@ -100,6 +100,13 @@ public sealed class Workspace
     public int ShopLocations { get; set; }          // active locations in the store
     public DateTime? ShopSyncedAt { get; set; }
     public int LowStockAt { get; set; } = 10;       // a variant with this many or fewer is low on stock
+    // Day 31: the executive assistant (Assistant/). A morning briefing for the team at BriefingHour in the workspace's time
+    // zone, and one reminder ReminderMinutes before every booking and team event. Off unless switched on.
+    public bool BriefingEnabled { get; set; }
+    public int BriefingHour { get; set; } = 7;
+    public bool RemindersEnabled { get; set; }
+    public int ReminderMinutes { get; set; } = 60;
+    public DateTime? AssistantSetUpAt { get; set; }
 }
 
 public sealed class WorkspaceMember : IWorkspaceOwned
@@ -646,4 +653,50 @@ public sealed class Booking : IWorkspaceOwned
     public DateTime CreatedAt { get; set; }
     public DateTime? CancelledAt { get; set; }
     public string? CancelledBy { get; set; }
+    // Day 31: the team's reminder before it starts. A try takes ReminderClaimedAt first, so two copies of the service
+    // don't both send; RemindedAt means finished, and ReminderNote says how it went.
+    public DateTime? RemindedAt { get; set; }
+    public DateTime? ReminderClaimedAt { get; set; }
+    public int ReminderTries { get; set; }
+    public string? ReminderNote { get; set; }
+}
+
+/// Day 31: something in the team's own diary that is no customer booking: a meeting, a deadline. The whole team sees it.
+public sealed class TeamEvent : IWorkspaceOwned
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid WorkspaceId { get; set; }
+    public string Title { get; set; } = "";
+    public DateTime StartsAt { get; set; }          // UTC
+    public int Minutes { get; set; } = 30;
+    public string? Place { get; set; }              // an address or a meeting link
+    public string? Notes { get; set; }
+    public string By { get; set; } = "";
+    public Guid? ByMemberId { get; set; }           // a seat may change only its own events
+    public DateTime CreatedAt { get; set; }
+    public DateTime? RemindedAt { get; set; }       // as on Booking
+    public DateTime? ReminderClaimedAt { get; set; }
+    public int ReminderTries { get; set; }
+    public string? ReminderNote { get; set; }
+}
+
+/// Sending: a try is running (or was cut off). Nowhere: no Telegram, Slack or alert recipient is set up.
+public enum BriefingStatus { Sending, Sent, Failed, Nowhere }
+
+/// Day 31: one morning briefing. One row per workspace and local day, taken before anything is sent.
+public sealed class Briefing : IWorkspaceOwned
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid WorkspaceId { get; set; }
+    public DateOnly Day { get; set; }
+    public BriefingStatus Status { get; set; }
+    public int Attempts { get; set; }
+    public DateTime ClaimedAt { get; set; }
+    public DateTime? SentAt { get; set; }
+    public string By { get; set; } = "";            // "Schedule", or who pressed Send now
+    public string Opening { get; set; } = "";
+    public string Body { get; set; } = "";
+    public string WrittenBy { get; set; } = "";     // the opening lines: "ai" or "rules"
+    public string? Note { get; set; }               // why the rules wrote them
+    public string Result { get; set; } = "";        // Telegram: Sent; Slack: Off; Email: Sent
 }

@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using GrowthDesk.Crm.Api.Ai;
+using GrowthDesk.Crm.Api.Assistant;
 using GrowthDesk.Crm.Api.Bot;
 using GrowthDesk.Crm.Api.Bookings;
 using GrowthDesk.Crm.Api.Calls;
@@ -130,6 +131,13 @@ builder.Services.AddSingleton<DiscountWriter>();      // Day 21: AI discount sug
 builder.Services.AddScoped<DiscountService>();
 builder.Services.AddHostedService<DiscountWorker>();
 
+// Day 31: the executive assistant (Assistant/): the morning briefing, and a reminder before every event
+builder.Services.AddSingleton<BriefingWriter>();
+builder.Services.AddScoped<BriefingService>();
+builder.Services.AddScoped<ReminderService>();
+builder.Services.AddSingleton<AssistantPasses>();
+builder.Services.AddHostedService<AssistantWorker>();
+
 var app = builder.Build();
 
 app.UseCorrelationId();
@@ -170,6 +178,7 @@ workspace.MapDiscountEndpoints();  // Day 21: AI discount suggestions
 workspace.MapPaymentEndpoints();   // Day 22: offers, payment links and access
 workspace.MapAutomationEndpoints();   // Day 23: automation flows and test sends
 workspace.MapAgentEndpoints();        // Day 28: a message from the AI agents to the team
+workspace.MapAssistantEndpoints();    // Day 31: the briefing, team events and reminders
 workspace.MapLotEndpoints();       // Day 19: supplier lots and recalls
 workspace.MapCommerceEndpoints();  // Day 17: the store, orders, products and the webhook log
 app.MapHookEndpoints();   // public: /api/hooks/{ws}, guarded by the source key
@@ -195,5 +204,6 @@ await CallSeeder.UpgradeToDay12Async(app.Services);
 await BookingSeeder.UpgradeToDay13Async(app.Services, app.Configuration);
 await CallSeeder.UpgradeToDay14Async(app.Services);
 await CommerceSeeder.UpgradeToDay17Async(app.Services, app.Configuration);
+await AssistantSeeder.UpgradeToDay31Async(app.Services);
 
 app.Run();

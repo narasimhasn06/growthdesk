@@ -32,8 +32,13 @@ GrowthDesk is built in phases. Each phase ends with a release, a walkthrough vid
   note, move a lead, draft a message. Claude signs in with OAuth as the user, for one workspace, read-only or with changes, and
   can be disconnected at once. It can't send: drafts wait for approval. Also new: notes on a contact, and a Claude skill.
   [docs/mcp.md](docs/mcp.md), [ADR 0013](docs/adr/0013-claude-through-mcp.md)
+- **Executive assistant, part 1 (Day 31).** A morning briefing for the team by Telegram and email: today's events, who waits, who
+  to call first, yesterday and the shop. The AI writes the opening lines from counts only, and an invented figure is thrown away.
+  The team's own events next to the bookings, and one reminder an hour before each. [docs/assistant.md](docs/assistant.md),
+  [ADR 0014](docs/adr/0014-the-assistant-in-the-crm.md)
 
 ### Fixed
+- The weekly evaluation accepts "No holiday result is available" as saying that a part has no result (Day 31).
 - When the checker's answer can't be read, the main model checks instead of nobody, in the CRM and for the agents (Day 29).
 - The agents' numbers say "Conversations now: 14 open" instead of "Inbox now", which reports turned into 14 inboxes
   (Day 29).

@@ -35,6 +35,8 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
     public DbSet<JourneyEvent> JourneyEvents => Set<JourneyEvent>();
     public DbSet<CallLog> Calls => Set<CallLog>();
     public DbSet<Booking> Bookings => Set<Booking>();
+    public DbSet<TeamEvent> TeamEvents => Set<TeamEvent>();   // Day 31: the team's own diary
+    public DbSet<Briefing> Briefings => Set<Briefing>();      // Day 31: morning briefings
     public DbSet<CommerceEvent> CommerceEvents => Set<CommerceEvent>();   // Day 17: the Shopify webhook pipeline
     public DbSet<Product> Products => Set<Product>();
     public DbSet<ProductVariant> ProductVariants => Set<ProductVariant>();
@@ -102,6 +104,9 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
             e.Property(x => x.BookingEndHour).HasDefaultValue(17);
             e.Property(x => x.BookingNoticeHours).HasDefaultValue(2);
             e.Property(x => x.CallListHour).HasDefaultValue(8);   // Day 14; CallListEnabled has no database default (off)
+            // Day 31: the assistant; both switches have no database default (off)
+            e.Property(x => x.BriefingHour).HasDefaultValue(7);
+            e.Property(x => x.ReminderMinutes).HasDefaultValue(60);
             // Day 17: one store, one workspace
             e.Property(x => x.ShopDomain).HasMaxLength(120).HasDefaultValue("");
             e.HasIndex(x => x.ShopDomain).IsUnique().HasFilter("\"ShopDomain\" <> ''");
@@ -499,7 +504,36 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
             e.Property(x => x.Notes).HasMaxLength(300);
             e.Property(x => x.ExternalId).HasMaxLength(64);
             e.Property(x => x.CancelledBy).HasMaxLength(80);
+            e.Property(x => x.ReminderNote).HasMaxLength(200);   // Day 31
             e.HasOne(x => x.Contact).WithMany().HasForeignKey(x => x.ContactId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
+        });
+
+        // Day 31: the team's own events, and one briefing per workspace and day (the unique index is the "once a day")
+        b.Entity<TeamEvent>(e =>
+        {
+            e.ToTable("team_events");
+            e.HasIndex(x => new { x.WorkspaceId, x.StartsAt });
+            e.Property(x => x.Title).HasMaxLength(120);
+            e.Property(x => x.Place).HasMaxLength(200);
+            e.Property(x => x.Notes).HasMaxLength(500);
+            e.Property(x => x.By).HasMaxLength(80);
+            e.Property(x => x.ReminderNote).HasMaxLength(200);
+            e.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
+        });
+        b.Entity<Briefing>(e =>
+        {
+            e.ToTable("briefings");
+            e.HasIndex(x => new { x.WorkspaceId, x.Day }).IsUnique();
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(10);
+            e.Property(x => x.By).HasMaxLength(80);
+            e.Property(x => x.Opening).HasMaxLength(500);
+            e.Property(x => x.Body).HasMaxLength(8000);
+            e.Property(x => x.WrittenBy).HasMaxLength(10);
+            e.Property(x => x.Note).HasMaxLength(200);
+            e.Property(x => x.Result).HasMaxLength(400);
             e.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
             e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
         });

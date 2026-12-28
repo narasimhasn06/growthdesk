@@ -52,11 +52,12 @@ Three fictional businesses share the platform:
 | Autonomy and stop switch | Each agent acts alone, asks first or only reads; one switch stops them all; the team is told when a task fails | 28 | [autonomy](docs/autonomy.md) |
 | Improvement loop | Scores from what people did: replies used, and the answers, bookings and sales after them; 51 evaluation cases; no prompt change passes CI without a score before and after | 29 | [improvement](docs/improvement.md) |
 | GrowthDesk in Claude | An MCP server with OAuth sign-in: search, notes, stage moves and drafts from Claude; nothing is sent without approval | 30 | [mcp](docs/mcp.md) |
+| Executive assistant | A morning briefing for the team (today, who waits, who to call first, yesterday, the shop) and one reminder an hour before every booking or team event | 31 | [assistant](docs/assistant.md) |
 | Operations | Alert emails with recipients you manage, error throttling, report-a-problem with screenshot, audit log | 1, 8 | |
 
 ## Results so far
 
-- **607 automated .NET tests, 261 Python tests and 16 Playwright end-to-end tests** run on every push, with web lint and
+- **642 automated .NET tests, 262 Python tests and 18 Playwright end-to-end tests** run on every push, with web lint and
   build, the whole stack in Docker, a secret scan, then a deploy job: six CI jobs in all. OWASP ZAP scans the live site weekly
   (no High findings).
 - **AI evaluation: 90 / 100** on a fixed set of ten invented messages (category, needs-a-person, urgency, mood),
@@ -96,7 +97,8 @@ tables. Decisions are written down as ADRs:
 [0010 a second model checks](docs/adr/0010-a-second-model-checks.md) ·
 [0011 autonomy and the stop switch](docs/adr/0011-autonomy-and-the-stop-switch.md) ·
 [0012 scores and measured prompts](docs/adr/0012-scores-and-measured-prompts.md) ·
-[0013 Claude through MCP](docs/adr/0013-claude-through-mcp.md)
+[0013 Claude through MCP](docs/adr/0013-claude-through-mcp.md) ·
+[0014 The assistant in the CRM](docs/adr/0014-the-assistant-in-the-crm.md)
 
 **Stack:** ASP.NET Core (.NET 10), EF Core + Npgsql, YARP, Microsoft.Extensions.AI, Serilog, Python (FastAPI, LangGraph, psycopg), pgvector, React + Vite + Tailwind,
 Postgres, Docker, n8n, Playwright, GitHub Actions, Render, Vercel, Neon, Cloudflare. Integrations: Gemini and Claude,

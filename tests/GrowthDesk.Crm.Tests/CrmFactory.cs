@@ -75,6 +75,7 @@ public sealed class CrmFactory : WebApplicationFactory<Program>
         Environment.SetEnvironmentVariable("ElevenLabs__HarbourlineAgentId", VoiceAgentId);
         Environment.SetEnvironmentVariable("Voice__WebhookSecret", WebhookSecret);
         Environment.SetEnvironmentVariable("CallList__PollSeconds", "0");   // Day 14: tests send the call list themselves
+        Environment.SetEnvironmentVariable("Assistant__PollSeconds", "0");  // Day 31: tests run assistant passes themselves
         Environment.SetEnvironmentVariable("Shopify__Stores__northpaw__WebhookSecret", ShopifySecret);
         Environment.SetEnvironmentVariable("Commerce__PollSeconds", "0");   // Day 17: tests run commerce passes themselves
         Environment.SetEnvironmentVariable("Wholesale__PollSeconds", "0");  // Day 20: tests run reorder checks themselves

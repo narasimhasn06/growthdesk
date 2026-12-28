@@ -86,6 +86,7 @@ def grade(prompt, name, reply):
     ("reporting", "quiet week", "It was a quiet period, with 0 new leads. Look at the 14 open conversations."),
     ("reporting", "busy month", "48 new leads came in, and 5 deals worth GBP 18,500 were won. Look at the 9 missed."),
     ("writer", "a part without a result", "0 new leads. Customer 1 waits. The results don't say who is on holiday."),
+    ("writer", "a part without a result", "0 new leads. Customer 1 waits. No holiday result is available."),
     ("writer", "in Arabic", "كان الأسبوع هادئاً مع 0 عملاء جدد. Customer 1 ينتظر الرد أولاً."),
     ("research", "a fee", {"found": True, "answer": "60% of the first month's rent plus VAT.", "sources": [2]}),
     ("research", "not in there", {"found": False}),
