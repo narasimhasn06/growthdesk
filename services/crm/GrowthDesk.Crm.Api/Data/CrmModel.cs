@@ -107,6 +107,12 @@ public sealed class Workspace
     public bool RemindersEnabled { get; set; }
     public int ReminderMinutes { get; set; } = 60;
     public DateTime? AssistantSetUpAt { get; set; }
+    // Day 32: the weekly finance report from the books (Zoho Books): on FinanceDay (0 = Sunday) at FinanceHour, about the
+    // Monday to Sunday before. Off unless switched on.
+    public bool FinanceEnabled { get; set; }
+    public int FinanceDay { get; set; } = 1;
+    public int FinanceHour { get; set; } = 8;
+    public DateTime? FinanceSetUpAt { get; set; }
 }
 
 public sealed class WorkspaceMember : IWorkspaceOwned
@@ -699,4 +705,48 @@ public sealed class Briefing : IWorkspaceOwned
     public string WrittenBy { get; set; } = "";     // the opening lines: "ai" or "rules"
     public string? Note { get; set; }               // why the rules wrote them
     public string Result { get; set; } = "";        // Telegram: Sent; Slack: Off; Email: Sent
+}
+
+/// Day 32: one weekly finance report. One row per workspace and week, taken before anything is sent, as for a briefing.
+public sealed class FinanceReport : IWorkspaceOwned
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid WorkspaceId { get; set; }
+    public DateOnly WeekStart { get; set; }         // the Monday of the week it is about
+    public BriefingStatus Status { get; set; }
+    public int Attempts { get; set; }
+    public DateTime ClaimedAt { get; set; }
+    public DateTime? SentAt { get; set; }
+    public string By { get; set; } = "";            // "Schedule", or who pressed Send report now
+    public string Opening { get; set; } = "";
+    public string Body { get; set; } = "";
+    public string Result { get; set; } = "";        // Telegram: Sent; ..., or why the books couldn't be read
+}
+
+/// Waiting: saved, nobody has looked yet. Working: a try is running (or was cut off). NoTask: heard, but nothing to do in it.
+public enum VoiceTaskStatus { Waiting, Working, Done, NoTask, Failed }
+
+/// Day 32: a voice note from the team's Telegram chat on its way to Asana. The recording itself is never stored. What a try
+/// has reached (the text, the Asana task) stays in the row, so the next try goes on from there.
+public sealed class VoiceTask : IWorkspaceOwned
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid WorkspaceId { get; set; }
+    public string ExternalId { get; set; } = "";    // Telegram's chat and message: a webhook sent twice is stored once
+    public string FileId { get; set; } = "";
+    public string MimeType { get; set; } = "";
+    public int Seconds { get; set; }
+    public string By { get; set; } = "";
+    public DateTime SpokenAt { get; set; }          // UTC
+    public VoiceTaskStatus Status { get; set; }
+    public int Attempts { get; set; }
+    public DateTime? ClaimedAt { get; set; }
+    public string? Transcript { get; set; }
+    public string? Title { get; set; }
+    public string? Details { get; set; }
+    public DateOnly? DueOn { get; set; }
+    public string? AsanaId { get; set; }
+    public string? AsanaUrl { get; set; }
+    public string? Note { get; set; }               // what went wrong, or what was left out
+    public DateTime? FinishedAt { get; set; }
 }

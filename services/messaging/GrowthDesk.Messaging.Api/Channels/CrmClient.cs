@@ -24,6 +24,15 @@ public sealed class CrmClient(IHttpClientFactory http, IOptions<CrmOptions> crm,
         return outcome;
     }
 
+    /// Day 32: a voice note for the assistant. False when the CRM has no use for it (Asana isn't connected).
+    public async Task<bool> TeamVoiceAsync(TeamVoice note, CancellationToken ct)
+    {
+        var answer = await PostAsync("/internal/assistant/voice", note, ct);
+        var outcome = answer is { } a && a.TryGetProperty("outcome", out var o) ? o.GetString() : null;
+        log.LogInformation("Voice note {Id} from the team: {Outcome}", note.ExternalId, outcome);
+        return outcome is "Added" or "Duplicate";
+    }
+
     public async Task ReceiptAsync(Receipt receipt, CancellationToken ct) =>
         await PostAsync("/internal/inbox/status", receipt, ct);
 

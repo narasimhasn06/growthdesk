@@ -16,6 +16,7 @@ namespace GrowthDesk.Crm.Api.Ai;
 /// Day 15: every answer carries the tokens it used (ChatResponse.Usage), and each request logs them with an estimated cost.
 /// Day 27: ChatOptions.ModelId picks another model of the same provider for one call (the checker),
 /// and ChatOptions.Reasoning with a low effort keeps a Gemini model from thinking for half a minute first.
+/// Day 32: a message may carry a recording (DataContent) for Gemini. Claude takes no sound, so there it is refused.
 public sealed class GrowthDeskChatClient(IHttpClientFactory http, IOptions<AiOptions> options, ILogger<GrowthDeskChatClient> log) : IChatClient
 {
     public const string HttpClientName = AiScoreExplainer.HttpClientName;
@@ -103,7 +104,7 @@ public sealed class GrowthDeskChatClient(IHttpClientFactory http, IOptions<AiOpt
             contents = turns.Select(t => new
             {
                 role = t.Role == ChatRole.Assistant ? "model" : "user",
-                parts = new[] { new { text = t.Text } },
+                parts = GeminiParts(t),
             }).ToArray(),
             generationConfig,
         });
@@ -122,9 +123,17 @@ public sealed class GrowthDeskChatClient(IHttpClientFactory http, IOptions<AiOpt
         return (sb.ToString(), usage);
     }
 
+    /// The message's recordings, then its text.
+    internal static object[] GeminiParts(ChatMessage m) =>
+    [
+        .. m.Contents.OfType<DataContent>().Select(d => (object)new { inlineData = new { mimeType = d.MediaType, data = Convert.ToBase64String(d.Data.Span) } }),
+        new { text = m.Text },
+    ];
+
     private async Task<(string? Text, UsageDetails? Usage)> ClaudeAsync(string model, string system, List<ChatMessage> turns, int maxTokens, float? temperature,
         CancellationToken ct)
     {
+        if (turns.Any(t => t.Contents.OfType<DataContent>().Any())) throw new InvalidOperationException("Claude can't listen to recordings: voice notes need Gemini.");
         using var req = new HttpRequestMessage(HttpMethod.Post, "https://api.anthropic.com/v1/messages");
         req.Headers.Add("x-api-key", O.AnthropicApiKey);
         req.Headers.Add("anthropic-version", "2023-06-01");

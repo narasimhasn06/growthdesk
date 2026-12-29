@@ -137,6 +137,23 @@ public sealed class ChannelParsingTests
         Assert.Null(TelegramPayload.Parse(JsonDocument.Parse("""{"update_id":4,"edited_message":{"message_id":7}}""").RootElement));
     }
 
+    // Day 32
+    [Fact]
+    public void Only_a_voice_note_from_the_teams_own_chat_is_one_for_the_assistant()
+    {
+        var voice = JsonDocument.Parse("""
+            {"update_id":5,"message":{"message_id":12,"date":1798500000,"chat":{"id":777,"type":"private"},"from":{"id":777,"first_name":"Ava"},
+             "voice":{"file_id":"AwACAgUAAx","duration":7,"mime_type":"audio/ogg","file_size":28000}}}
+            """).RootElement;
+        var note = TelegramPayload.TeamVoiceNote(voice, " 777 ");
+        Assert.Equal(("777:12", "AwACAgUAAx", "audio/ogg", 7, "Ava"), (note!.ExternalId, note.FileId, note.MimeType, note.Seconds, note.By));
+        Assert.Equal(new DateTime(2026, 12, 28, 23, 20, 0, DateTimeKind.Utc), note.At);
+        Assert.Null(TelegramPayload.TeamVoiceNote(voice, "555"));   // a customer's: it goes to the inbox
+        Assert.Null(TelegramPayload.TeamVoiceNote(voice, ""));
+        Assert.Equal("[voice note]", TelegramPayload.Parse(voice)!.Body);
+        Assert.Null(TelegramPayload.TeamVoiceNote(JsonDocument.Parse("""{"message":{"message_id":13,"chat":{"id":777,"type":"private"},"text":"hi"}}""").RootElement, "777"));
+    }
+
     // ---- email ----
 
     [Fact]

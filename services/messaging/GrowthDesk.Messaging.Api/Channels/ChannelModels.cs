@@ -21,6 +21,9 @@ public sealed record SendResult(string Result, string? ProviderId, string? Detai
 public sealed record Inbound(string Channel, string Account, string From, string? FromName, string? Subject, string Body,
     string? ExternalId, DateTime? At, string? SharedPhone = null);
 
+/// Day 32: a voice note from the team's own chat, for the assistant instead of the inbox.
+public sealed record TeamVoice(string ExternalId, string FileId, string? MimeType, int Seconds, string? By, DateTime? At);
+
 /// A delivery receipt: Sent, Delivered, Read or Failed.
 public sealed record Receipt(string Channel, string ExternalId, string Status, string? Detail);
 

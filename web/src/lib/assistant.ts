@@ -35,3 +35,24 @@ export const reminderChip = {
 /** "14:30" in the workspace's time zone, for a time field. */
 export const timeValue = (iso: string, timeZone: string) =>
   new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(iso))
+
+// Day 32: the finance report and the voice notes. Mirrors Endpoints/FinanceEndpoints.cs. Managers only.
+export type FinanceSettings = { enabled: boolean; day: number; hour: number; timeZone: string }
+export type FinanceReport = {
+  weekStart: string; status: Briefing['status']; attempts: number; claimedAt: string; sentAt: string | null; by: string
+  opening: string; body: string; result: string
+}
+export type FinanceView = { connected: boolean; settings: FinanceSettings; last: FinanceReport | null }
+export type VoiceTaskRow = {
+  id: string; status: 'Waiting' | 'Working' | 'Done' | 'NoTask' | 'Failed'; by: string; spokenAt: string; seconds: number
+  transcript: string | null; title: string | null; dueOn: string | null; url: string | null; note: string | null
+}
+export type VoiceTasksView = { connected: boolean; items: VoiceTaskRow[] }
+
+/** Monday first; the value is .NET's DayOfWeek. */
+export const reportDays = [[1, 'Monday'], [2, 'Tuesday'], [3, 'Wednesday'], [4, 'Thursday'], [5, 'Friday'], [6, 'Saturday'], [0, 'Sunday']] as const
+
+export const voiceChip = {
+  Waiting: { tone: 'info', label: 'Waiting' }, Working: { tone: 'info', label: 'Being worked on' }, Done: { tone: 'ok', label: 'Task made' },
+  NoTask: { tone: 'neutral', label: 'No task in it' }, Failed: { tone: 'bad', label: 'Not in Asana' },
+} as const

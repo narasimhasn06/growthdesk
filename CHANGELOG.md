@@ -36,8 +36,13 @@ GrowthDesk is built in phases. Each phase ends with a release, a walkthrough vid
   to call first, yesterday and the shop. The AI writes the opening lines from counts only, and an invented figure is thrown away.
   The team's own events next to the bookings, and one reminder an hour before each. [docs/assistant.md](docs/assistant.md),
   [ADR 0014](docs/adr/0014-the-assistant-in-the-crm.md)
+- **Executive assistant, part 2 (Day 32).** A voice note to the GrowthDesk bot becomes an Asana task: Gemini writes it down and
+  picks out the task and the date, and the bot answers with what it understood. A weekly finance report from Zoho Books, read
+  only and without AI: invoiced, received, spent, overdue and due soon. Both for managers only.
+  [docs/assistant.md](docs/assistant.md), [ADR 0015](docs/adr/0015-voice-notes-and-the-books.md)
 
 ### Fixed
+- The services no longer log the addresses they call: Telegram's hold the bot's token (Day 32).
 - The weekly evaluation accepts "No holiday result is available" as saying that a part has no result (Day 31).
 - When the checker's answer can't be read, the main model checks instead of nobody, in the CRM and for the agents (Day 29).
 - The agents' numbers say "Conversations now: 14 open" instead of "Inbox now", which reports turned into 14 inboxes

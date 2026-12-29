@@ -37,6 +37,8 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
     public DbSet<Booking> Bookings => Set<Booking>();
     public DbSet<TeamEvent> TeamEvents => Set<TeamEvent>();   // Day 31: the team's own diary
     public DbSet<Briefing> Briefings => Set<Briefing>();      // Day 31: morning briefings
+    public DbSet<FinanceReport> FinanceReports => Set<FinanceReport>();   // Day 32: weekly finance reports
+    public DbSet<VoiceTask> VoiceTasks => Set<VoiceTask>();   // Day 32: voice notes on their way to Asana
     public DbSet<CommerceEvent> CommerceEvents => Set<CommerceEvent>();   // Day 17: the Shopify webhook pipeline
     public DbSet<Product> Products => Set<Product>();
     public DbSet<ProductVariant> ProductVariants => Set<ProductVariant>();
@@ -107,6 +109,9 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
             // Day 31: the assistant; both switches have no database default (off)
             e.Property(x => x.BriefingHour).HasDefaultValue(7);
             e.Property(x => x.ReminderMinutes).HasDefaultValue(60);
+            // Day 32: the finance report. FinanceEnabled has no database default (off); a Sunday (0) must be stored as said.
+            e.Property(x => x.FinanceDay).HasDefaultValue(1).HasSentinel(1);
+            e.Property(x => x.FinanceHour).HasDefaultValue(8);
             // Day 17: one store, one workspace
             e.Property(x => x.ShopDomain).HasMaxLength(120).HasDefaultValue("");
             e.HasIndex(x => x.ShopDomain).IsUnique().HasFilter("\"ShopDomain\" <> ''");
@@ -534,6 +539,38 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
             e.Property(x => x.WrittenBy).HasMaxLength(10);
             e.Property(x => x.Note).HasMaxLength(200);
             e.Property(x => x.Result).HasMaxLength(400);
+            e.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
+        });
+
+        // Day 32: one finance report per workspace and week; one row per voice note
+        b.Entity<FinanceReport>(e =>
+        {
+            e.ToTable("finance_reports");
+            e.HasIndex(x => new { x.WorkspaceId, x.WeekStart }).IsUnique();
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(10);
+            e.Property(x => x.By).HasMaxLength(80);
+            e.Property(x => x.Opening).HasMaxLength(500);
+            e.Property(x => x.Body).HasMaxLength(8000);
+            e.Property(x => x.Result).HasMaxLength(400);
+            e.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
+        });
+        b.Entity<VoiceTask>(e =>
+        {
+            e.ToTable("voice_tasks");
+            e.HasIndex(x => new { x.WorkspaceId, x.ExternalId }).IsUnique();
+            e.Property(x => x.ExternalId).HasMaxLength(80);
+            e.Property(x => x.FileId).HasMaxLength(300);
+            e.Property(x => x.MimeType).HasMaxLength(60);
+            e.Property(x => x.By).HasMaxLength(80);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(10);
+            e.Property(x => x.Transcript).HasMaxLength(4000);
+            e.Property(x => x.Title).HasMaxLength(200);
+            e.Property(x => x.Details).HasMaxLength(2000);
+            e.Property(x => x.AsanaId).HasMaxLength(40);
+            e.Property(x => x.AsanaUrl).HasMaxLength(300);
+            e.Property(x => x.Note).HasMaxLength(300);
             e.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
             e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
         });

@@ -9,6 +9,7 @@ import {
   beforeLabel, briefingStatus, reminderChip, reminderChoices, timeValue,
   type AgendaRow, type AssistantSettings, type AssistantView, type Briefing, type EventBody,
 } from '../lib/assistant'
+import { FinanceCard, VoiceCard } from '../components/AssistantOwner'
 import { Field, WorkspaceGate } from '../components/WorkspaceGate'
 import { Button, Card, Chip, EmptyState, ErrorNote, PageHeader, SkeletonRows, fieldClass } from '../components/ui'
 
@@ -32,6 +33,7 @@ function Assistant({ info }: { info: WorkspaceInfo }) {
           <Agenda v={q.data} info={info} />
           <Now v={q.data} info={info} />
           {q.data.last && <Last b={q.data.last} />}
+          {info.canManage && <><FinanceCard info={info} /><VoiceCard info={info} /></>}
         </>
       )}
     </section>

@@ -6,6 +6,8 @@ using Microsoft.Extensions.Options;
 
 namespace GrowthDesk.Messaging.Api.Endpoints;
 
+public sealed record TelegramFileRequest(string? FileId);
+
 /// Day 6 channel endpoints.
 /// - /api/channels/hooks/...: the providers' webhooks, public through the gateway, each checked by its own signature:
 ///   Twilio (X-Twilio-Signature with TWILIO_AUTH_TOKEN), Meta (X-Hub-Signature-256 with WHATSAPP_APP_SECRET) and
@@ -19,6 +21,7 @@ public static class ChannelEndpoints
     public static void MapChannelEndpoints(this WebApplication app)
     {
         app.MapPost("/internal/channels/send", Send).AllowAnonymous();
+        app.MapPost("/internal/telegram/file", TelegramFile).AllowAnonymous();   // Day 32: a recording, for the CRM
         app.MapGet("/api/channels/status", Status).RequireAuthorization(Policies.Read);
         var hooks = app.MapGroup("/api/channels/hooks").AllowAnonymous();
         hooks.MapPost("/twilio/sms", TwilioSms);
@@ -35,6 +38,15 @@ public static class ChannelEndpoints
     {
         if (!InternalKey.Matches(request, config[InternalKey.ConfigKey])) return InternalKey.Refused();
         return Results.Ok(await channels.SendAsync(req, ct));
+    }
+
+    /// Day 32: 404 when Telegram has no such file, 502 when it can't be reached.
+    private static async Task<IResult> TelegramFile(TelegramFileRequest req, HttpRequest request, IConfiguration config, ChannelDispatcher channels,
+        CancellationToken ct)
+    {
+        if (!InternalKey.Matches(request, config[InternalKey.ConfigKey])) return InternalKey.Refused();
+        var (bytes, status) = await channels.TelegramFileAsync(req.FileId ?? "", ct);
+        return bytes is null ? Results.Problem("The file could not be fetched from Telegram.", statusCode: status) : Results.Bytes(bytes, "application/octet-stream");
     }
 
     private static IResult Status(ChannelDispatcher channels, IOptions<ChannelsOptions> o, IOptions<ImapOptions> imap) =>
@@ -215,6 +227,11 @@ public static class ChannelEndpoints
         try { root = JsonDocument.Parse(body).RootElement.Clone(); }
         catch (JsonException) { return Results.BadRequest(); }
 
+        if (TelegramPayload.TeamVoiceNote(root, telegram.Value.AlertChatId) is { } note)
+        {
+            try { if (await crm.TeamVoiceAsync(note, ct)) return Results.Ok(); }
+            catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException) { return CrmDown(logs, ex); }
+        }
         if (TelegramPayload.Parse(root) is { } inbound)
         {
             try { await crm.FileAsync(inbound, ct); }

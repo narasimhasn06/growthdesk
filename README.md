@@ -52,7 +52,7 @@ Three fictional businesses share the platform:
 | Autonomy and stop switch | Each agent acts alone, asks first or only reads; one switch stops them all; the team is told when a task fails | 28 | [autonomy](docs/autonomy.md) |
 | Improvement loop | Scores from what people did: replies used, and the answers, bookings and sales after them; 51 evaluation cases; no prompt change passes CI without a score before and after | 29 | [improvement](docs/improvement.md) |
 | GrowthDesk in Claude | An MCP server with OAuth sign-in: search, notes, stage moves and drafts from Claude; nothing is sent without approval | 30 | [mcp](docs/mcp.md) |
-| Executive assistant | A morning briefing for the team (today, who waits, who to call first, yesterday, the shop) and one reminder an hour before every booking or team event | 31 | [assistant](docs/assistant.md) |
+| Executive assistant | A morning briefing for the team (today, who waits, who to call first, yesterday, the shop) and one reminder an hour before every booking or team event; voice notes on Telegram that become Asana tasks; a weekly finance report from Zoho Books | 31–32 | [assistant](docs/assistant.md) |
 | Operations | Alert emails with recipients you manage, error throttling, report-a-problem with screenshot, audit log | 1, 8 | |
 
 ## Results so far
@@ -98,7 +98,8 @@ tables. Decisions are written down as ADRs:
 [0011 autonomy and the stop switch](docs/adr/0011-autonomy-and-the-stop-switch.md) ·
 [0012 scores and measured prompts](docs/adr/0012-scores-and-measured-prompts.md) ·
 [0013 Claude through MCP](docs/adr/0013-claude-through-mcp.md) ·
-[0014 The assistant in the CRM](docs/adr/0014-the-assistant-in-the-crm.md)
+[0014 The assistant in the CRM](docs/adr/0014-the-assistant-in-the-crm.md) ·
+[0015 Voice notes and the books](docs/adr/0015-voice-notes-and-the-books.md)
 
 **Stack:** ASP.NET Core (.NET 10), EF Core + Npgsql, YARP, Microsoft.Extensions.AI, Serilog, Python (FastAPI, LangGraph, psycopg), pgvector, React + Vite + Tailwind,
 Postgres, Docker, n8n, Playwright, GitHub Actions, Render, Vercel, Neon, Cloudflare. Integrations: Gemini and Claude,

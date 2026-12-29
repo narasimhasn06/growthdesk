@@ -157,6 +157,19 @@ public static class TwilioPayload
 /// A Telegram Bot API update. Only new private messages are filed; edits, channel posts and group chatter aren't.
 public static class TelegramPayload
 {
+    /// Day 32: a voice note in the team's chat (Telegram:AlertChatId); null for anyone else's, which stays a customer's message.
+    public static TeamVoice? TeamVoiceNote(JsonElement update, string teamChatId)
+    {
+        teamChatId = teamChatId.Trim();
+        if (teamChatId.Length == 0 || !update.TryGetProperty("message", out var m) || !m.TryGetProperty("chat", out var chat)
+            || WhatsAppPayload.Str(chat, "id") != teamChatId || !m.TryGetProperty("voice", out var voice)
+            || WhatsAppPayload.Str(voice, "file_id") is not { Length: > 0 } file || WhatsAppPayload.Str(m, "message_id") is not { } id) return null;
+        m.TryGetProperty("from", out var from);
+        return new TeamVoice($"{teamChatId}:{id}", file, WhatsAppPayload.Str(voice, "mime_type"),
+            int.TryParse(WhatsAppPayload.Str(voice, "duration"), out var s) ? s : 0, WhatsAppPayload.Str(from, "first_name"),
+            WhatsAppPayload.Unix(WhatsAppPayload.Str(m, "date")));
+    }
+
     public static Inbound? Parse(JsonElement update)
     {
         if (!update.TryGetProperty("message", out var m) || m.ValueKind != JsonValueKind.Object) return null;

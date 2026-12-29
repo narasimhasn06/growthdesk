@@ -8,11 +8,13 @@ using GrowthDesk.Crm.Api.Commerce;
 using GrowthDesk.Crm.Api.Consent;
 using GrowthDesk.Crm.Api.Data;
 using GrowthDesk.Crm.Api.Endpoints;
+using GrowthDesk.Crm.Api.Finance;
 using GrowthDesk.Crm.Api.Inbox;
 using GrowthDesk.Crm.Api.Intake;
 using GrowthDesk.Crm.Api.Journeys;
 using GrowthDesk.Crm.Api.Scoring;
 using GrowthDesk.Crm.Api.Texter;
+using GrowthDesk.Crm.Api.Voice;
 using GrowthDesk.Shared.Audit;
 using GrowthDesk.Shared.Auth;
 using GrowthDesk.Shared.Errors;
@@ -138,6 +140,22 @@ builder.Services.AddScoped<ReminderService>();
 builder.Services.AddSingleton<AssistantPasses>();
 builder.Services.AddHostedService<AssistantWorker>();
 
+// Day 32: the weekly finance report from Zoho Books (Finance/), and voice notes that become Asana tasks (Voice/)
+builder.Services.Configure<ZohoOptions>(builder.Configuration.GetSection("Zoho"));
+builder.Services.AddHttpClient(ZohoBooksClient.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(30));
+builder.Services.AddSingleton<IBooks, ZohoBooksClient>();
+builder.Services.AddScoped<FinanceService>();
+builder.Services.Configure<AsanaOptions>(builder.Configuration.GetSection("Asana"));
+builder.Services.AddHttpClient(AsanaClient.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(20));
+builder.Services.AddSingleton<ITaskBoard, AsanaClient>();
+builder.Services.AddHttpClient(VoiceFiles.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(45));
+builder.Services.AddSingleton<IVoiceFiles, VoiceFiles>();
+builder.Services.AddSingleton<VoiceReader>();
+builder.Services.AddSingleton<VoiceSignal>();
+builder.Services.AddScoped<VoiceTaskService>();
+builder.Services.AddSingleton<VoicePasses>();
+builder.Services.AddHostedService<VoiceWorker>();
+
 var app = builder.Build();
 
 app.UseCorrelationId();
@@ -179,6 +197,7 @@ workspace.MapPaymentEndpoints();   // Day 22: offers, payment links and access
 workspace.MapAutomationEndpoints();   // Day 23: automation flows and test sends
 workspace.MapAgentEndpoints();        // Day 28: a message from the AI agents to the team
 workspace.MapAssistantEndpoints();    // Day 31: the briefing, team events and reminders
+workspace.MapFinanceEndpoints();      // Day 32: the finance report and the voice notes, for managers
 workspace.MapLotEndpoints();       // Day 19: supplier lots and recalls
 workspace.MapCommerceEndpoints();  // Day 17: the store, orders, products and the webhook log
 app.MapHookEndpoints();   // public: /api/hooks/{ws}, guarded by the source key
@@ -188,6 +207,7 @@ app.MapVoiceHooks();      // Day 13: public /api/hooks/voice/*, the ElevenLabs a
 app.MapPostCallHook();    // Day 14: public /api/hooks/voice/post-call, ElevenLabs' post-call webhook (HMAC signed)
 app.MapShopifyHooks();    // Day 17: public /api/hooks/shopify/{ws}, Shopify's webhooks (HMAC signed with the store's secret)
 app.MapRazorpayHooks();   // Day 22: public /api/hooks/razorpay/{ws}, Razorpay's webhooks (HMAC signed with the webhook secret)
+app.MapVoiceTaskHook();   // Day 32: /internal/assistant/voice (Messaging service, the team's voice notes)
 app.MapInboxHooks();      // Day 6: /internal/inbox/* (Messaging service, shared key) and /api/hooks/{ws}/chat/* (widget)
 
 using (var scope = app.Services.CreateScope())
@@ -205,5 +225,6 @@ await BookingSeeder.UpgradeToDay13Async(app.Services, app.Configuration);
 await CallSeeder.UpgradeToDay14Async(app.Services);
 await CommerceSeeder.UpgradeToDay17Async(app.Services, app.Configuration);
 await AssistantSeeder.UpgradeToDay31Async(app.Services);
+await AssistantSeeder.UpgradeToDay32Async(app.Services);
 
 app.Run();

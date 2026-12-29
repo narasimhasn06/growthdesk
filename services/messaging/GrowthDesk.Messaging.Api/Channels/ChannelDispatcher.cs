@@ -246,6 +246,37 @@ public sealed class ChannelDispatcher(IHttpClientFactory http, IOptions<Channels
         }
     }
 
+    /// Day 32: a file someone sent the bot: getFile gives its path, then the download. (null, status) when it didn't work.
+    /// The address holds the bot's token, so it is never logged or passed on.
+    public async Task<(byte[]? Bytes, int Status)> TelegramFileAsync(string fileId, CancellationToken ct)
+    {
+        const int max = 5 * 1024 * 1024;
+        var token = telegram.Value.BotToken;
+        if (token.Length == 0 || fileId.Length == 0) return (null, StatusCodes.Status404NotFound);
+        try
+        {
+            var client = http.CreateClient(HttpClientName);
+            using var info = await client.PostAsJsonAsync($"https://api.telegram.org/bot{token}/getFile", new { file_id = fileId }, ct);
+            var json = await ReadJsonAsync(info, ct);
+            var path = json is { } j && j.TryGetProperty("result", out var r) ? Str(r, "file_path") : null;
+            if (path is null || path.Contains("..", StringComparison.Ordinal))
+            {
+                log.LogWarning("Telegram file not found ({Status}): {Reason}", (int)info.StatusCode, json is { } k ? Str(k, "description") : null);
+                return (null, info.StatusCode is System.Net.HttpStatusCode.BadRequest or System.Net.HttpStatusCode.NotFound
+                    ? StatusCodes.Status404NotFound : StatusCodes.Status502BadGateway);
+            }
+            using var file = await client.GetAsync($"https://api.telegram.org/file/bot{token}/{path}", HttpCompletionOption.ResponseHeadersRead, ct);
+            if (!file.IsSuccessStatusCode || file.Content.Headers.ContentLength > max) return (null, StatusCodes.Status502BadGateway);
+            var bytes = await file.Content.ReadAsByteArrayAsync(ct);
+            return bytes.Length > max ? (null, StatusCodes.Status502BadGateway) : (bytes, StatusCodes.Status200OK);
+        }
+        catch (Exception ex) when (ex is HttpRequestException || (ex is TaskCanceledException && !ct.IsCancellationRequested))
+        {
+            log.LogWarning("Telegram file not fetched: {Reason}", ex.GetType().Name);
+            return (null, StatusCodes.Status502BadGateway);
+        }
+    }
+
     // ---- status ----
 
     public IReadOnlyList<ProviderStatus> Status()

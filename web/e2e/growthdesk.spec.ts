@@ -126,10 +126,13 @@ test.describe('as Ava (admin)', () => {
     await page.getByRole('link', { name: 'Assistant' }).first().click()
     await expect(page.getByRole('heading', { name: 'Assistant', level: 1 })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'The briefing as it stands now' })).toBeVisible()
+    // Day 32: the owner's cards
+    await expect(page.getByRole('heading', { name: 'Weekly finance report' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Voice notes to Asana' })).toBeVisible()
     const title = `Accountant ${Date.now()}`
     await page.getByRole('button', { name: 'Add an event' }).click()
     await page.getByLabel('What').fill(title)
-    await page.getByLabel('Day').fill(new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10))
+    await page.getByLabel('Day', { exact: true }).fill(new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10))
     await page.getByLabel('Starts at').fill('10:00')
     await page.getByRole('button', { name: 'Save' }).click()
     const row = page.getByRole('listitem').filter({ hasText: title })
@@ -177,6 +180,8 @@ test.describe('as Vera (viewer)', () => {
     await expect(page.getByRole('heading', { name: 'The briefing as it stands now' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Add an event' })).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Send briefing now' })).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: 'Weekly finance report' })).toHaveCount(0)   // Day 32: managers only
+    await expect(page.getByRole('heading', { name: 'Voice notes to Asana' })).toHaveCount(0)
     await expect(page.getByRole('checkbox')).toHaveCount(0)
   })
 

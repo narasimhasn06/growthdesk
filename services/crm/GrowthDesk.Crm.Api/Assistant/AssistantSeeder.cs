@@ -23,4 +23,15 @@ public static class AssistantSeeder
         }
         if (pending.Count > 0) await db.SaveChangesAsync();
     }
+
+    /// Day 32, once per workspace (FinanceSetUpAt): Harbourline gets the weekly finance report. Nothing is sent until the books
+    /// are connected (Zoho:* settings).
+    public static async Task UpgradeToDay32Async(IServiceProvider services)
+    {
+        using var scope = services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<CrmDb>();
+        var now = scope.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime;
+        await db.Workspaces.Where(w => w.FinanceSetUpAt == null)
+            .ExecuteUpdateAsync(u => u.SetProperty(w => w.FinanceEnabled, w => w.Slug == "harbourline").SetProperty(w => w.FinanceSetUpAt, now));
+    }
 }

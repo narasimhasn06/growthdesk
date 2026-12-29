@@ -69,6 +69,15 @@ services:
       # Day 22: the access provider. A URL here gets every grant and revoke as signed JSON (Zapier, Make, n8n); empty = GrowthDesk only.
       Access__Workspaces__northpaw__WebhookUrl: ${ACCESS_WEBHOOK_URL:-}
       Access__Workspaces__northpaw__WebhookSecret: ${ACCESS_WEBHOOK_SECRET:-}
+      # Day 32: Harbourline's books (Zoho Books, reading only) for the weekly finance report, and the Asana project that the
+      # team's voice notes go to. Empty = no report / voice notes go to the inbox.
+      Zoho__ClientId: ${ZOHO_CLIENT_ID:-}
+      Zoho__ClientSecret: ${ZOHO_CLIENT_SECRET:-}
+      Zoho__RefreshToken: ${ZOHO_REFRESH_TOKEN:-}
+      Zoho__OrganizationId: ${ZOHO_ORGANIZATION_ID:-}
+      Zoho__Domain: ${ZOHO_DOMAIN:-in}
+      Asana__AccessToken: ${ASANA_ACCESS_TOKEN:-}
+      Asana__ProjectId: ${ASANA_PROJECT_ID:-}
     depends_on: { postgres: { condition: service_healthy } }
 
   messaging-api:

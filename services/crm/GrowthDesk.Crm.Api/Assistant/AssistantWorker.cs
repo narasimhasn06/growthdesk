@@ -1,19 +1,20 @@
 using GrowthDesk.Crm.Api.Bookings;
 using GrowthDesk.Crm.Api.Data;
+using GrowthDesk.Crm.Api.Finance;
 using Microsoft.EntityFrameworkCore;
 
 namespace GrowthDesk.Crm.Api.Assistant;
 
 /// Day 31: one look at every workspace. Reminders first, because they can't wait. An error in one workspace doesn't stop
-/// the others.
-public sealed class AssistantPasses(IServiceScopeFactory scopes, TimeProvider clock, ILogger<AssistantPasses> log)
+/// the others. Day 32: the weekly finance report, for the workspace the books belong to.
+public sealed class AssistantPasses(IServiceScopeFactory scopes, IBooks books, TimeProvider clock, ILogger<AssistantPasses> log)
 {
     public async Task RunAsync(CancellationToken ct)
     {
         List<Workspace> all;
         await using (var scope = scopes.CreateAsyncScope())
             all = await scope.ServiceProvider.GetRequiredService<CrmDb>().Workspaces.AsNoTracking()
-                .Where(w => w.RemindersEnabled || w.BriefingEnabled).OrderBy(w => w.Slug).ToListAsync(ct);
+                .Where(w => w.RemindersEnabled || w.BriefingEnabled || w.FinanceEnabled).OrderBy(w => w.Slug).ToListAsync(ct);
 
         foreach (var ws in all.Where(w => w.RemindersEnabled))
             await InAsync(ws, "Reminders", sp => sp.GetRequiredService<ReminderService>().SendDueAsync(ws, ct));
@@ -21,6 +22,9 @@ public sealed class AssistantPasses(IServiceScopeFactory scopes, TimeProvider cl
         foreach (var ws in all.Where(w => w.BriefingEnabled
                      && BriefingRules.InWindow(TimeZoneInfo.ConvertTimeFromUtc(now, BookingRules.Zone(w)), w.BriefingHour)))
             await InAsync(ws, "Briefing", sp => sp.GetRequiredService<BriefingService>().SendDueAsync(ws, ct));
+        foreach (var ws in all.Where(w => w.FinanceEnabled && books.Configured(w.Slug)
+                     && FinanceRules.IsDue(TimeZoneInfo.ConvertTimeFromUtc(now, BookingRules.Zone(w)), w.FinanceDay, w.FinanceHour)))
+            await InAsync(ws, "Finance report", sp => sp.GetRequiredService<FinanceService>().SendDueAsync(ws, ct));
     }
 
     private async Task InAsync(Workspace ws, string what, Func<IServiceProvider, Task> work)

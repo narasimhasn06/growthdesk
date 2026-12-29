@@ -12,6 +12,8 @@ values go into user-secrets (when you `dotnet run` the Messaging API), the git-i
 | Telegram | Bot "GrowthDesk Alerts" | `Telegram:BotToken`, `Telegram:AlertChatId` | Pending (new number locked by Telegram for a day) |
 | Shopify | Dev store `northpaw-treats-demo.myshopify.com` (Basic plan features, test data) | `SHOPIFY_*` in `.env.example` | Store made; Admin API app in Phase 3 |
 | ElevenLabs Agents | Agent "Harbourline Receptionist", guardrails on; restricted key `growthdesk` (Agents write, Voices read, 5,000-credit cap) | `ElevenLabs:ApiKey`, `ElevenLabs:HarbourlineAgentId` | Agent tested in the browser |
+| Zoho Books | Test organisation; Self Client on api-console.zoho.in, reading only (`node scripts/zoho-connect.mjs`) | `ZOHO_*` in `.env.example`; `Zoho__*` on Render | Day 32 |
+| Asana | Personal access token and one project | `ASANA_*` in `.env.example`; `Asana__*` on Render | Day 32 |
 
 ## Setting the values locally
 
