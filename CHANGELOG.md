@@ -1,8 +1,16 @@
 # Changelog
 
-GrowthDesk is built in phases. Each phase ends with a release, a walkthrough video and an updated case study.
+GrowthDesk is built in phases. Each phase ends with a release; Phases 4 and 5 share one walkthrough video and case study
+update, which come with v5.0.0.
 
-## Unreleased: Phase 4, AI agent team, Python service and MCP (Days 24–33)
+## Unreleased: Phase 5, content, growth and handover (Days 33–38)
+
+Planned: content tools, a "war room" page for failed webhooks and incidents, and a consultant pack.
+
+## v4.0.0, 29 Dec 2026: Phase 4, AI agent team, Python service and MCP (Days 24–32)
+
+Phase 4 adds a Python service with a team of AI agents that a second model checks, one switch stops and logged scores
+measure; GrowthDesk's own tools inside Claude; and an executive assistant for the business owner.
 
 ### Added
 - **Python agents service (Day 24).** A FastAPI service behind the same gateway: it needs the gateway's key and the
@@ -52,6 +60,20 @@ GrowthDesk is built in phases. Each phase ends with a release, a walkthrough vid
 
 ### Changed
 - Postgres in Docker and in the agents CI job is the pgvector build of the same Postgres 17.
+
+### Numbers
+- 682 .NET tests, 262 Python tests and 18 Playwright end-to-end tests; six CI jobs.
+- Nine database migrations: four in the CRM (Day27Checker to Day32VoiceFinance), one in the gateway (Day30Connections) and
+  four in the agents service.
+- 51 evaluation cases score the six measured prompts.
+- Live: the finance report matched figures worked out by hand from the test books, and a Telegram voice note became one
+  Asana task with the right date.
+
+### Known limits
+- The assistant works with one Telegram bot, one Asana project and one set of books, all for Harbourline Estates. The books
+  are a Zoho Books test organisation in rupees.
+- A time of day said in a voice note doesn't reach the Asana due date, which holds the date only.
+- WhatsApp messages can't go out yet: Meta wants the business verified first. Incoming ones work.
 
 ## v3.0.0, 21 Dec 2026: Phase 3, commerce and payments (Days 17–23)
 

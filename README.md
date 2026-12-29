@@ -17,9 +17,9 @@ Three fictional businesses share the platform:
 | Falcon Sports Academy | Sports club, Arabic and English | Bilingual WhatsApp and Telegram menu bot, speed-to-lead, trial and renewal reminders |
 | Northpaw Treats | Pet-treat brand on a Shopify development store | Commerce events (Phase 3) |
 
-> Status: v3.0.0. Phase 1 (CRM and unified inbox, Days 1–9), Phase 2 (AI conversations and voice, Days 10–16) and
-> Phase 3 (commerce and payments, Days 17–23) are live. Phase 4 (AI agent team,
-> Python service and MCP, Days 24–33) is in progress. Built in public from what 11 Upwork automation and AI job posts ask for.
+> Status: v4.0.0. Phase 1 (CRM and unified inbox, Days 1–9), Phase 2 (AI conversations and voice, Days 10–16),
+> Phase 3 (commerce and payments, Days 17–23) and Phase 4 (AI agent team, Python service and MCP, Days 24–32) are live.
+> Phase 5 (content, growth and handover, Days 33–38) is next. Built in public from what 11 Upwork automation and AI job posts ask for.
 
 ## What it does
 
@@ -57,7 +57,7 @@ Three fictional businesses share the platform:
 
 ## Results so far
 
-- **642 automated .NET tests, 262 Python tests and 18 Playwright end-to-end tests** run on every push, with web lint and
+- **682 automated .NET tests, 262 Python tests and 18 Playwright end-to-end tests** run on every push, with web lint and
   build, the whole stack in Docker, a secret scan, then a deploy job: six CI jobs in all. OWASP ZAP scans the live site weekly
   (no High findings).
 - **AI evaluation: 90 / 100** on a fixed set of ten invented messages (category, needs-a-person, urgency, mood),
