@@ -36,13 +36,18 @@ public sealed partial class DraftChecker(IChatClient chat, AiBudget budget, IOpt
     public bool Enabled => Model.Length > 0;
 
     /// Masks the names and contact details, asks the checker, and reads its answer. Never throws for an AI problem.
-    public async Task<CheckOutcome> CheckAsync(string business, string industry, string houseStyle, string proof,
-        IReadOnlyList<CheckPart> parts, IReadOnlyList<string> names, CancellationToken ct)
+    public Task<CheckOutcome> CheckAsync(string business, string industry, string houseStyle, string proof,
+        IReadOnlyList<CheckPart> parts, IReadOnlyList<string> names, CancellationToken ct) =>
+        CheckAsync(SystemPrompt(business, industry, houseStyle), proof, parts, names, ct);
+
+    /// Day 33: the same check with another prompt, for texts that answer no customer (the content calendar). Nobody waits for those, so
+    /// patience lets the second model take that many times longer before the writer's own model steps in.
+    public async Task<CheckOutcome> CheckAsync(string system, string proof, IReadOnlyList<CheckPart> parts, IReadOnlyList<string> names,
+        CancellationToken ct, int patience = 1)
     {
         if (!Enabled) return new(false, [], "", null);
         proof = PiiMask.Mask(proof, names);
         parts = parts.Select(p => p with { Text = PiiMask.Mask(p.Text, names) }).ToList();
-        var system = SystemPrompt(business, industry, houseStyle);
         var user = UserPrompt(proof, parts);
         var writer = Meta?.DefaultModelId ?? "";
         // A checker model that is over its quota, overloaded, too slow, gone or unreadable: the writer's own model checks instead, in a fresh
@@ -59,7 +64,7 @@ public sealed partial class DraftChecker(IChatClient chat, AiBudget budget, IOpt
             try
             {
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                timeout.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(options.Value.TimeoutSeconds, 5, 60)));
+                timeout.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(options.Value.TimeoutSeconds * patience, 5, 60)));
                 // No temperature: some of the newer models refuse one. Little thinking: enough for a small comparison,
                 // and a bigger model at its default level took over 30 seconds for one short reply
                 var response = await chat.GetResponseAsync(

@@ -5,7 +5,13 @@ update, which come with v5.0.0.
 
 ## Unreleased: Phase 5, content, growth and handover (Days 33–38)
 
-Planned: content tools, a "war room" page for failed webhooks and incidents, and a consultant pack.
+Planned: short clips, a competitor summary and an SEO audit, a "war room" page for failed webhooks and incidents, and a consultant pack.
+
+### Added
+- **Content calendar (Day 33).** A weekly rhythm for each workspace; "Plan this week" makes a draft for every slot, with a caption in
+  English or Arabic and a shot-by-shot script for videos. Fixed rules and the checker hold back prices, offers and promises that aren't in
+  the facts about the business. A manager approves; GrowthDesk posts nothing itself. [docs/content.md](docs/content.md),
+  [ADR 0016](docs/adr/0016-content-is-approved-and-posted-by-people.md)
 
 ## v4.0.0, 29 Dec 2026: Phase 4, AI agent team, Python service and MCP (Days 24–32)
 

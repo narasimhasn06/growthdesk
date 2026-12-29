@@ -113,6 +113,9 @@ public sealed class Workspace
     public int FinanceDay { get; set; } = 1;
     public int FinanceHour { get; set; } = 8;
     public DateTime? FinanceSetUpAt { get; set; }
+    // Day 33: the content calendar (Content/). ContentFacts is everything the AI may say about the business in a post.
+    public string ContentFacts { get; set; } = "";
+    public DateTime? ContentSetUpAt { get; set; }
 }
 
 public sealed class WorkspaceMember : IWorkspaceOwned
@@ -749,4 +752,59 @@ public sealed class VoiceTask : IWorkspaceOwned
     public string? AsanaUrl { get; set; }
     public string? Note { get; set; }               // what went wrong, or what was left out
     public DateTime? FinishedAt { get; set; }
+}
+
+public enum ContentChannel { Instagram, Facebook, LinkedIn, YouTube, TikTok }
+public enum ContentFormat { Post, Video }
+
+/// Day 33: one slot of the weekly rhythm. Day is .NET's DayOfWeek (0 = Sunday), Hour is in the workspace's time zone.
+public sealed class ContentSlot : IWorkspaceOwned
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid WorkspaceId { get; set; }
+    public int Day { get; set; }
+    public int Hour { get; set; }
+    public ContentChannel Channel { get; set; }
+    public ContentFormat Format { get; set; }
+    public string Language { get; set; } = "en";    // "en" or "ar"
+    public string Theme { get; set; } = "";
+}
+
+/// Waiting: planned, the AI hasn't finished it. Draft: a person has to look. Posted is what a person says; GrowthDesk posts nothing.
+public enum ContentStatus { Waiting, Draft, Approved, Posted, Skipped }
+
+/// Day 33: one post. It copies what its slot said on the day it was planned, so a later change of the rhythm leaves it alone.
+/// Problem holds the draft: it can't be approved until someone edits it or has it written again. Version stops one person (or the
+/// worker) from overwriting another's change.
+public sealed class ContentPost : IWorkspaceOwned
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid WorkspaceId { get; set; }
+    public Guid SlotId { get; set; }                // no foreign key: a slot may go, its posts stay
+    public DateOnly Day { get; set; }
+    public int Hour { get; set; }
+    public ContentChannel Channel { get; set; }
+    public ContentFormat Format { get; set; }
+    public string Language { get; set; } = "en";
+    public string Theme { get; set; } = "";
+    public ContentStatus Status { get; set; }
+    public int Version { get; set; } = 1;
+    public string Topic { get; set; } = "";
+    public string Caption { get; set; } = "";
+    public string Hashtags { get; set; } = "";      // "#one #two"
+    public string Script { get; set; } = "";        // a JSON list of ContentScene; "" for a post
+    public string? Wish { get; set; }               // what "Write again" asked for
+    public string By { get; set; } = "";            // "ai", "ai, edited" or "person"
+    public string? Problem { get; set; }
+    public string? Note { get; set; }               // why there is no AI text, or no check
+    public string? Model { get; set; }
+    public string? CheckedBy { get; set; }
+    public decimal? AiCostUsd { get; set; }
+    public int Attempts { get; set; }
+    public DateTime? ClaimedAt { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
+    public string PlannedBy { get; set; } = "";
+    public string? DecidedBy { get; set; }          // who approved, skipped or posted it
+    public DateTime? DecidedAt { get; set; }
 }

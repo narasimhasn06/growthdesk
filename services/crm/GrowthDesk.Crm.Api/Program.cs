@@ -6,6 +6,7 @@ using GrowthDesk.Crm.Api.Bookings;
 using GrowthDesk.Crm.Api.Calls;
 using GrowthDesk.Crm.Api.Commerce;
 using GrowthDesk.Crm.Api.Consent;
+using GrowthDesk.Crm.Api.Content;
 using GrowthDesk.Crm.Api.Data;
 using GrowthDesk.Crm.Api.Endpoints;
 using GrowthDesk.Crm.Api.Finance;
@@ -156,6 +157,13 @@ builder.Services.AddScoped<VoiceTaskService>();
 builder.Services.AddSingleton<VoicePasses>();
 builder.Services.AddHostedService<VoiceWorker>();
 
+// Day 33: the content calendar (Content/): captions and video scripts, written by the AI, approved by a person, posted by nobody here
+builder.Services.AddSingleton<ContentWriter>();
+builder.Services.AddSingleton<ContentSignal>();
+builder.Services.AddScoped<ContentService>();
+builder.Services.AddSingleton<ContentPasses>();
+builder.Services.AddHostedService<ContentWorker>();
+
 var app = builder.Build();
 
 app.UseCorrelationId();
@@ -198,6 +206,7 @@ workspace.MapAutomationEndpoints();   // Day 23: automation flows and test sends
 workspace.MapAgentEndpoints();        // Day 28: a message from the AI agents to the team
 workspace.MapAssistantEndpoints();    // Day 31: the briefing, team events and reminders
 workspace.MapFinanceEndpoints();      // Day 32: the finance report and the voice notes, for managers
+workspace.MapContentEndpoints();      // Day 33: the content calendar
 workspace.MapLotEndpoints();       // Day 19: supplier lots and recalls
 workspace.MapCommerceEndpoints();  // Day 17: the store, orders, products and the webhook log
 app.MapHookEndpoints();   // public: /api/hooks/{ws}, guarded by the source key
@@ -226,5 +235,6 @@ await CallSeeder.UpgradeToDay14Async(app.Services);
 await CommerceSeeder.UpgradeToDay17Async(app.Services, app.Configuration);
 await AssistantSeeder.UpgradeToDay31Async(app.Services);
 await AssistantSeeder.UpgradeToDay32Async(app.Services);
+await ContentSeeder.UpgradeToDay33Async(app.Services);
 
 app.Run();

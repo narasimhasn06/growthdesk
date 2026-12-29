@@ -39,6 +39,8 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
     public DbSet<Briefing> Briefings => Set<Briefing>();      // Day 31: morning briefings
     public DbSet<FinanceReport> FinanceReports => Set<FinanceReport>();   // Day 32: weekly finance reports
     public DbSet<VoiceTask> VoiceTasks => Set<VoiceTask>();   // Day 32: voice notes on their way to Asana
+    public DbSet<ContentSlot> ContentSlots => Set<ContentSlot>();   // Day 33: the content calendar's weekly rhythm
+    public DbSet<ContentPost> ContentPosts => Set<ContentPost>();   // Day 33: planned posts, their captions and scripts
     public DbSet<CommerceEvent> CommerceEvents => Set<CommerceEvent>();   // Day 17: the Shopify webhook pipeline
     public DbSet<Product> Products => Set<Product>();
     public DbSet<ProductVariant> ProductVariants => Set<ProductVariant>();
@@ -112,6 +114,7 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
             // Day 32: the finance report. FinanceEnabled has no database default (off); a Sunday (0) must be stored as said.
             e.Property(x => x.FinanceDay).HasDefaultValue(1).HasSentinel(1);
             e.Property(x => x.FinanceHour).HasDefaultValue(8);
+            e.Property(x => x.ContentFacts).HasMaxLength(4000).HasDefaultValue("");   // Day 33
             // Day 17: one store, one workspace
             e.Property(x => x.ShopDomain).HasMaxLength(120).HasDefaultValue("");
             e.HasIndex(x => x.ShopDomain).IsUnique().HasFilter("\"ShopDomain\" <> ''");
@@ -571,6 +574,46 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
             e.Property(x => x.AsanaId).HasMaxLength(40);
             e.Property(x => x.AsanaUrl).HasMaxLength(300);
             e.Property(x => x.Note).HasMaxLength(300);
+            e.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
+        });
+
+        b.Entity<ContentSlot>(e =>
+        {
+            e.ToTable("content_slots");
+            e.HasIndex(x => x.WorkspaceId);
+            e.Property(x => x.Channel).HasConversion<string>().HasMaxLength(12);
+            e.Property(x => x.Format).HasConversion<string>().HasMaxLength(8);
+            e.Property(x => x.Language).HasMaxLength(2);
+            e.Property(x => x.Theme).HasMaxLength(200);
+            e.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
+        });
+        b.Entity<ContentPost>(e =>
+        {
+            e.ToTable("content_posts");
+            // the duplicate check: a week planned twice has each slot once a day
+            e.HasIndex(x => new { x.WorkspaceId, x.Day, x.SlotId }).IsUnique();
+            e.HasIndex(x => x.Status).HasFilter("\"Status\" = 'Waiting'");
+            e.Property(x => x.Version).IsConcurrencyToken();
+            e.Property(x => x.Channel).HasConversion<string>().HasMaxLength(12);
+            e.Property(x => x.Format).HasConversion<string>().HasMaxLength(8);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(10);
+            e.Property(x => x.Language).HasMaxLength(2);
+            e.Property(x => x.Theme).HasMaxLength(200);
+            e.Property(x => x.Topic).HasMaxLength(160);
+            e.Property(x => x.Caption).HasMaxLength(4000);
+            e.Property(x => x.Hashtags).HasMaxLength(300);
+            e.Property(x => x.Script).HasMaxLength(16000);
+            e.Property(x => x.Wish).HasMaxLength(300);
+            e.Property(x => x.By).HasMaxLength(12);
+            e.Property(x => x.Problem).HasMaxLength(300);
+            e.Property(x => x.Note).HasMaxLength(300);
+            e.Property(x => x.Model).HasMaxLength(80);
+            e.Property(x => x.CheckedBy).HasMaxLength(80);
+            e.Property(x => x.AiCostUsd).HasPrecision(12, 6);
+            e.Property(x => x.PlannedBy).HasMaxLength(80);
+            e.Property(x => x.DecidedBy).HasMaxLength(80);
             e.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
             e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
         });

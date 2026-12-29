@@ -148,6 +148,30 @@ test.describe('as Ava (admin)', () => {
     await expect(row).toHaveCount(0)
   })
 
+  // Day 33. Seven weeks ahead, so a run on a stack in use stays out of the way; works with and without an AI key
+  test('a week of content is planned, written, approved, and a draft again after an edit', async ({ page }) => {
+    await page.getByRole('link', { name: 'Content' }).first().click()
+    await expect(page.getByRole('heading', { name: 'Weekly rhythm' })).toBeVisible()
+    for (let i = 0; i < 7; i++) await page.getByRole('button', { name: 'The week after' }).click()
+    await page.getByRole('button', { name: 'Plan this week' }).click()
+    const week = page.getByRole('list', { name: 'The week' })
+    await expect(week.getByRole('button')).toHaveCount(4)
+    await week.getByRole('button').first().click()
+    const edit = page.getByRole('button', { name: /^(Edit|Write it)$/ })
+    await edit.click({ timeout: 60_000 })   // it is there once the worker has been
+    const save = async (text: string) => {
+      await page.getByLabel('Caption').fill(text)
+      await page.getByRole('button', { name: 'Save', exact: true }).click()
+      await expect(page.getByText(text)).toBeVisible()
+    }
+    await save(`Curtains open, lamps on. ${Date.now()}`)
+    await page.getByRole('button', { name: 'Approve' }).click()
+    await expect(week.getByRole('button').first()).toContainText('Approved')
+    await edit.click()
+    await save(`Lamps on, curtains open. ${Date.now()}`)
+    await expect(week.getByRole('button').first()).toContainText('To check')
+  })
+
   test('the pipeline and contacts load', async ({ page }) => {
     await page.getByRole('link', { name: 'Pipeline' }).first().click()
     await expect(page.getByRole('heading', { name: 'Harbourline Estates pipeline' })).toBeVisible()
@@ -183,6 +207,15 @@ test.describe('as Vera (viewer)', () => {
     await expect(page.getByRole('heading', { name: 'Weekly finance report' })).toHaveCount(0)   // Day 32: managers only
     await expect(page.getByRole('heading', { name: 'Voice notes to Asana' })).toHaveCount(0)
     await expect(page.getByRole('checkbox')).toHaveCount(0)
+  })
+
+  test('she can read the content calendar but change nothing', async ({ page }) => {
+    await signInVera(page)
+    await chooseWorkspace(page, 'Harbourline Estates')
+    await page.getByRole('link', { name: 'Content' }).first().click()
+    await expect(page.getByRole('heading', { name: 'What the AI may say about the business' })).toBeVisible()
+    for (const name of ['Plan this week', 'Change the rhythm', 'Change the facts'])
+      await expect(page.getByRole('button', { name })).toHaveCount(0)
   })
 
   test('on a phone the bottom bar replaces the side menu', async ({ page }) => {
