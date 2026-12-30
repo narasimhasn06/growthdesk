@@ -1,16 +1,39 @@
 import { useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, apiPost, type ApiError } from '../lib/api'
 import { ws, type WorkspaceInfo } from '../lib/crm'
 import { addDays, dayLabel, hourLabel } from '../lib/bookings'
 import { contentChip, type ContentPost, type ContentView } from '../lib/content'
+import { ClipVideos } from '../components/ClipVideos'
 import { ContentPostPanel } from '../components/ContentPostPanel'
 import { ContentSetup } from '../components/ContentSetup'
 import { WorkspaceGate } from '../components/WorkspaceGate'
 import { Button, Chip, EmptyState, ErrorNote, PageHeader, SkeletonRows } from '../components/ui'
 
 export default function ContentPage() {
-  return <WorkspaceGate>{info => <Content key={info.slug} info={info} />}</WorkspaceGate>
+  return <WorkspaceGate>{info => <ContentTabs key={info.slug} info={info} />}</WorkspaceGate>
+}
+
+const tabs = [['calendar', 'Calendar'], ['clips', 'Short clips']] as const
+
+function ContentTabs({ info }: { info: WorkspaceInfo }) {
+  const [sp, setSp] = useSearchParams()
+  const tab = sp.get('tab') === 'clips' ? 'clips' : 'calendar'
+  return (
+    <section className="max-w-7xl space-y-5">
+      <PageHeader title="Content" subtitle={tab === 'clips'
+        ? 'Short clips from a long video, chosen by the AI and approved by a person. They are cut on your own computer, and GrowthDesk posts nothing itself'
+        : `Posts and video scripts for a week, written by the AI and approved by a person. GrowthDesk posts nothing itself · times in ${info.timeZone}`} />
+      <div role="tablist" aria-label="Content" className="flex gap-1 border-b border-line">
+        {tabs.map(([key, label]) => (
+          <button key={key} role="tab" aria-selected={tab === key} onClick={() => setSp(key === 'clips' ? { tab: key } : {}, { replace: true })}
+            className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium ${tab === key ? 'border-brand text-brand' : 'border-transparent text-muted hover:text-ink'}`}>{label}</button>
+        ))}
+      </div>
+      {tab === 'clips' ? <ClipVideos info={info} /> : <Content info={info} />}
+    </section>
+  )
 }
 
 /** Day 33: the content calendar, a week at a time. GrowthDesk writes and keeps the posts; a person puts them in the channel. */
@@ -33,8 +56,7 @@ function Content({ info }: { info: WorkspaceInfo }) {
   const writing = v?.posts.filter(p => p.status === 'Waiting').length ?? 0
   const over = v ? addDays(v.week, 6) < v.today : false
   return (
-    <section className="max-w-7xl space-y-5">
-      <PageHeader title="Content" subtitle={`Posts and video scripts for a week, written by the AI and approved by a person. GrowthDesk posts nothing itself · times in ${info.timeZone}`} />
+    <>
       {q.isLoading && <SkeletonRows rows={5} />}
       {q.error && <ErrorNote message={(q.error as Error).message} />}
       {v && (
@@ -56,7 +78,7 @@ function Content({ info }: { info: WorkspaceInfo }) {
           <ContentSetup v={v} info={info} />
         </>
       )}
-    </section>
+    </>
   )
 }
 

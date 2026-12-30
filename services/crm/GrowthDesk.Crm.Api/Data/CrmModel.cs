@@ -808,3 +808,50 @@ public sealed class ContentPost : IWorkspaceOwned
     public string? DecidedBy { get; set; }          // who approved, skipped or posted it
     public DateTime? DecidedAt { get; set; }
 }
+
+/// Day 34: a long video whose subtitles GrowthDesk knows. The video file stays on someone's computer. Waiting: the AI is choosing clips.
+public enum ClipVideoStatus { Waiting, Ready }
+
+public sealed class ClipVideo : IWorkspaceOwned
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid WorkspaceId { get; set; }
+    public string Title { get; set; } = "";
+    public string Transcript { get; set; } = "";    // a JSON list of ClipLine: one whole sentence each, with its time
+    public int Seconds { get; set; }                // when the last sentence ends
+    public ClipVideoStatus Status { get; set; }
+    public int Version { get; set; } = 1;
+    public string? Wish { get; set; }               // what "Choose again" asked for
+    public string? Note { get; set; }               // why there are no picks
+    public string? Model { get; set; }
+    public decimal? AiCostUsd { get; set; }
+    public int Attempts { get; set; }
+    public DateTime? ClaimedAt { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public string AddedBy { get; set; } = "";
+}
+
+/// Day 34: one clip: a run of sentences of the video and the words that go with it. Its states are those of a post, without Waiting.
+public sealed class Clip : IWorkspaceOwned
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid WorkspaceId { get; set; }
+    public Guid VideoId { get; set; }
+    public int FromLine { get; set; }               // the numbers of its first and last sentence, from 1
+    public int ToLine { get; set; }
+    public ContentStatus Status { get; set; } = ContentStatus.Draft;
+    public int Version { get; set; } = 1;
+    public string Title { get; set; } = "";
+    public string Hook { get; set; } = "";          // the words at the top of the picture
+    public string Caption { get; set; } = "";
+    public string Hashtags { get; set; } = "";
+    public string Why { get; set; } = "";           // why the AI chose it, for the team
+    public string By { get; set; } = "";            // "ai", "ai, edited" or "person"
+    public string? Problem { get; set; }
+    public string? Note { get; set; }
+    public string? CheckedBy { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
+    public string? DecidedBy { get; set; }
+    public DateTime? DecidedAt { get; set; }
+}

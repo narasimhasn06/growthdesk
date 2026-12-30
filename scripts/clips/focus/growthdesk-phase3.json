@@ -1,0 +1,25 @@
+{
+ "kind": "growthdesk-focus", "format": 1, "video": "GrowthDesk-Phase3-Walkthrough.mp4",
+ "focus": [
+  {"sentence": 5, "box": [96, 160, 392, 161]},
+  {"sentence": 5, "at": "every webhook", "box": [541, 160, 392, 161]},
+  {"sentence": 6, "box": [98, 428, 620, 245]},
+  {"sentence": 6, "at": "stored once", "box": [986, 160, 392, 161]},
+  {"sentence": 6, "at": "applied by", "box": [1431, 160, 392, 161]},
+  {"sentence": 7, "box": [1260, 400, 565, 160]},
+  {"sentence": 8, "box": [1260, 580, 565, 161]},
+  {"sentence": 8, "at": "before a person", "box": [1260, 760, 565, 160]},
+  {"sentence": 9, "box": [97, 166, 1120, 305]},
+  {"sentence": 9, "at": "anything at", "box": [97, 166, 554, 99]},
+  {"sentence": 10, "box": [97, 611, 480, 80]},
+  {"sentence": 11, "box": [760, 612, 150, 60]},
+  {"sentence": 11, "at": "every order", "box": [1290, 360, 535, 170]},
+  {"sentence": 12, "box": [1290, 550, 535, 170]},
+  {"sentence": 12, "at": "a recall", "box": [1290, 740, 535, 171]},
+  {"sentence": 19, "box": [96, 160, 392, 170]},
+  {"sentence": 20, "box": [119, 571, 784, 80]},
+  {"sentence": 20, "at": "nothing goes", "box": [986, 160, 392, 170]},
+  {"sentence": 21, "box": [1431, 160, 392, 170]},
+  {"sentence": 21, "at": "counts the", "box": [1085, 508, 652, 42]}
+ ]
+}

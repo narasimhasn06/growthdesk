@@ -17,7 +17,7 @@ public sealed class ContentSignal
     public Task<bool> WaitAsync(TimeSpan timeout, CancellationToken ct) => _wake.WaitAsync(timeout, ct);
 }
 
-/// Day 33: one look at every workspace that has posts to write.
+/// Day 33: one look at every workspace that has posts to write, or (Day 34) videos to choose clips from.
 public sealed class ContentPasses(IServiceScopeFactory scopes)
 {
     public async Task<int> RunAsync(CancellationToken ct)
@@ -27,7 +27,8 @@ public sealed class ContentPasses(IServiceScopeFactory scopes)
         {
             var db = scope.ServiceProvider.GetRequiredService<CrmDb>();
             var ids = db.ContentPosts.IgnoreQueryFilters().Where(p => p.Status == ContentStatus.Waiting).Select(p => p.WorkspaceId);
-            waiting = await db.Workspaces.AsNoTracking().Where(w => ids.Contains(w.Id)).ToListAsync(ct);
+            var videos = db.ClipVideos.IgnoreQueryFilters().Where(v => v.Status == ClipVideoStatus.Waiting).Select(v => v.WorkspaceId);
+            waiting = await db.Workspaces.AsNoTracking().Where(w => ids.Contains(w.Id) || videos.Contains(w.Id)).ToListAsync(ct);
         }
         var done = 0;
         foreach (var ws in waiting)
@@ -35,6 +36,7 @@ public sealed class ContentPasses(IServiceScopeFactory scopes)
             await using var scope = scopes.CreateAsyncScope();
             scope.ServiceProvider.GetRequiredService<WorkspaceAccess>().Set(ws, null, MemberRole.Manager);
             done += await scope.ServiceProvider.GetRequiredService<ContentService>().WorkAsync(ws, ct);
+            done += await scope.ServiceProvider.GetRequiredService<ClipService>().WorkAsync(ws, ct);
         }
         return done;
     }

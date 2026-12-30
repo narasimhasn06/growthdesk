@@ -5,6 +5,7 @@ import { ws, type WorkspaceInfo } from '../lib/crm'
 import { formatDateTime } from '../lib/format'
 import { dayLabel, hourLabel } from '../lib/bookings'
 import { contentChip, postText, scriptText, seconds, type ContentPost, type ContentScene } from '../lib/content'
+import { CopyButton } from './CopyButton'
 import { Field } from './WorkspaceGate'
 import { Button, Card, Chip, ErrorNote, fieldClass } from './ui'
 
@@ -116,15 +117,6 @@ function Script({ p }: { p: ContentPost }) {
       <p className="hidden text-label text-muted sm:block">Left: what the camera sees. Right: what is said, and below it the words on the screen.</p>
     </section>
   )
-}
-
-function CopyButton({ label, text }: { label: string; text: string }) {
-  const [state, setState] = useState<'idle' | 'done' | 'failed'>('idle')
-  const copy = async () => {
-    try { await navigator.clipboard.writeText(text); setState('done') } catch { setState('failed') }
-    setTimeout(() => setState('idle'), 2000)
-  }
-  return <Button variant="quiet" onClick={copy}>{state === 'done' ? 'Copied' : state === 'failed' ? 'Copying was refused' : label}</Button>
 }
 
 const emptyScene: ContentScene = { seconds: 5, shot: '', say: '', onScreen: '' }

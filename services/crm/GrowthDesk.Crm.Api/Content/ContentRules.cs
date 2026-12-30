@@ -86,15 +86,20 @@ public static partial class ContentRules
         var all = Words(t);
         if (language == "ar" && !Arabic().IsMatch(t.Caption)) return "The caption should be in Arabic.";
         if (language == "en" && Arabic().IsMatch(t.Caption)) return "The caption should be in English.";
-        if (PiiMask.LinkPattern().IsMatch(all) || all.Contains('@')) return "It has a link or an address, and nobody has checked where it leads.";
-        if (Placeholder().Match(all) is { Success: true } gap) return $"It still has a gap to fill in: {gap.Value}";
-        if (Promise().Match(all) is { Success: true } promise) return $"“{promise.Value}” is a promise the business may not be able to keep.";
-        var known = DraftChecker.Figures(facts);
-        var invented = NewFigures(all, known);
-        if (invented.Count > 0) return $"{string.Join(", ", invented)} isn't in the facts about the business.";
+        if (ClaimProblem(all, facts, "the facts about the business") is { } claim) return claim;
         foreach (var (s, i) in t.Script.Select((s, i) => (s, i + 1)))
             if (WordCount(s.Say) > Math.Ceiling(s.Seconds * WordsPerSecond)) return $"Scene {i} has more words than can be said in {s.Seconds} seconds.";
         return null;
+    }
+
+    /// Links, gaps, promises, and figures that the proof doesn't have. Day 34 uses it for clips, where the spoken words are the proof.
+    internal static string? ClaimProblem(string all, string proof, string proofName)
+    {
+        if (PiiMask.LinkPattern().IsMatch(all) || all.Contains('@')) return "It has a link or an address, and nobody has checked where it leads.";
+        if (Placeholder().Match(all) is { Success: true } gap) return $"It still has a gap to fill in: {gap.Value}";
+        if (Promise().Match(all) is { Success: true } promise) return $"“{promise.Value}” is a promise the business may not be able to keep.";
+        var invented = NewFigures(all, DraftChecker.Figures(proof));
+        return invented.Count > 0 ? $"{string.Join(", ", invented)} isn't in {proofName}." : null;
     }
 
     /// Whole numbers up to 10 may be the writer's own ("3 things to check"), unless they are money or a percentage.

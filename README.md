@@ -54,11 +54,12 @@ Three fictional businesses share the platform:
 | GrowthDesk in Claude | An MCP server with OAuth sign-in: search, notes, stage moves and drafts from Claude; nothing is sent without approval | 30 | [mcp](docs/mcp.md) |
 | Executive assistant | A morning briefing for the team (today, who waits, who to call first, yesterday, the shop) and one reminder an hour before every booking or team event; voice notes on Telegram that become Asana tasks; a weekly finance report from Zoho Books | 31–32 | [assistant](docs/assistant.md) |
 | Content calendar | A weekly rhythm becomes drafts: captions in English or Arabic and shot-by-shot video scripts; what isn't in the facts about the business is held back; a manager approves, nothing is posted by itself | 33 | [content](docs/content.md) |
+| Short clips | The AI chooses moments from a long video's subtitles; hook and caption are checked against what is said; approved clips are cut on the PC with ffmpeg, upright and captioned | 34 | [clips](docs/clips.md) |
 | Operations | Alert emails with recipients you manage, error throttling, report-a-problem with screenshot, audit log | 1, 8 | |
 
 ## Results so far
 
-- **738 automated .NET tests, 262 Python tests and 20 Playwright end-to-end tests** run on every push, with web lint and
+- **797 automated .NET tests, 262 Python tests and 21 Playwright end-to-end tests** run on every push, with web lint and
   build, the whole stack in Docker, a secret scan, then a deploy job: six CI jobs in all. OWASP ZAP scans the live site weekly
   (no High findings).
 - **AI evaluation: 90 / 100** on a fixed set of ten invented messages (category, needs-a-person, urgency, mood),

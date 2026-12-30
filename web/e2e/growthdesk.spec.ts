@@ -172,6 +172,40 @@ test.describe('as Ava (admin)', () => {
     await expect(week.getByRole('button').first()).toContainText('To check')
   })
 
+  test('a clip is chosen by hand, approved, a draft again after an edit, and in the cut list', async ({ page }) => {
+    await page.getByRole('link', { name: 'Content' }).first().click()
+    await page.getByRole('tab', { name: 'Short clips' }).click()
+    const time = (s: number) => `00:00:${String(s).padStart(2, '0')},000`
+    const srt = Array.from({ length: 5 }, (_, i) => `${i + 1}\n${time(i * 9)} --> ${time(i * 9 + 9)}\nThis is sentence ${i + 1} of the test.`).join('\n\n')
+    await page.getByRole('button', { name: 'Add a video' }).click()
+    await page.getByLabel('Name of the video').fill('Test walkthrough')
+    await page.getByLabel(/^Subtitles/).setInputFiles({ name: 'test.srt', mimeType: 'text/plain', buffer: Buffer.from(srt) })
+    await page.getByRole('button', { name: 'Add and choose clips' }).click()
+    await expect(page.getByText('AI is off, so nobody has chosen clips.')).toBeVisible({ timeout: 30_000 })   // no AI key on the test stack
+    await page.getByRole('button', { name: 'Add a clip' }).click()
+    await page.getByLabel('Last sentence').selectOption('1')
+    await expect(page.getByText('a clip lasts 15 to 60')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Save' })).toBeDisabled()
+    await page.getByLabel('Last sentence').selectOption('3')
+    await page.getByLabel('Title').fill('Three sentences')
+    await page.getByLabel(/^Hook/).fill('What is a test?')
+    await page.getByLabel(/^Caption/).fill('Three sentences of a test.')
+    await page.getByRole('button', { name: 'Save' }).click()
+    const clip = page.getByRole('list', { name: 'Clips' }).getByRole('listitem')
+    await expect(clip.getByText('This is sentence 1 of the test. This is sentence 2')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Download cut list' })).toBeDisabled()
+    await clip.getByRole('button', { name: 'Approve' }).click()
+    await expect(clip.getByText('Approved', { exact: true })).toBeVisible()
+    await clip.getByRole('button', { name: 'Edit' }).click()
+    await clip.getByLabel(/^Hook/).fill('Why test?')
+    await clip.getByRole('button', { name: 'Save' }).click()
+    await expect(clip.getByText('To check')).toBeVisible()
+    await clip.getByRole('button', { name: 'Approve' }).click()
+    const file = page.waitForEvent('download')
+    await page.getByRole('button', { name: 'Download cut list' }).click()
+    expect((await file).suggestedFilename()).toBe('test-walkthrough-cutlist.json')
+  })
+
   test('the pipeline and contacts load', async ({ page }) => {
     await page.getByRole('link', { name: 'Pipeline' }).first().click()
     await expect(page.getByRole('heading', { name: 'Harbourline Estates pipeline' })).toBeVisible()
@@ -216,6 +250,10 @@ test.describe('as Vera (viewer)', () => {
     await expect(page.getByRole('heading', { name: 'What the AI may say about the business' })).toBeVisible()
     for (const name of ['Plan this week', 'Change the rhythm', 'Change the facts'])
       await expect(page.getByRole('button', { name })).toHaveCount(0)
+    await page.getByRole('tab', { name: 'Short clips' }).click()
+    await expect(page.getByRole('heading', { name: 'Test walkthrough' })).toBeVisible()   // from Ava's test
+    for (const name of ['Add a video', 'Add a clip', 'Remove video', 'Approve', 'Edit', 'Skip'])
+      await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0)
   })
 
   test('on a phone the bottom bar replaces the side menu', async ({ page }) => {

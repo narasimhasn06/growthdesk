@@ -41,6 +41,8 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
     public DbSet<VoiceTask> VoiceTasks => Set<VoiceTask>();   // Day 32: voice notes on their way to Asana
     public DbSet<ContentSlot> ContentSlots => Set<ContentSlot>();   // Day 33: the content calendar's weekly rhythm
     public DbSet<ContentPost> ContentPosts => Set<ContentPost>();   // Day 33: planned posts, their captions and scripts
+    public DbSet<ClipVideo> ClipVideos => Set<ClipVideo>();   // Day 34: long videos, by their subtitles
+    public DbSet<Clip> Clips => Set<Clip>();                  // Day 34: the short clips chosen from them
     public DbSet<CommerceEvent> CommerceEvents => Set<CommerceEvent>();   // Day 17: the Shopify webhook pipeline
     public DbSet<Product> Products => Set<Product>();
     public DbSet<ProductVariant> ProductVariants => Set<ProductVariant>();
@@ -614,6 +616,43 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
             e.Property(x => x.AiCostUsd).HasPrecision(12, 6);
             e.Property(x => x.PlannedBy).HasMaxLength(80);
             e.Property(x => x.DecidedBy).HasMaxLength(80);
+            e.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
+        });
+
+        b.Entity<ClipVideo>(e =>
+        {
+            e.ToTable("clip_videos");
+            e.HasIndex(x => x.WorkspaceId);
+            e.HasIndex(x => x.Status).HasFilter("\"Status\" = 'Waiting'");
+            e.Property(x => x.Version).IsConcurrencyToken();
+            e.Property(x => x.Title).HasMaxLength(160);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(10);
+            e.Property(x => x.Wish).HasMaxLength(300);
+            e.Property(x => x.Note).HasMaxLength(300);
+            e.Property(x => x.Model).HasMaxLength(80);
+            e.Property(x => x.AiCostUsd).HasPrecision(12, 6);
+            e.Property(x => x.AddedBy).HasMaxLength(80);
+            e.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
+        });
+        b.Entity<Clip>(e =>
+        {
+            e.ToTable("clips");
+            e.HasIndex(x => x.WorkspaceId);
+            e.Property(x => x.Version).IsConcurrencyToken();
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(10);
+            e.Property(x => x.Title).HasMaxLength(100);
+            e.Property(x => x.Hook).HasMaxLength(60);
+            e.Property(x => x.Caption).HasMaxLength(500);
+            e.Property(x => x.Hashtags).HasMaxLength(300);
+            e.Property(x => x.Why).HasMaxLength(200);
+            e.Property(x => x.By).HasMaxLength(12);
+            e.Property(x => x.Problem).HasMaxLength(300);
+            e.Property(x => x.Note).HasMaxLength(300);
+            e.Property(x => x.CheckedBy).HasMaxLength(80);
+            e.Property(x => x.DecidedBy).HasMaxLength(80);
+            e.HasOne<ClipVideo>().WithMany().HasForeignKey(x => x.VideoId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
             e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
         });

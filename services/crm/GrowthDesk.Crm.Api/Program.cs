@@ -161,6 +161,8 @@ builder.Services.AddHostedService<VoiceWorker>();
 builder.Services.AddSingleton<ContentWriter>();
 builder.Services.AddSingleton<ContentSignal>();
 builder.Services.AddScoped<ContentService>();
+builder.Services.AddSingleton<ClipPicker>();       // Day 34: short clips from a long video, worked off by the same worker
+builder.Services.AddScoped<ClipService>();
 builder.Services.AddSingleton<ContentPasses>();
 builder.Services.AddHostedService<ContentWorker>();
 
@@ -207,6 +209,7 @@ workspace.MapAgentEndpoints();        // Day 28: a message from the AI agents to
 workspace.MapAssistantEndpoints();    // Day 31: the briefing, team events and reminders
 workspace.MapFinanceEndpoints();      // Day 32: the finance report and the voice notes, for managers
 workspace.MapContentEndpoints();      // Day 33: the content calendar
+workspace.MapClipEndpoints();         // Day 34: short clips
 workspace.MapLotEndpoints();       // Day 19: supplier lots and recalls
 workspace.MapCommerceEndpoints();  // Day 17: the store, orders, products and the webhook log
 app.MapHookEndpoints();   // public: /api/hooks/{ws}, guarded by the source key
