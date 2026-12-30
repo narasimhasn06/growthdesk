@@ -40,7 +40,8 @@ public sealed class ContentTests(CrmFactory factory)
         Assert.Equal("#Homestaging #Selling", S(posts[0], "hashtags"));
         Assert.Equal(4, t.Chat.Prompts.Count(p => !ScriptedChatClient.IsCheck(p)));   // three workers, and nothing written twice
         Assert.Equal(4, t.Chat.Prompts.Count(ScriptedChatClient.IsCheck));
-        Assert.Contains("Light before photos", t.Chat.Prompts.Last(p => !ScriptedChatClient.IsCheck(p)));   // the topics so far
+        // the topics so far: whoever takes the fourth post has finished one; the prompt that is sent last may have been written before that
+        Assert.Contains(t.Chat.Prompts, p => !ScriptedChatClient.IsCheck(p) && p.Contains("Light before photos"));
         Assert.All(t.Chat.Prompts.Where(p => !ScriptedChatClient.IsCheck(p)), p => Assert.Contains("have their own posts this week", p));
         Assert.DoesNotContain(t.Chat.Prompts, p => p.Contains("example.com"));        // no customer in any prompt
     }

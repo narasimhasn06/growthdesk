@@ -78,6 +78,8 @@ public sealed class CrmFactory : WebApplicationFactory<Program>
         Environment.SetEnvironmentVariable("Assistant__PollSeconds", "0");  // Day 31: tests run assistant passes themselves
         Environment.SetEnvironmentVariable("Voice__PollSeconds", "0");      // Day 32: tests work the voice notes off themselves
         Environment.SetEnvironmentVariable("Content__PollSeconds", "0");    // Day 33: tests write the planned posts themselves
+        Environment.SetEnvironmentVariable("Research__PollSeconds", "0");   // Day 35: tests read the websites themselves
+        Environment.SetEnvironmentVariable("Research__PauseMs", "0");
         Environment.SetEnvironmentVariable("Shopify__Stores__northpaw__WebhookSecret", ShopifySecret);
         Environment.SetEnvironmentVariable("Commerce__PollSeconds", "0");   // Day 17: tests run commerce passes themselves
         Environment.SetEnvironmentVariable("Wholesale__PollSeconds", "0");  // Day 20: tests run reorder checks themselves

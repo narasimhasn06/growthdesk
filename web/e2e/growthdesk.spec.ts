@@ -206,6 +206,34 @@ test.describe('as Ava (admin)', () => {
     expect((await file).suggestedFilename()).toBe('test-walkthrough-cutlist.json')
   })
 
+  // Day 35: the invented website and competitors of the demo are read without a network, and there is no AI key on this stack
+  test('a website check shows its findings, and one can be set aside', async ({ page }) => {
+    await page.getByRole('link', { name: 'Research' }).first().click()
+    await expect(page.getByRole('heading', { name: /harbourline-estates\.example/ })).toBeVisible()
+    await page.getByRole('button', { name: 'Check it now' }).click()
+    const findings = page.getByRole('list', { name: 'Findings' })
+    const hidden = findings.getByRole('listitem').filter({ hasText: 'The page asks search engines to leave it out' })
+    await expect(hidden).toContainText('robots meta tag: “noindex”')
+    await expect(findings).toContainText('Answer 404, linked from /')
+    await hidden.getByRole('button', { name: 'Set aside' }).click()
+    await expect(hidden).toHaveCount(0)
+    await expect(page.getByText('Set aside (1)')).toBeVisible()
+    await page.getByRole('button', { name: 'Add a website' }).click()
+    await page.getByLabel(/^Address/).fill('http://localhost:8090')
+    await page.getByRole('button', { name: 'Add and check' }).click()
+    await expect(page.getByRole('alert')).toBeVisible()
+  })
+
+  test('the competitors are read and every changed line is shown', async ({ page }) => {
+    await page.getByRole('link', { name: 'Research' }).first().click()
+    await page.getByRole('tab', { name: 'Competitors' }).click()
+    await expect(page.getByRole('list', { name: 'Competitors' })).toContainText('Copperfield Homes')
+    await page.getByRole('button', { name: 'Read them now' }).click()
+    await expect(page.getByText('AI is off, so there is no summary. The lines that changed are below.')).toBeVisible()
+    await page.getByText('Every line that changed').click()
+    await expect(page.getByText(/^Compared with the week of/).first()).toBeVisible()
+  })
+
   test('the pipeline and contacts load', async ({ page }) => {
     await page.getByRole('link', { name: 'Pipeline' }).first().click()
     await expect(page.getByRole('heading', { name: 'Harbourline Estates pipeline' })).toBeVisible()
@@ -256,13 +284,32 @@ test.describe('as Vera (viewer)', () => {
       await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0)
   })
 
+  test('she can read the research but change nothing', async ({ page }) => {
+    await signInVera(page)
+    await chooseWorkspace(page, 'Harbourline Estates')
+    await page.getByRole('link', { name: 'Research' }).first().click()
+    await expect(page.getByRole('list', { name: 'Findings' })).toBeVisible()   // from Ava's test
+    for (const name of ['Add a website', 'Check again', 'Remove website', 'Set aside'])
+      await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0)
+    await page.getByRole('tab', { name: 'Competitors' }).click()
+    await expect(page.getByRole('list', { name: 'Competitors' })).toContainText('Quayside Property')
+    for (const name of ['Read them now', 'Add a competitor', /^Change/])
+      await expect(page.getByRole('button', { name })).toHaveCount(0)
+    await expect(page.getByRole('checkbox')).toHaveCount(0)
+  })
+
   test('on a phone the bottom bar replaces the side menu', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await signInVera(page)
-    const bar = page.getByRole('navigation')
+    const bar = page.getByRole('navigation', { name: 'Main' })
     await expect(bar).toBeVisible()
     await bar.getByRole('link', { name: 'Calls' }).click()
     await expect(page.getByRole('heading', { name: 'Calls', level: 1 })).toBeVisible()
+    await bar.getByRole('button', { name: /^More/ }).click()   // Day 35: the other pages
+    const more = page.getByRole('navigation', { name: 'More pages' })
+    await more.getByRole('link', { name: 'Research' }).click()
+    await expect(page.getByRole('heading', { name: 'Research', level: 1 })).toBeVisible()
+    await expect(more).toHaveCount(0)
   })
 })
 

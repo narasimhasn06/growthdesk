@@ -43,6 +43,11 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
     public DbSet<ContentPost> ContentPosts => Set<ContentPost>();   // Day 33: planned posts, their captions and scripts
     public DbSet<ClipVideo> ClipVideos => Set<ClipVideo>();   // Day 34: long videos, by their subtitles
     public DbSet<Clip> Clips => Set<Clip>();                  // Day 34: the short clips chosen from them
+    public DbSet<SeoSite> SeoSites => Set<SeoSite>();         // Day 35: websites and their checks
+    public DbSet<SeoAudit> SeoAudits => Set<SeoAudit>();
+    public DbSet<Rival> Rivals => Set<Rival>();               // Day 35: competitors, their pages week by week, the weekly summary
+    public DbSet<RivalReading> RivalReadings => Set<RivalReading>();
+    public DbSet<RivalReport> RivalReports => Set<RivalReport>();
     public DbSet<CommerceEvent> CommerceEvents => Set<CommerceEvent>();   // Day 17: the Shopify webhook pipeline
     public DbSet<Product> Products => Set<Product>();
     public DbSet<ProductVariant> ProductVariants => Set<ProductVariant>();
@@ -653,6 +658,61 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
             e.Property(x => x.CheckedBy).HasMaxLength(80);
             e.Property(x => x.DecidedBy).HasMaxLength(80);
             e.HasOne<ClipVideo>().WithMany().HasForeignKey(x => x.VideoId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
+        });
+
+        b.Entity<SeoSite>(e =>
+        {
+            e.ToTable("seo_sites");
+            e.HasIndex(x => new { x.WorkspaceId, x.Address }).IsUnique();
+            e.Property(x => x.Address).HasMaxLength(400);
+            e.Property(x => x.Version).IsConcurrencyToken();
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(10);
+            e.Property(x => x.AddedBy).HasMaxLength(80);
+            e.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
+        });
+        b.Entity<SeoAudit>(e =>
+        {
+            e.ToTable("seo_audits");
+            e.HasIndex(x => new { x.SiteId, x.At });
+            e.Property(x => x.Problem).HasMaxLength(300);
+            e.Property(x => x.Note).HasMaxLength(300);
+            e.Property(x => x.Model).HasMaxLength(80);
+            e.Property(x => x.AiCostUsd).HasPrecision(12, 6);
+            e.HasOne<SeoSite>().WithMany().HasForeignKey(x => x.SiteId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
+        });
+        b.Entity<Rival>(e =>
+        {
+            e.ToTable("rivals");
+            e.Property(x => x.Name).HasMaxLength(80);
+            e.Property(x => x.AddedBy).HasMaxLength(80);
+            e.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
+        });
+        b.Entity<RivalReading>(e =>
+        {
+            e.ToTable("rival_readings");
+            e.HasIndex(x => new { x.RivalId, x.Url, x.Week }).IsUnique();
+            e.Property(x => x.Url).HasMaxLength(400);
+            e.HasOne<Rival>().WithMany().HasForeignKey(x => x.RivalId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
+        });
+        b.Entity<RivalReport>(e =>
+        {
+            e.ToTable("rival_reports");
+            e.HasIndex(x => new { x.WorkspaceId, x.Week }).IsUnique();   // one summary a week, however many copies of the service run
+            e.Property(x => x.Version).IsConcurrencyToken();
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(10);
+            e.Property(x => x.By).HasMaxLength(80);
+            e.Property(x => x.Note).HasMaxLength(300);
+            e.Property(x => x.Model).HasMaxLength(80);
+            e.Property(x => x.CheckedBy).HasMaxLength(80);
+            e.Property(x => x.AiCostUsd).HasPrecision(12, 6);
             e.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
             e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
         });

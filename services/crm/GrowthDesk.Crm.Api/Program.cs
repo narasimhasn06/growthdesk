@@ -13,6 +13,7 @@ using GrowthDesk.Crm.Api.Finance;
 using GrowthDesk.Crm.Api.Inbox;
 using GrowthDesk.Crm.Api.Intake;
 using GrowthDesk.Crm.Api.Journeys;
+using GrowthDesk.Crm.Api.Research;
 using GrowthDesk.Crm.Api.Scoring;
 using GrowthDesk.Crm.Api.Texter;
 using GrowthDesk.Crm.Api.Voice;
@@ -166,6 +167,17 @@ builder.Services.AddScoped<ClipService>();
 builder.Services.AddSingleton<ContentPasses>();
 builder.Services.AddHostedService<ContentWorker>();
 
+// Day 35: website checks and the competitor watch (Research/): public pages only, every finding with its proof
+builder.Services.AddHttpClient(PageReader.HttpClientName, c => c.Timeout = Timeout.InfiniteTimeSpan).ConfigurePrimaryHttpMessageHandler(PageReader.Handler);
+builder.Services.AddSingleton<IPageReader, PageReader>();
+builder.Services.AddSingleton<SiteCrawler>();
+builder.Services.AddSingleton<ResearchWriter>();
+builder.Services.AddSingleton<ResearchSignal>();
+builder.Services.AddScoped<SeoService>();
+builder.Services.AddScoped<RivalService>();
+builder.Services.AddSingleton<ResearchPasses>();
+builder.Services.AddHostedService<ResearchWorker>();
+
 var app = builder.Build();
 
 app.UseCorrelationId();
@@ -210,6 +222,7 @@ workspace.MapAssistantEndpoints();    // Day 31: the briefing, team events and r
 workspace.MapFinanceEndpoints();      // Day 32: the finance report and the voice notes, for managers
 workspace.MapContentEndpoints();      // Day 33: the content calendar
 workspace.MapClipEndpoints();         // Day 34: short clips
+workspace.MapResearchEndpoints();     // Day 35: website checks and competitors
 workspace.MapLotEndpoints();       // Day 19: supplier lots and recalls
 workspace.MapCommerceEndpoints();  // Day 17: the store, orders, products and the webhook log
 app.MapHookEndpoints();   // public: /api/hooks/{ws}, guarded by the source key
@@ -239,5 +252,6 @@ await CommerceSeeder.UpgradeToDay17Async(app.Services, app.Configuration);
 await AssistantSeeder.UpgradeToDay31Async(app.Services);
 await AssistantSeeder.UpgradeToDay32Async(app.Services);
 await ContentSeeder.UpgradeToDay33Async(app.Services);
+await ResearchSeeder.UpgradeToDay35Async(app.Services);
 
 app.Run();

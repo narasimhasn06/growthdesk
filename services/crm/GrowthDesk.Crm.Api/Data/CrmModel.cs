@@ -116,6 +116,9 @@ public sealed class Workspace
     // Day 33: the content calendar (Content/). ContentFacts is everything the AI may say about the business in a post.
     public string ContentFacts { get; set; } = "";
     public DateTime? ContentSetUpAt { get; set; }
+    // Day 35: the competitor watch every Monday, off unless switched on; ResearchSetUpAt once the demo competitors are there.
+    public bool RivalsWeekly { get; set; }
+    public DateTime? ResearchSetUpAt { get; set; }
 }
 
 public sealed class WorkspaceMember : IWorkspaceOwned
@@ -854,4 +857,80 @@ public sealed class Clip : IWorkspaceOwned
     public DateTime UpdatedAt { get; set; }
     public string? DecidedBy { get; set; }
     public DateTime? DecidedAt { get; set; }
+}
+
+/// Day 35: public web pages, read for a website check or for the competitor watch. Waiting: the worker has it next.
+public enum ResearchStatus { Waiting, Ready }
+
+public sealed class SeoSite : IWorkspaceOwned
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid WorkspaceId { get; set; }
+    public string Address { get; set; } = "";
+    public ResearchStatus Status { get; set; }
+    public int Version { get; set; } = 1;
+    public string Aside { get; set; } = "";         // a JSON list: keys of the findings the team lives with
+    public int Attempts { get; set; }
+    public DateTime? ClaimedAt { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public string AddedBy { get; set; } = "";
+}
+
+/// Day 35: one check of a site, as it was. Never changed afterwards; the next check is compared with it.
+public sealed class SeoAudit : IWorkspaceOwned
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid WorkspaceId { get; set; }
+    public Guid SiteId { get; set; }
+    public DateTime At { get; set; }
+    public string Pages { get; set; } = "";         // JSON lists: SeoPageRow, Finding, PageWords (Research/)
+    public string Findings { get; set; } = "";
+    public string Words { get; set; } = "";
+    public string? Problem { get; set; }            // the site could not be read
+    public string? Note { get; set; }               // why there are no suggestions
+    public string? Model { get; set; }
+    public decimal? AiCostUsd { get; set; }
+}
+
+/// Day 35: a competitor and up to three of its public pages.
+public sealed class Rival : IWorkspaceOwned
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid WorkspaceId { get; set; }
+    public string Name { get; set; } = "";
+    public string Pages { get; set; } = "";         // a JSON list of addresses
+    public DateTime CreatedAt { get; set; }
+    public string AddedBy { get; set; } = "";
+}
+
+/// Day 35: the lines of one page in one week. Read again in the same week, it is replaced.
+public sealed class RivalReading : IWorkspaceOwned
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid WorkspaceId { get; set; }
+    public Guid RivalId { get; set; }
+    public string Url { get; set; } = "";
+    public DateOnly Week { get; set; }              // its Monday
+    public DateTime At { get; set; }
+    public string Lines { get; set; } = "";
+}
+
+/// Day 35: what changed at the competitors in one week. One for each week.
+public sealed class RivalReport : IWorkspaceOwned
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid WorkspaceId { get; set; }
+    public DateOnly Week { get; set; }
+    public ResearchStatus Status { get; set; }
+    public int Version { get; set; } = 1;
+    public string Changes { get; set; } = "";       // JSON lists: RivalPage and RivalPoint (Research/)
+    public string Points { get; set; } = "";
+    public string By { get; set; } = "";
+    public DateTime? At { get; set; }               // when it was last finished
+    public string? Note { get; set; }
+    public string? Model { get; set; }
+    public string? CheckedBy { get; set; }
+    public decimal? AiCostUsd { get; set; }
+    public int Attempts { get; set; }
+    public DateTime? ClaimedAt { get; set; }
 }

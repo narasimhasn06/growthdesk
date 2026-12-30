@@ -17,6 +17,7 @@ import IntakePage from './pages/IntakePage'
 import ImportPage from './pages/ImportPage'
 import ScoringPage from './pages/ScoringPage'
 import ContentPage from './pages/ContentPage'
+import ResearchPage from './pages/ResearchPage'
 import AssistantPage from './pages/AssistantPage'
 import BookingsPage from './pages/BookingsPage'
 import CallsPage from './pages/CallsPage'
@@ -45,6 +46,7 @@ const router = createBrowserRouter([
       { path: '/agents', element: <AgentsPage /> },
       { path: '/journeys', element: <JourneysPage /> },
       { path: '/content', element: <ContentPage /> },
+      { path: '/research', element: <ResearchPage /> },
       { path: '/commerce', element: <CommercePage /> },
       { path: '/payments', element: <PaymentsPage /> },
       { path: '/automations', element: <AutomationsPage /> },

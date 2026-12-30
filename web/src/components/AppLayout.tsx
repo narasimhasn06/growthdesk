@@ -1,4 +1,5 @@
-import { Navigate, NavLink, Outlet } from 'react-router'
+import { useEffect, useState } from 'react'
+import { Navigate, NavLink, Outlet, useLocation } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../lib/api'
 import { ws } from '../lib/crm'
@@ -20,6 +21,7 @@ const nav = [
   { to: '/agents', label: 'Agents' },
   { to: '/journeys', label: 'Journeys' },
   { to: '/content', label: 'Content' },
+  { to: '/research', label: 'Research' },
   { to: '/commerce', label: 'Commerce' },
   { to: '/payments', label: 'Payments' },
   { to: '/automations', label: 'Automations' },
@@ -30,6 +32,9 @@ const nav = [
   { to: '/workspace', label: 'Workspace' },
   { to: '/settings', label: 'Settings' },
 ]
+
+/** Day 35: the four that fit on a phone's bottom bar; the others are behind More. */
+const onBar = ['/', '/inbox', '/calls', '/pipeline']
 
 export default function AppLayout() {
   const { user, ready } = useAuth()
@@ -83,8 +88,6 @@ function Shell() {
   const drafts = usePendingDrafts(slug)
   const side = ({ isActive }: { isActive: boolean }) =>
     `flex items-center rounded-lg px-3 py-2 text-sm font-medium ${isActive ? 'bg-brand text-on-brand' : 'text-muted hover:bg-sunken hover:text-ink'}`
-  const bottom = ({ isActive }: { isActive: boolean }) =>
-    `truncate px-0.5 py-3 text-center text-[11px] leading-tight ${isActive ? 'font-semibold text-brand' : 'text-muted'}`
 
   return (
     <div className="min-h-dvh md:grid md:grid-cols-[14rem_1fr]">
@@ -113,14 +116,49 @@ function Shell() {
         </header>
         <main className="min-w-0 flex-1 p-4 md:p-6"><Outlet /></main>
       </div>
-      <nav className="fixed inset-x-0 bottom-0 grid border-t border-line bg-surface md:hidden"
-        style={{ gridTemplateColumns: `repeat(${nav.length}, minmax(0, 1fr))` }}>
-        {nav.map(n => (
-          <NavLink key={n.to} to={n.to} end={n.to === '/'} className={bottom}>
+      <PhoneBar unread={unread} drafts={drafts} />
+    </div>
+  )
+}
+
+/** The menu on a phone: four pages and More, which opens the rest above the bar. */
+function PhoneBar({ unread, drafts }: { unread: number; drafts: number }) {
+  const { pathname } = useLocation()
+  const [openAt, setOpenAt] = useState<string | null>(null)   // the page it was opened on, so going to another one closes it
+  const open = openAt === pathname
+  useEffect(() => {
+    if (!open) return
+    const close = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpenAt(null) }
+    window.addEventListener('keydown', close)
+    return () => window.removeEventListener('keydown', close)
+  }, [open])
+  const rest = nav.filter(n => !onBar.includes(n.to))
+  const inRest = rest.some(n => pathname === n.to || pathname.startsWith(`${n.to}/`))
+  const item = (active: boolean) => `flex h-11 min-w-0 items-center justify-center px-1 text-xs ${active ? 'font-semibold text-brand' : 'text-muted'}`
+  return (
+    <div className="md:hidden">
+      {open && (
+        <>
+          <button aria-label="Close the menu" className="fixed inset-0 z-20 bg-black/40" onClick={() => setOpenAt(null)} />
+          <nav id="more-pages" aria-label="More pages" className="fixed inset-x-0 bottom-11 z-30 grid max-h-[70dvh] grid-cols-2 gap-1 overflow-y-auto rounded-t-card border-t border-line bg-surface p-3">
+            {rest.map(n => (
+              <NavLink key={n.to} to={n.to} onClick={() => setOpenAt(null)}
+                className={({ isActive }) => `flex min-h-11 items-center rounded-lg px-3 text-sm font-medium ${isActive ? 'bg-brand text-on-brand' : 'hover:bg-sunken'}`}>
+                {n.label}{n.to === '/ai' && <Badge n={drafts} />}
+              </NavLink>
+            ))}
+          </nav>
+        </>
+      )}
+      <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 grid h-11 grid-cols-5 border-t border-line bg-surface">
+        {nav.filter(n => onBar.includes(n.to)).map(n => (
+          <NavLink key={n.to} to={n.to} end={n.to === '/'} onClick={() => setOpenAt(null)} className={({ isActive }) => item(isActive && !open)}>
             {n.label}{n.to === '/inbox' && unread > 0 && <span className="ml-0.5 font-semibold text-bad" aria-label={`${unread} unread`}>•</span>}
-            {n.to === '/ai' && drafts > 0 && <span className="ml-0.5 font-semibold text-info" aria-label={`${drafts} drafts waiting`}>•</span>}
           </NavLink>
         ))}
+        <button aria-expanded={open} aria-controls="more-pages" onClick={() => setOpenAt(open ? null : pathname)} className={item(open || inRest)}>
+          More{drafts > 0 && <span className="ml-0.5 font-semibold text-info" aria-label={`${drafts} drafts waiting`}>•</span>}
+        </button>
       </nav>
     </div>
   )

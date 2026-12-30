@@ -5,7 +5,7 @@ update, which come with v5.0.0.
 
 ## Unreleased: Phase 5, content, growth and handover (Days 33–38)
 
-Planned: a competitor summary and an SEO audit, a "war room" page for failed webhooks and incidents, and a consultant pack.
+Planned: a "war room" page for failed webhooks and incidents, and a consultant pack.
 
 ### Added
 - **Content calendar (Day 33).** A weekly rhythm for each workspace; "Plan this week" makes a draft for every slot, with a caption in
@@ -16,6 +16,14 @@ Planned: a competitor summary and an SEO audit, a "war room" page for failed web
   hook and a caption that may say no more than the clip does. A manager approves; a Python script on the PC cuts them on the real pauses, upright,
   with captions word by word, even loudness and a check of every file; with a focus file a camera follows the voice over the picture. [docs/clips.md](docs/clips.md),
   [ADR 0017](docs/adr/0017-clips-are-chosen-here-and-cut-on-the-pc.md)
+
+- **Website check and competitors (Day 35).** GrowthDesk reads up to ten public pages of a website and lists what keeps it from being found, each finding
+  with its page and the words or number behind it, and what is new or fixed since the last check; the AI suggests titles and descriptions. A weekly
+  summary says what changed on competitors' pages: every point quotes a line that the code has looked up. The reader keeps to robots.txt and
+  connects only to public addresses. [docs/research.md](docs/research.md), [ADR 0018](docs/adr/0018-code-finds-and-the-ai-words.md)
+
+### Changed
+- **The menu on a phone (Day 35).** Four pages and **More**, instead of 18 entries that nobody could read.
 
 ## v4.0.0, 29 Dec 2026: Phase 4, AI agent team, Python service and MCP (Days 24–32)
 
