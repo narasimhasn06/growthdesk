@@ -82,7 +82,7 @@ an email arrives. Real journey steps follow the same way.
 
 Day 22's access provider: set `Access__Workspaces__northpaw__WebhookUrl` to a Zapier or Make catch hook (and
 `WebhookSecret`). Each grant and revoke arrives as `{ "event": "access.granted" | "access.revoked", "grantId", "offer",
-"name", "email", "endsAt", "reason", "sample", "at" }` with `X-GrowthDesk-Event`, `X-GrowthDesk-Delivery` and, with a
+"name", "email", "endsAt", "reason", "sample", "at" }` with `X-GrowthDesk-Event`, `X-GrowthDesk-Delivery` (the same when it is sent again from the [War room](war-room.md)) and, with a
 secret, `X-GrowthDesk-Signature` (HMAC-SHA256 hex of the body). A Router (Make) or Paths (Zapier) on `event` then adds or
 removes the member in the course platform, or appends a row to a sheet for the demo. A Zapier filter can't check an HMAC;
 treat the hook URL as a secret, or check the signature in a Code step.

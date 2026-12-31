@@ -99,7 +99,7 @@ public sealed class InboxService(CrmDb db, WorkspaceAccess access, ConsentServic
         }
         // Day 11: the AI texter, where the menu bot isn't running and no person has the thread.
         Guid? texterLead = null;
-        if (!optedOut && contact.OptedOutAt is null && !isNew && !BotScript.Runs(ws, channel) && TexterRules.Runs(ws, channel)
+        if (!optedOut && contact.OptedOutAt is null && !isNew && !BotScript.IsOn(ws, channel) && TexterRules.Runs(ws, channel)
             && conversation.BotStage != BotStage.Staff)
             texterLead = await TexterService.FindLeadAsync(db, contact.Id, now, ct);
 

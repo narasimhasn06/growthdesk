@@ -27,6 +27,7 @@ import AgentsPage from './pages/AgentsPage'
 import JourneysPage from './pages/JourneysPage'
 import CommercePage from './pages/CommercePage'
 import PaymentsPage from './pages/PaymentsPage'
+import WarRoomPage from './pages/WarRoomPage'
 import AutomationsPage from './pages/AutomationsPage'
 import './index.css'
 
@@ -49,6 +50,7 @@ const router = createBrowserRouter([
       { path: '/research', element: <ResearchPage /> },
       { path: '/commerce', element: <CommercePage /> },
       { path: '/payments', element: <PaymentsPage /> },
+      { path: '/war-room', element: <WarRoomPage /> },
       { path: '/automations', element: <AutomationsPage /> },
       { path: '/pipeline', element: <PipelinePage /> },
       { path: '/contacts', element: <ContactsPage /> },

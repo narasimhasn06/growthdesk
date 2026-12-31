@@ -5,6 +5,7 @@ import { api } from '../lib/api'
 import { ws } from '../lib/crm'
 import type { AiStatus } from '../lib/ai'
 import type { ConversationList } from '../lib/inbox'
+import { badgeKey, type WarRoomBadge } from '../lib/warroom'
 import { useAuth } from '../lib/session'
 import { useTheme, type Theme } from '../lib/theme'
 import { WorkspaceProvider } from '../lib/workspace'
@@ -25,6 +26,7 @@ const nav = [
   { to: '/commerce', label: 'Commerce' },
   { to: '/payments', label: 'Payments' },
   { to: '/automations', label: 'Automations' },
+  { to: '/war-room', label: 'War room' },
   { to: '/pipeline', label: 'Pipeline' },
   { to: '/contacts', label: 'Contacts' },
   { to: '/intake', label: 'Intake' },
@@ -76,8 +78,16 @@ function usePendingDrafts(slug: string | null) {
   return q.data?.pending ?? 0
 }
 
-const Badge = ({ n }: { n: number }) => n > 0
-  ? <span className="ml-auto rounded-full bg-bad px-1.5 text-[11px] font-semibold leading-5 text-white" aria-label={`${n} unread`}>{n > 99 ? '99+' : n}</span>
+/** Day 36: open incidents, for the War room badge. */
+function useOpenIncidents(slug: string | null) {
+  const q = useQuery({
+    queryKey: badgeKey(slug), queryFn: () => api<WarRoomBadge>(ws(slug!, '/war-room/badge')), enabled: !!slug, refetchInterval: 60_000,
+  })
+  return q.data?.open ?? 0
+}
+
+const Badge = ({ n, what = 'unread' }: { n: number; what?: string }) => n > 0
+  ? <span className="ml-auto rounded-full bg-bad px-1.5 text-[11px] font-semibold leading-5 text-white" aria-label={`${n} ${what}`}>{n > 99 ? '99+' : n}</span>
   : null
 
 function Shell() {
@@ -86,6 +96,7 @@ function Shell() {
   const { info, slug } = useWorkspace()
   const unread = useUnread(slug)
   const drafts = usePendingDrafts(slug)
+  const incidents = useOpenIncidents(slug)
   const side = ({ isActive }: { isActive: boolean }) =>
     `flex items-center rounded-lg px-3 py-2 text-sm font-medium ${isActive ? 'bg-brand text-on-brand' : 'text-muted hover:bg-sunken hover:text-ink'}`
 
@@ -93,7 +104,7 @@ function Shell() {
     <div className="min-h-dvh md:grid md:grid-cols-[14rem_1fr]">
       <aside className="hidden border-r border-line p-4 md:flex md:flex-col md:gap-1">
         <p className="mb-4 px-3 text-lg font-semibold tracking-tight">Growth<span className="text-brand">Desk</span></p>
-        {nav.map(n => <NavLink key={n.to} to={n.to} end={n.to === '/'} className={side}>{n.label}{n.to === '/inbox' && <Badge n={unread} />}{n.to === '/ai' && <Badge n={drafts} />}</NavLink>)}
+        {nav.map(n => <NavLink key={n.to} to={n.to} end={n.to === '/'} className={side}>{n.label}{n.to === '/inbox' && <Badge n={unread} />}{n.to === '/ai' && <Badge n={drafts} />}{n.to === '/war-room' && <Badge n={incidents} what="open" />}</NavLink>)}
       </aside>
       <div className="flex min-h-dvh min-w-0 flex-col pb-14 md:pb-0">
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3">
@@ -116,13 +127,13 @@ function Shell() {
         </header>
         <main className="min-w-0 flex-1 p-4 md:p-6"><Outlet /></main>
       </div>
-      <PhoneBar unread={unread} drafts={drafts} />
+      <PhoneBar unread={unread} drafts={drafts} incidents={incidents} />
     </div>
   )
 }
 
 /** The menu on a phone: four pages and More, which opens the rest above the bar. */
-function PhoneBar({ unread, drafts }: { unread: number; drafts: number }) {
+function PhoneBar({ unread, drafts, incidents }: { unread: number; drafts: number; incidents: number }) {
   const { pathname } = useLocation()
   const [openAt, setOpenAt] = useState<string | null>(null)   // the page it was opened on, so going to another one closes it
   const open = openAt === pathname
@@ -144,7 +155,7 @@ function PhoneBar({ unread, drafts }: { unread: number; drafts: number }) {
             {rest.map(n => (
               <NavLink key={n.to} to={n.to} onClick={() => setOpenAt(null)}
                 className={({ isActive }) => `flex min-h-11 items-center rounded-lg px-3 text-sm font-medium ${isActive ? 'bg-brand text-on-brand' : 'hover:bg-sunken'}`}>
-                {n.label}{n.to === '/ai' && <Badge n={drafts} />}
+                {n.label}{n.to === '/ai' && <Badge n={drafts} />}{n.to === '/war-room' && <Badge n={incidents} what="open" />}
               </NavLink>
             ))}
           </nav>
@@ -157,7 +168,7 @@ function PhoneBar({ unread, drafts }: { unread: number; drafts: number }) {
           </NavLink>
         ))}
         <button aria-expanded={open} aria-controls="more-pages" onClick={() => setOpenAt(open ? null : pathname)} className={item(open || inRest)}>
-          More{drafts > 0 && <span className="ml-0.5 font-semibold text-info" aria-label={`${drafts} drafts waiting`}>•</span>}
+          More{incidents > 0 ? <span className="ml-0.5 font-semibold text-bad" aria-label={`${incidents} open incidents`}>•</span> : drafts > 0 && <span className="ml-0.5 font-semibold text-info" aria-label={`${drafts} drafts waiting`}>•</span>}
         </button>
       </nav>
     </div>

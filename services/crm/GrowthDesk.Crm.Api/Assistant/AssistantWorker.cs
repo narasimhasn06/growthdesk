@@ -2,6 +2,7 @@ using GrowthDesk.Crm.Api.Bookings;
 using GrowthDesk.Crm.Api.Data;
 using GrowthDesk.Crm.Api.Finance;
 using Microsoft.EntityFrameworkCore;
+using GrowthDesk.Crm.Api.WarRoom;
 
 namespace GrowthDesk.Crm.Api.Assistant;
 
@@ -16,13 +17,13 @@ public sealed class AssistantPasses(IServiceScopeFactory scopes, IBooks books, T
             all = await scope.ServiceProvider.GetRequiredService<CrmDb>().Workspaces.AsNoTracking()
                 .Where(w => w.RemindersEnabled || w.BriefingEnabled || w.FinanceEnabled).OrderBy(w => w.Slug).ToListAsync(ct);
 
-        foreach (var ws in all.Where(w => w.RemindersEnabled))
+        foreach (var ws in all.Where(w => w.RemindersEnabled && !w.IsPaused(PauseRules.Reminders)))
             await InAsync(ws, "Reminders", sp => sp.GetRequiredService<ReminderService>().SendDueAsync(ws, ct));
         var now = clock.GetUtcNow().UtcDateTime;
-        foreach (var ws in all.Where(w => w.BriefingEnabled
+        foreach (var ws in all.Where(w => w.BriefingEnabled && !w.IsPaused(PauseRules.Briefing)
                      && BriefingRules.InWindow(TimeZoneInfo.ConvertTimeFromUtc(now, BookingRules.Zone(w)), w.BriefingHour)))
             await InAsync(ws, "Briefing", sp => sp.GetRequiredService<BriefingService>().SendDueAsync(ws, ct));
-        foreach (var ws in all.Where(w => w.FinanceEnabled && books.Configured(w.Slug)
+        foreach (var ws in all.Where(w => w.FinanceEnabled && !w.IsPaused(PauseRules.Finance) && books.Configured(w.Slug)
                      && FinanceRules.IsDue(TimeZoneInfo.ConvertTimeFromUtc(now, BookingRules.Zone(w)), w.FinanceDay, w.FinanceHour)))
             await InAsync(ws, "Finance report", sp => sp.GetRequiredService<FinanceService>().SendDueAsync(ws, ct));
     }

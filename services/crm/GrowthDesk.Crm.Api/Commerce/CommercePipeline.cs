@@ -1,4 +1,5 @@
 using GrowthDesk.Crm.Api.Data;
+using GrowthDesk.Crm.Api.WarRoom;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -76,7 +77,10 @@ public sealed class CommerceProcessor(IServiceScopeFactory scopes, ILogger<Comme
             var db = scope.ServiceProvider.GetRequiredService<CrmDb>();
             due = await db.CommerceEvents.IgnoreQueryFilters()
                 .Where(e => (e.Status == CommerceEventStatus.Pending || e.Status == CommerceEventStatus.Failed) && e.NextAttemptAt <= nowUtc
-                    && (onlyWorkspace == null || e.WorkspaceId == onlyWorkspace))
+                    && (onlyWorkspace == null || e.WorkspaceId == onlyWorkspace)
+                    // Day 36: a paused queue keeps its deliveries until a manager resumes it
+                    && !db.Workspaces.Any(w => w.Id == e.WorkspaceId
+                        && w.Paused.Contains(e.Source == Payments.PaymentRules.Razorpay ? PauseRules.Payments : PauseRules.Store)))
                 .OrderBy(e => e.TriggeredAt ?? e.ReceivedAt).ThenBy(e => e.ReceivedAt)
                 .Take(100).Select(e => e.Id).ToListAsync(ct);
         }
@@ -111,6 +115,7 @@ public sealed class CommerceProcessor(IServiceScopeFactory scopes, ILogger<Comme
         sp.GetRequiredService<WorkspaceAccess>().Set(ws, null, MemberRole.Manager);
         var ev = await db.CommerceEvents.FirstAsync(e => e.Id == id, ct);
         if (ev.Status is not (CommerceEventStatus.Pending or CommerceEventStatus.Failed)) return null;
+        if (ws.IsPaused(PauseRules.QueueOf(ev.Source))) return null;   // Day 36: paused since the list was read
 
         try
         {
@@ -130,6 +135,7 @@ public sealed class CommerceProcessor(IServiceScopeFactory scopes, ILogger<Comme
             db.ChangeTracker.Clear();   // drop this delivery's half-made changes
             var row = await db.CommerceEvents.FirstAsync(e => e.Id == id, ct);
             row.Attempts++;
+            row.FailedAt = now;
             row.Status = row.Attempts >= CommerceRules.MaxAttempts ? CommerceEventStatus.Dead : CommerceEventStatus.Failed;
             row.Note = CommerceRules.Cut(ex is CommerceNotReadyException or System.Text.Json.JsonException
                 ? ex.Message : $"{ex.GetType().Name}: {ex.Message}", 500);

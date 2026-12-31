@@ -11,7 +11,8 @@ public sealed record JourneyStepDto(int DelayMinutes, string Action, string Chan
 public sealed record JourneyStats(int Active, int Completed, int Stopped, int Messages, int Blocked);
 public sealed record JourneyDto(Guid Id, string Key, string Name, string Description, string Trigger, Guid? PipelineId,
     Guid? StageId, string? StageName, string? TagFilter, bool StopOnReply, bool StopOnStageChange, bool SkipImported, bool Active,
-    DateTime ActiveSince, IReadOnlyList<JourneyStepDto> Steps, JourneyStats Stats);
+    DateTime ActiveSince, IReadOnlyList<JourneyStepDto> Steps, JourneyStats Stats,
+    DateTime? PausedAt = null);   // Day 36: held on the War room page
 public sealed record JourneyBody(string? Name, string? Description, string? Trigger, Guid? PipelineId, Guid? StageId,
     string? TagFilter, bool StopOnReply, bool StopOnStageChange, bool SkipImported, bool Active, List<JourneyStepDto>? Steps);
 public sealed record ActiveBody(bool Active);
@@ -65,7 +66,7 @@ public static class JourneyEndpoints
             j.Steps.OrderBy(s => s.Position).Select(s => new JourneyStepDto(s.DelayMinutes, s.Action.ToString(), s.Channel.ToString(),
                 s.Subject, s.Body, s.WhatsAppTemplate, s.TemplateLanguage, s.TemplateParams)).ToList(),
             new JourneyStats(Count(j.Id, EnrollmentStatus.Active), Count(j.Id, EnrollmentStatus.Completed), Count(j.Id, EnrollmentStatus.Stopped),
-                sent.Where(x => x.JourneyId == j.Id).Sum(x => x.Count), sent.Where(x => x.JourneyId == j.Id && x.Blocked).Sum(x => x.Count))))
+                sent.Where(x => x.JourneyId == j.Id).Sum(x => x.Count), sent.Where(x => x.JourneyId == j.Id && x.Blocked).Sum(x => x.Count)), j.PausedAt))
             .ToList();
     }
 

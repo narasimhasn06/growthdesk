@@ -80,6 +80,7 @@ function Journeys({ info }: { info: WorkspaceInfo }) {
                 <div className="mt-2 flex flex-wrap gap-2">
                   <Chip tone="info">{triggerLabel[j.trigger]}{j.stageName ? `: ${j.stageName}` : ''}{j.tagFilter ? ` · tag ${j.tagFilter}` : ''}</Chip>
                   <Chip tone={j.active ? 'ok' : 'neutral'}>{j.active ? `On since ${formatDateTime(j.activeSince)}` : 'Off'}</Chip>
+                  {j.pausedAt && <Link to="/war-room"><Chip tone="warn">Paused in the War room</Chip></Link>}
                   {j.stopOnReply && <Chip>Stops when they reply</Chip>}
                   {j.trigger === 'StageEntered' && j.stopOnStageChange && <Chip>Stops when the lead moves on</Chip>}
                 </div>

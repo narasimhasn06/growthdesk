@@ -5,6 +5,7 @@ using GrowthDesk.Crm.Api.Intake;
 using GrowthDesk.Crm.Api.Texter;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using GrowthDesk.Crm.Api.WarRoom;
 
 namespace GrowthDesk.Crm.Api.Calls;
 
@@ -44,7 +45,7 @@ public static class CallRules
     /// What the caller hears when nobody picks up.
     public static string Say(Workspace ws) =>
         $"Thanks for calling {ws.Name}. Sorry, nobody can take your call right now. " +
-        (ws.MissedCallEnabled ? "We'll send you a text message so we can help." : "Please try again later.");
+        (ws.MissedCallEnabled && !ws.IsPaused(PauseRules.TextBack) ? "We'll send you a text message so we can help." : "Please try again later.");
 
     public static CallPlan Plan(Workspace ws) => string.IsNullOrWhiteSpace(ws.MissedCallForwardTo)
         ? new("Missed", null, RingSeconds, Say(ws), "No phone to ring")
@@ -97,7 +98,7 @@ public sealed class CallService(CrmDb db, WorkspaceAccess access, ConsentService
         db.Calls.Add(call);
 
         var allowed = false;
-        if (outcome == CallOutcome.Missed && ws.MissedCallEnabled)
+        if (outcome == CallOutcome.Missed && ws.MissedCallEnabled && !ws.IsPaused(PauseRules.TextBack))
         {
             var since = now - CallRules.RepeatWindow;
             var recent = await db.Calls.AsNoTracking()
@@ -122,7 +123,7 @@ public sealed class CallService(CrmDb db, WorkspaceAccess access, ConsentService
             }
         }
         else if (outcome == CallOutcome.Missed)
-            call.TextBack = "Off: missed-call text-back is switched off for this workspace.";
+            call.TextBack = ws.MissedCallEnabled ? "Paused: missed-call text-back is paused in the War room." : "Off: missed-call text-back is switched off for this workspace.";
 
         try
         {

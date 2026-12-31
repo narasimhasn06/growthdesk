@@ -18,6 +18,9 @@ public sealed class AccessKeeper(CrmDb db, IAccessProvider provider, TimeProvide
         var now = clock.GetUtcNow().UtcDateTime;
         var grant = new AccessGrant
         {
+            // Day 36: the payment's own id. A delivery that failed after the provider was told is applied again, and tells it
+            // about the same grant (X-GrowthDesk-Delivery), not about a second one.
+            Id = p.Id,
             OfferId = p.OfferId, OfferName = p.OfferName, PaymentId = p.Id, ContactId = p.ContactId, Name = p.Name, Email = p.Email,
             Status = GrantStatus.Active, GrantedAt = now, EndsAt = PaymentRules.EndsAt(now, days), Provider = provider.Describe(ws.Slug),
             Sample = p.Sample,

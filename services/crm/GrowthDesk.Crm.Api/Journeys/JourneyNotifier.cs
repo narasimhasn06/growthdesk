@@ -1,11 +1,20 @@
 using System.Net.Http.Json;
 using GrowthDesk.Crm.Api.Automations;
+using GrowthDesk.Crm.Api.Data;
 
 namespace GrowthDesk.Crm.Api.Journeys;
 
 /// What a "tell the team" step sends to n8n. Only the contact's first name leaves the CRM; the link opens the contact.
+/// Delivery (Day 36) is the same when a failed alert is replayed, so a workflow can leave out one that it has seen.
 public sealed record JourneyNotice(string Workspace, string WorkspaceName, string Journey, int Step, string Note,
-    string ContactFirstName, string? LeadTitle, string? Stage, string? OwnerName, string? OwnerEmail, string Link);
+    string ContactFirstName, string? LeadTitle, string? Stage, string? OwnerName, string? OwnerEmail, string Link, string? Delivery = null)
+{
+    public static JourneyNotice For(Workspace ws, Journey journey, JourneyStep step, int number, JourneyContext context, Contact contact,
+        Lead? lead, WorkspaceMember? owner, Guid enrollmentId, IConfiguration config) =>
+        new(ws.Slug, ws.Name, journey.Name, number, JourneyRules.Render(step.Body, context), contact.FirstName, lead?.Title, lead?.Stage?.Name,
+            owner?.DisplayName, owner?.Email,
+            $"{(config["Journeys:AppBaseUrl"] ?? "http://localhost:5174").TrimEnd('/')}/contacts/{contact.Id}", $"{enrollmentId:N}-{number}");
+}
 
 public interface IJourneyNotifier
 {
@@ -34,6 +43,7 @@ public sealed class N8nJourneyNotifier(IHttpClientFactory http, IConfiguration c
         {
             using var req = new HttpRequestMessage(HttpMethod.Post, url) { Content = JsonContent.Create(notice) };
             req.Headers.Add(Header, key);
+            if (notice.Delivery is { } delivery) req.Headers.Add("X-GrowthDesk-Delivery", delivery);
             if (platform == "Make") req.Headers.Add(MakeHeader, key);
             using var res = await http.CreateClient(HttpClientName).SendAsync(req, ct);
             if (res.IsSuccessStatusCode)

@@ -29,6 +29,7 @@ public sealed class CommerceEvent : IWorkspaceOwned
     public int Attempts { get; set; }
     public DateTime NextAttemptAt { get; set; }
     public DateTime? ProcessedAt { get; set; }
+    public DateTime? FailedAt { get; set; }         // Day 36: the last time applying it failed
     public string? Note { get; set; }               // what applying it did, or the last error
 }
 

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using GrowthDesk.Crm.Api.Data;
+using GrowthDesk.Crm.Api.WarRoom;
 
 namespace GrowthDesk.Crm.Api.Bot;
 
@@ -31,7 +32,10 @@ public static class BotScript
     public static readonly TimeSpan MenuExpiry = TimeSpan.FromHours(24);
 
     /// The bot answers only on WhatsApp and Telegram, and only where the workspace switched it on.
-    public static bool Runs(Workspace ws, MessageChannel channel) =>
+    public static bool Runs(Workspace ws, MessageChannel channel) => IsOn(ws, channel) && !ws.IsPaused(PauseRules.Bot);
+
+    /// Day 36: also while it is paused, so the AI texter doesn't take over a paused bot's threads.
+    public static bool IsOn(Workspace ws, MessageChannel channel) =>
         ws.BotEnabled && channel is MessageChannel.WhatsApp or MessageChannel.Telegram;
 
     public static BotTurn? Next(Workspace ws, BotContext c, string text, string firstName, DateTime nowUtc)

@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using GrowthDesk.Crm.Api.Ai;
 using GrowthDesk.Crm.Api.Data;
+using GrowthDesk.Crm.Api.WarRoom;
 
 namespace GrowthDesk.Crm.Api.Texter;
 
@@ -44,7 +45,7 @@ public static class TexterRules
     public static readonly TexterField[] Order = [TexterField.Timeframe, TexterField.Budget, TexterField.Area];
 
     public static bool Runs(Workspace ws, MessageChannel channel) =>
-        ws.TexterEnabled && channel is MessageChannel.Sms or MessageChannel.WhatsApp or MessageChannel.Telegram;
+        ws.TexterEnabled && !ws.IsPaused(PauseRules.Texter) && channel is MessageChannel.Sms or MessageChannel.WhatsApp or MessageChannel.Telegram;
 
     public static string Question(Workspace ws, TexterField f)
     {

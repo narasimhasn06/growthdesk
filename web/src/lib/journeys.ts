@@ -14,8 +14,9 @@ export type Journey = {
   id: string; key: string; name: string; description: string; trigger: JourneyTrigger; pipelineId: string | null
   stageId: string | null; stageName: string | null; tagFilter: string | null; stopOnReply: boolean; stopOnStageChange: boolean
   skipImported: boolean; active: boolean; activeSince: string; steps: JourneyStep[]; stats: JourneyStats
+  pausedAt?: string | null   // Day 36: held in the War room
 }
-export type JourneyBody = Omit<Journey, 'id' | 'key' | 'stageName' | 'activeSince' | 'stats'>
+export type JourneyBody = Omit<Journey, 'id' | 'key' | 'stageName' | 'activeSince' | 'stats' | 'pausedAt'>
 export type JourneySettings = { reviewUrl: string; n8nReady: boolean; placeholders: Record<string, string>; alertsPlatform?: string | null }
 export type JourneyEventRow = {
   id: number; at: string; journeyId: string; journey: string; contactId: string; contactName: string; step: number; outcome: string; detail: string

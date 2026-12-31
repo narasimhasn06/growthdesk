@@ -234,6 +234,37 @@ test.describe('as Ava (admin)', () => {
     await expect(page.getByText(/^Compared with the week of/).first()).toBeVisible()
   })
 
+  // Day 36. A sample refund fails for good, through the real queue
+  test('the war room: a failure opens an incident, the replay solves it, and it is closed with its cause', async ({ page }) => {
+    await chooseWorkspace(page, 'Northpaw Treats')
+    await page.getByRole('link', { name: /^War room/ }).first().click()
+    await page.getByRole('button', { name: 'Make a sample failure' }).click()
+    const open = page.getByRole('list', { name: 'Open incidents' })
+    await open.getByRole('button', { name: /Store webhooks failed for good/ }).click()
+    await expect(open.getByText('Still failed').first()).toBeVisible()
+    await page.getByRole('button', { name: /^Replay refunds/ }).first().click()
+    await expect(page.getByText('1 delivery is back in the queue').first()).toBeVisible()
+    await expect(open.getByText('Solved').first()).toBeVisible({ timeout: 30_000 })
+    await open.getByRole('button', { name: 'Close it' }).click()
+    await open.getByLabel(/^What was the cause/).fill('The refund overtook its order.')
+    await open.getByRole('button', { name: 'Close the incident' }).click()
+    await expect(page.getByRole('heading', { name: 'Incidents: none open' })).toBeVisible()
+  })
+
+  test('the war room: a journey is paused with a reason and resumed', async ({ page }) => {
+    await page.getByRole('link', { name: /^War room/ }).first().click()
+    const list = page.getByRole('list', { name: 'Automations' })
+    await list.getByRole('button', { name: 'Pause Journey: Review request' }).click()
+    await page.getByLabel(/^Why/).fill('The review link is wrong')
+    await page.getByRole('button', { name: 'Pause it' }).click()
+    await expect(list.getByRole('listitem').filter({ hasText: 'Journey: Review request' })).toContainText('The review link is wrong')
+    await page.getByRole('link', { name: 'Journeys' }).first().click()
+    await expect(page.getByText('Paused in the War room').first()).toBeVisible()
+    await page.getByRole('link', { name: /^War room/ }).first().click()
+    await page.getByRole('button', { name: 'Resume Journey: Review request' }).click()
+    await expect(page.getByText(/^Journey: Review request resumed\./)).toBeVisible()
+  })
+
   test('the pipeline and contacts load', async ({ page }) => {
     await page.getByRole('link', { name: 'Pipeline' }).first().click()
     await expect(page.getByRole('heading', { name: 'Harbourline Estates pipeline' })).toBeVisible()
@@ -257,6 +288,14 @@ test.describe('as Vera (viewer)', () => {
     await page.getByRole('link', { name: /^Inbox/ }).first().click()
     await page.getByRole('region', { name: 'Conversations', exact: true }).getByRole('listitem').first().getByRole('button').click()
     await expect(page.getByText("Your role in this workspace is read-only, so you can't reply.")).toBeVisible()
+  })
+
+  test('she reads the war room and has no buttons to pause, replay or write', async ({ page }) => {
+    await signInVera(page)
+    await chooseWorkspace(page, 'Northpaw Treats')
+    await page.getByRole('link', { name: /^War room/ }).first().click()
+    await expect(page.getByRole('list', { name: 'Automations' })).toContainText('Store webhooks')
+    await expect(page.getByRole('button', { name: /^(Pause|Resume|Replay|Make a sample|Write one down)/ })).toHaveCount(0)
   })
 
   test('she can read the assistant but change nothing', async ({ page }) => {

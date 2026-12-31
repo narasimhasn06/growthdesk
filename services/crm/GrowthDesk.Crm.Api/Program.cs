@@ -17,6 +17,7 @@ using GrowthDesk.Crm.Api.Research;
 using GrowthDesk.Crm.Api.Scoring;
 using GrowthDesk.Crm.Api.Texter;
 using GrowthDesk.Crm.Api.Voice;
+using GrowthDesk.Crm.Api.WarRoom;
 using GrowthDesk.Shared.Audit;
 using GrowthDesk.Shared.Auth;
 using GrowthDesk.Shared.Errors;
@@ -178,6 +179,14 @@ builder.Services.AddScoped<RivalService>();
 builder.Services.AddSingleton<ResearchPasses>();
 builder.Services.AddHostedService<ResearchWorker>();
 
+// Day 36: the war room (WarRoom/): what failed, replay, pause and resume, and the incident log
+builder.Services.AddScoped<PauseService>();
+builder.Services.AddScoped<ReplayService>();
+builder.Services.AddScoped<IncidentWatcher>();
+builder.Services.AddSingleton<WarRoomSignal>();
+builder.Services.AddSingleton<WarRoomPasses>();
+builder.Services.AddHostedService<WarRoomWorker>();
+
 var app = builder.Build();
 
 app.UseCorrelationId();
@@ -223,6 +232,7 @@ workspace.MapFinanceEndpoints();      // Day 32: the finance report and the voic
 workspace.MapContentEndpoints();      // Day 33: the content calendar
 workspace.MapClipEndpoints();         // Day 34: short clips
 workspace.MapResearchEndpoints();     // Day 35: website checks and competitors
+workspace.MapWarRoomEndpoints();      // Day 36: failures, replay, pause and resume, incidents
 workspace.MapLotEndpoints();       // Day 19: supplier lots and recalls
 workspace.MapCommerceEndpoints();  // Day 17: the store, orders, products and the webhook log
 app.MapHookEndpoints();   // public: /api/hooks/{ws}, guarded by the source key

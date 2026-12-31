@@ -3,6 +3,7 @@ using GrowthDesk.Crm.Api.Consent;
 using GrowthDesk.Crm.Api.Data;
 using GrowthDesk.Crm.Api.Texter;
 using Microsoft.EntityFrameworkCore;
+using GrowthDesk.Crm.Api.WarRoom;
 
 namespace GrowthDesk.Crm.Api.Calls;
 
@@ -143,7 +144,7 @@ public sealed class CallListWorker(IServiceScopeFactory scopes, IConfiguration c
             var db = scope.ServiceProvider.GetRequiredService<CrmDb>();
             var all = await db.Workspaces.AsNoTracking().Where(w => w.CallListEnabled).ToListAsync(ct);
             var now = clock.GetUtcNow().UtcDateTime;
-            due = all.Where(w =>
+            due = all.Where(w => !w.IsPaused(PauseRules.CallList)).Where(w =>
             {
                 var local = TimeZoneInfo.ConvertTimeFromUtc(now, ContactZones.FindOrUtc(w.TimeZone));
                 return local.Hour >= w.CallListHour && w.CallListSentOn != DateOnly.FromDateTime(local);

@@ -3,6 +3,7 @@ using GrowthDesk.Crm.Api.Content;
 using GrowthDesk.Crm.Api.Data;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using GrowthDesk.Crm.Api.WarRoom;
 
 namespace GrowthDesk.Crm.Api.Research;
 
@@ -61,7 +62,7 @@ public sealed class RivalService(CrmDb db, IPageReader reader, SiteCrawler crawl
     /// Monday from 7 in the workspace's own time, or as soon as the service runs again after that. Once a week.
     public async Task<bool> PlanAsync(Workspace ws, CancellationToken ct)
     {
-        if (!ws.RivalsWeekly || !RivalRules.IsDue(TimeZoneInfo.ConvertTimeFromUtc(Now, BookingRules.Zone(ws)))) return false;
+        if (!ws.RivalsWeekly || ws.IsPaused(PauseRules.Rivals) || !RivalRules.IsDue(TimeZoneInfo.ConvertTimeFromUtc(Now, BookingRules.Zone(ws)))) return false;
         var week = Week(ws, Now);
         if (await db.RivalReports.AnyAsync(r => r.Week == week, ct) || !await db.Rivals.AnyAsync(ct)) return false;
         db.RivalReports.Add(new() { Week = week, Status = ResearchStatus.Waiting, By = "Every Monday" });

@@ -212,16 +212,13 @@ public static class CommerceEndpoints
         ClaimsPrincipal user, IAuditLog audit, CancellationToken ct)
     {
         if (!access.CanManage) return CrmResults.Forbidden("Only a workspace manager can retry deliveries.");
-        var e = await db.CommerceEvents.FirstOrDefaultAsync(x => x.Id == id, ct);
-        if (e is null) return CrmResults.NotFound("Delivery");
-        if (e.Status is not (CommerceEventStatus.Failed or CommerceEventStatus.Dead))
-            return CrmResults.Conflict("Only a failed or dead delivery can be retried.");
+        if (!await db.CommerceEvents.AnyAsync(x => x.Id == id, ct)) return CrmResults.NotFound("Delivery");
         var who = user.FindFirstValue("name") ?? user.FindFirstValue("email") ?? "the team";
-        e.Status = CommerceEventStatus.Pending;
-        e.Attempts = 0;
-        e.NextAttemptAt = clock.GetUtcNow().UtcDateTime;
-        e.Note = CommerceRules.Cut($"Retry asked by {who}. Last error: {e.Note}", 500);
-        await db.SaveChangesAsync(ct);
+        // Day 36: one conditional update, so a double click replays it once
+        var asked = await WarRoom.ReplayService.RequeueAsync(db.CommerceEvents.Where(x => x.Id == id
+            && (x.Status == CommerceEventStatus.Failed || x.Status == CommerceEventStatus.Dead)), who, clock.GetUtcNow().UtcDateTime, ct);
+        if (asked == 0) return CrmResults.Conflict("Only a failed or dead delivery can be retried.");
+        var e = await db.CommerceEvents.AsNoTracking().FirstAsync(x => x.Id == id, ct);
         signal.Poke();
         await audit.WriteAsync("Retry", "CommerceEvent", id.ToString(), $"{access.AuditTag} {e.Topic}");
         return Results.Ok(Row(e));

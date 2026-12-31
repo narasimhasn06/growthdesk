@@ -42,7 +42,10 @@ public sealed class OutboxProcessor(IServiceScopeFactory scopes, ILogger<OutboxP
         {
             var db = scope.ServiceProvider.GetRequiredService<CrmDb>();
             due = (await db.Outbound.IgnoreQueryFilters()
-                    .Where(m => (m.Status == OutboundStatus.Queued || m.Status == OutboundStatus.Deferred) && m.NotBefore <= nowUtc)
+                    .Where(m => (m.Status == OutboundStatus.Queued || m.Status == OutboundStatus.Deferred) && m.NotBefore <= nowUtc
+                        // Day 36: messages of a paused journey wait with it
+                        && !db.JourneyEnrollments.IgnoreQueryFilters().Any(e => e.Id == m.JourneyEnrollmentId
+                            && db.Journeys.IgnoreQueryFilters().Any(j => j.Id == e.JourneyId && j.PausedAt != null)))
                     .OrderBy(m => m.NotBefore).Take(max)
                     .Select(m => new { m.WorkspaceId, m.Id })
                     .ToListAsync(ct))
@@ -67,6 +70,8 @@ public sealed class OutboxProcessor(IServiceScopeFactory scopes, ILogger<OutboxP
                 var msg = await db.Outbound.FirstOrDefaultAsync(m => m.Id == id
                     && (m.Status == OutboundStatus.Queued || m.Status == OutboundStatus.Deferred), ct);
                 if (msg is null) continue;                    // handled since the list was read
+                if (msg.JourneyEnrollmentId is { } enrollment && await db.JourneyEnrollments.AnyAsync(e => e.Id == enrollment
+                        && db.Journeys.Any(j => j.Id == e.JourneyId && j.PausedAt != null), ct)) continue;   // Day 36: paused since then
                 var contact = await db.Contacts.FirstOrDefaultAsync(c => c.Id == msg.ContactId, ct);
                 msg.Attempts++;
                 if (contact is null)

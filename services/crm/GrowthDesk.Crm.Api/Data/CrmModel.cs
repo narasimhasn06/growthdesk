@@ -119,6 +119,9 @@ public sealed class Workspace
     // Day 35: the competitor watch every Monday, off unless switched on; ResearchSetUpAt once the demo competitors are there.
     public bool RivalsWeekly { get; set; }
     public DateTime? ResearchSetUpAt { get; set; }
+    // Day 36: the automations paused on the War room page (WarRoom/PauseRules.cs), whatever their own settings say. A journey
+    // has its own PausedAt.
+    public List<string> Paused { get; set; } = [];
 }
 
 public sealed class WorkspaceMember : IWorkspaceOwned
@@ -541,6 +544,7 @@ public sealed class Journey : IWorkspaceOwned
     public bool SkipImported { get; set; } = true;  // leads from a CSV import never start it
     public bool Active { get; set; }
     public DateTime ActiveSince { get; set; }
+    public DateTime? PausedAt { get; set; }         // Day 36: held on the War room page; everybody keeps their place
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
     public List<JourneyStep> Steps { get; set; } = [];

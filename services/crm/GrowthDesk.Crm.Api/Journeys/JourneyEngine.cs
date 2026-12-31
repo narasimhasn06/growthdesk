@@ -33,7 +33,8 @@ public sealed class JourneyEngine(IServiceScopeFactory scopes, IConfiguration co
             var db = scope.ServiceProvider.GetRequiredService<CrmDb>();
             var active = await db.Journeys.IgnoreQueryFilters().Where(j => j.Active).Select(j => j.WorkspaceId).Distinct().ToListAsync(ct);
             var due = await db.JourneyEnrollments.IgnoreQueryFilters()
-                .Where(e => e.Status == EnrollmentStatus.Active && e.NextAt <= nowUtc).Select(e => e.WorkspaceId).Distinct().ToListAsync(ct);
+                .Where(e => e.Status == EnrollmentStatus.Active && e.NextAt <= nowUtc
+                    && !db.Journeys.IgnoreQueryFilters().Any(j => j.Id == e.JourneyId && j.Active && j.PausedAt != null)).Select(e => e.WorkspaceId).Distinct().ToListAsync(ct);
             workspaces = active.Union(due).Where(id => onlyWorkspace is null || id == onlyWorkspace).ToList();
         }
 
@@ -128,7 +129,8 @@ public sealed class JourneyEngine(IServiceScopeFactory scopes, IConfiguration co
         }
 
         // Birthdays, by the workspace's calendar.
-        var byBirthday = journeys.Where(j => j.Trigger == JourneyTrigger.Birthday).ToList();
+        // Day 36: not while paused. Resumed on the same day, the greeting still goes out; later it would be late.
+        var byBirthday = journeys.Where(j => j.Trigger == JourneyTrigger.Birthday && j.PausedAt == null).ToList();
         if (byBirthday.Count > 0)
         {
             var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(now, ContactZones.FindOrUtc(ws.TimeZone)));
@@ -170,7 +172,8 @@ public sealed class JourneyEngine(IServiceScopeFactory scopes, IConfiguration co
         CancellationToken ct)
     {
         var due = await db.JourneyEnrollments
-            .Where(e => e.Status == EnrollmentStatus.Active && e.NextAt <= now)
+            .Where(e => e.Status == EnrollmentStatus.Active && e.NextAt <= now
+                && !db.Journeys.Any(j => j.Id == e.JourneyId && j.Active && j.PausedAt != null))   // Day 36: held, not stopped
             .OrderBy(e => e.NextAt).Take(200).ToListAsync(ct);
         if (due.Count == 0) return (0, 0, 0);
 
@@ -187,6 +190,8 @@ public sealed class JourneyEngine(IServiceScopeFactory scopes, IConfiguration co
         for (var guard = 0; guard < JourneyRules.MaxSteps && e.Status == EnrollmentStatus.Active && e.NextAt <= now; guard++)
         {
             var j = journeys.GetValueOrDefault(e.JourneyId);
+            // Day 36: paused since this pass began
+            if (j is { Active: true } && await db.Journeys.AnyAsync(x => x.Id == j.Id && x.PausedAt != null, ct)) break;
             var contact = await db.Contacts.FirstOrDefaultAsync(c => c.Id == e.ContactId, ct);
             var lead = e.LeadId is { } lid ? await db.Leads.AsNoTracking().Include(l => l.Stage).FirstOrDefaultAsync(l => l.Id == lid, ct) : null;
 
@@ -219,11 +224,8 @@ public sealed class JourneyEngine(IServiceScopeFactory scopes, IConfiguration co
 
             if (step.Action == JourneyAction.NotifyTeam)
             {
-                var note = JourneyRules.Render(step.Body, context);
-                var appBase = (config["Journeys:AppBaseUrl"] ?? "http://localhost:5174").TrimEnd('/');
-                var (outcome, detail) = await notifier.NotifyAsync(new JourneyNotice(ws.Slug, ws.Name, j!.Name, e.NextStep + 1, note,
-                    contact.FirstName, lead?.Title, lead?.Stage?.Name, owner?.DisplayName, owner?.Email,
-                    $"{appBase}/contacts/{contact.Id}"), ct);
+                var (outcome, detail) = await notifier.NotifyAsync(
+                    JourneyNotice.For(ws, j!, step, e.NextStep + 1, context, contact, lead, owner, e.Id, config), ct);
                 Log(db, e, outcome, detail, now);
             }
             else

@@ -1,4 +1,5 @@
 using GrowthDesk.Crm.Api.Commerce;
+using GrowthDesk.Crm.Api.WarRoom;
 using GrowthDesk.Crm.Api.Payments;
 using GrowthDesk.Shared.Data;
 using Microsoft.EntityFrameworkCore;
@@ -48,6 +49,10 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
     public DbSet<Rival> Rivals => Set<Rival>();               // Day 35: competitors, their pages week by week, the weekly summary
     public DbSet<RivalReading> RivalReadings => Set<RivalReading>();
     public DbSet<RivalReport> RivalReports => Set<RivalReport>();
+    public DbSet<AutomationPause> Pauses => Set<AutomationPause>();       // Day 36: the war room
+    public DbSet<Incident> Incidents => Set<Incident>();
+    public DbSet<IncidentNote> IncidentNotes => Set<IncidentNote>();
+    public DbSet<IncidentFailure> IncidentFailures => Set<IncidentFailure>();
     public DbSet<CommerceEvent> CommerceEvents => Set<CommerceEvent>();   // Day 17: the Shopify webhook pipeline
     public DbSet<Product> Products => Set<Product>();
     public DbSet<ProductVariant> ProductVariants => Set<ProductVariant>();
@@ -130,6 +135,7 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
             e.Property(x => x.ShopCurrency).HasMaxLength(3).HasDefaultValue("");
             e.Property(x => x.ShopLocationName).HasMaxLength(120).HasDefaultValue("");
             e.Property(x => x.LowStockAt).HasDefaultValue(10);
+            e.Property(x => x.Paused).HasDefaultValueSql("'{}'");   // Day 36
         });
 
         b.Entity<WorkspaceMember>(e =>
@@ -713,6 +719,59 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
             e.Property(x => x.Model).HasMaxLength(80);
             e.Property(x => x.CheckedBy).HasMaxLength(80);
             e.Property(x => x.AiCostUsd).HasPrecision(12, 6);
+            e.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
+        });
+
+        // Day 36: the war room. One open pause for each automation, one open incident for each cause, each failure counted once.
+        b.Entity<AutomationPause>(e =>
+        {
+            e.ToTable("automation_pauses");
+            e.HasIndex(x => new { x.WorkspaceId, x.Key }).IsUnique().HasFilter("\"ResumedAt\" IS NULL");
+            e.HasIndex(x => new { x.WorkspaceId, x.PausedAt });
+            e.Property(x => x.Key).HasMaxLength(60);
+            e.Property(x => x.Name).HasMaxLength(120);
+            e.Property(x => x.PausedBy).HasMaxLength(120);
+            e.Property(x => x.Reason).HasMaxLength(200);
+            e.Property(x => x.ResumedBy).HasMaxLength(120);
+            e.Property(x => x.Outcome).HasMaxLength(300);
+            e.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
+        });
+        b.Entity<Incident>(e =>
+        {
+            e.ToTable("incidents");
+            e.HasIndex(x => new { x.WorkspaceId, x.Key }).IsUnique().HasFilter("\"Status\" = 'Open' AND \"Key\" <> ''");
+            e.HasIndex(x => new { x.WorkspaceId, x.Status, x.OpenedAt });
+            e.Property(x => x.Key).HasMaxLength(80);
+            e.Property(x => x.Title).HasMaxLength(160);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(10);
+            e.Property(x => x.OpenedBy).HasMaxLength(120);
+            e.Property(x => x.ClosedBy).HasMaxLength(120);
+            e.Property(x => x.Cause).HasMaxLength(500);
+            e.Property(x => x.AlertNote).HasMaxLength(200);
+            e.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
+        });
+        b.Entity<IncidentNote>(e =>
+        {
+            e.ToTable("incident_notes");
+            e.HasIndex(x => new { x.IncidentId, x.At });
+            e.Property(x => x.By).HasMaxLength(120);
+            e.Property(x => x.Text).HasMaxLength(500);
+            e.HasOne<Incident>().WithMany().HasForeignKey(x => x.IncidentId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
+        });
+        b.Entity<IncidentFailure>(e =>
+        {
+            e.ToTable("incident_failures");
+            e.HasIndex(x => new { x.WorkspaceId, x.Kind, x.RefId, x.At }).IsUnique();
+            e.HasIndex(x => new { x.IncidentId, x.At });
+            e.Property(x => x.Kind).HasMaxLength(12);
+            e.Property(x => x.RefId).HasMaxLength(40);
+            e.Property(x => x.What).HasMaxLength(200);
+            e.HasOne<Incident>().WithMany().HasForeignKey(x => x.IncidentId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
             e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
         });

@@ -200,10 +200,15 @@ public sealed class PaymentService(CrmDb db, WorkspaceAccess access, IRazorpay r
     public async Task<GrantRow> RetrySyncAsync(Guid id, CancellationToken ct)
     {
         var ws = await Ws(ct);
-        var grant = await db.AccessGrants.FirstOrDefaultAsync(g => g.Id == id, ct) ?? throw new LotProblem(404, "Access grant not found.");
+        // Day 36: the row is locked until the provider has answered, so the second press of a double click finds it synced
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var wsId = ws.Id;
+        var grant = (await db.AccessGrants.FromSql($"SELECT * FROM crm.access_grants WHERE \"Id\" = {id} AND \"WorkspaceId\" = {wsId} FOR UPDATE")
+            .IgnoreQueryFilters().ToListAsync(ct)).SingleOrDefault() ?? throw new LotProblem(404, "Access grant not found.");
         if (grant.ProviderState == "Synced") throw new LotProblem(409, "The provider already has this.");
         await keeper.SyncAsync(ws, grant, ct);
         await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
         await audit.WriteAsync("Sync", "AccessGrant", grant.OfferName, $"{access.AuditTag} {grant.Name}: {grant.ProviderState}");
         return Row(grant, clock.GetUtcNow().UtcDateTime);
     }

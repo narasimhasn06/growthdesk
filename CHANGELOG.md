@@ -5,7 +5,7 @@ update, which come with v5.0.0.
 
 ## Unreleased: Phase 5, content, growth and handover (Days 33–38)
 
-Planned: a "war room" page for failed webhooks and incidents, and a consultant pack.
+Planned: a consultant pack.
 
 ### Added
 - **Content calendar (Day 33).** A weekly rhythm for each workspace; "Plan this week" makes a draft for every slot, with a caption in
@@ -21,8 +21,14 @@ Planned: a "war room" page for failed webhooks and incidents, and a consultant p
   with its page and the words or number behind it, and what is new or fixed since the last check; the AI suggests titles and descriptions. A weekly
   summary says what changed on competitors' pages: every point quotes a line that the code has looked up. The reader keeps to robots.txt and
   connects only to public addresses. [docs/research.md](docs/research.md), [ADR 0018](docs/adr/0018-code-finds-and-the-ai-words.md)
+- **War room (Day 36).** One page for what is broken: failed Shopify and Razorpay deliveries, access changes and journey alerts, each with a
+  replay that can't happen twice; Pause and Resume for every automation, with a reason; and an incident log that opens by itself when
+  something fails for good, tells the team once, and is closed with the cause. [docs/war-room.md](docs/war-room.md),
+  [ADR 0019](docs/adr/0019-a-pause-says-what-happens-to-what-waits.md)
 
 ### Changed
+- **Failed journey alerts and access changes carry a stable `X-GrowthDesk-Delivery` (Day 36),** the same on a replay, so a workflow can leave
+  out one that it has seen. A payment that is applied again names the same access grant.
 - **The menu on a phone (Day 35).** Four pages and **More**, instead of 18 entries that nobody could read.
 
 ## v4.0.0, 29 Dec 2026: Phase 4, AI agent team, Python service and MCP (Days 24–32)

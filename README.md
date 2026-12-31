@@ -56,6 +56,7 @@ Three fictional businesses share the platform:
 | Content calendar | A weekly rhythm becomes drafts: captions in English or Arabic and shot-by-shot video scripts; what isn't in the facts about the business is held back; a manager approves, nothing is posted by itself | 33 | [content](docs/content.md) |
 | Short clips | The AI chooses moments from a long video's subtitles; hook and caption are checked against what is said; approved clips are cut on the PC with ffmpeg, upright and captioned | 34 | [clips](docs/clips.md) |
 | Website check and competitors | What keeps a site from being found, with the proof for each finding and suggested titles; what changed on competitors' pages this week, each point with its quote | 35 | [research](docs/research.md) |
+| War room | Failed webhooks with a replay that can't happen twice, pause and resume for every automation, and an incident log that opens by itself and tells the team once | 36 | [war room](docs/war-room.md) |
 | Operations | Alert emails with recipients you manage, error throttling, report-a-problem with screenshot, audit log | 1, 8 | |
 
 ## Results so far
@@ -105,7 +106,8 @@ tables. Decisions are written down as ADRs:
 [0015 Voice notes and the books](docs/adr/0015-voice-notes-and-the-books.md) ·
 [0016 Content is approved and posted by people](docs/adr/0016-content-is-approved-and-posted-by-people.md) ·
 [0017 Clips are chosen here and cut on the PC](docs/adr/0017-clips-are-chosen-here-and-cut-on-the-pc.md) ·
-[0018 Code finds, the AI words](docs/adr/0018-code-finds-and-the-ai-words.md)
+[0018 Code finds, the AI words](docs/adr/0018-code-finds-and-the-ai-words.md) ·
+[0019 A pause says what happens to what waits](docs/adr/0019-a-pause-says-what-happens-to-what-waits.md)
 
 **Stack:** ASP.NET Core (.NET 10), EF Core + Npgsql, YARP, Microsoft.Extensions.AI, Serilog, Python (FastAPI, LangGraph, psycopg), pgvector, React + Vite + Tailwind,
 Postgres, Docker, n8n, Playwright, GitHub Actions, Render, Vercel, Neon, Cloudflare. Integrations: Gemini and Claude,
