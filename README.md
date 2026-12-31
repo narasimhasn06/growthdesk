@@ -3,11 +3,12 @@
 **One AI growth hub for small businesses:** leads from every source land in one pipeline, every customer message
 lands in one inbox, AI labels and drafts replies that a person approves, and journeys follow up within the minute,
 always inside consent and texting hours. A bilingual bot, an AI texter and an AI voice receptionist take the first
-conversation, then hand it to a person.
+conversation, then hand it to a person. A team of AI agents, checked by a second model and stopped by one switch, reports to the
+owner, and Claude can work in the CRM without being able to send.
 
 **Live demo:** https://growthdesk.narasimhasn.com, then click **Try the demo (read-only)**. All data is fake.
 
-**Case study:** [docs/case-studies/06-growthdesk.md](docs/case-studies/06-growthdesk.md) · **Videos:** [Phase 1 walkthrough](https://youtu.be/q33RtaTsroM) (4 min) · [Phase 2: AI conversations and voice](https://youtu.be/cu-nzI5Ehmw) · [Phase 3: commerce and payments](https://youtu.be/pxSo_b3moHA) · **Changes:** [CHANGELOG](CHANGELOG.md)
+**Case study:** [docs/case-studies/06-growthdesk.md](docs/case-studies/06-growthdesk.md) · **Videos:** [Phase 1 walkthrough](https://youtu.be/q33RtaTsroM) (4 min) · [Phase 2: AI conversations and voice](https://youtu.be/cu-nzI5Ehmw) · [Phase 3: commerce and payments](https://youtu.be/pxSo_b3moHA) · [Phases 4 and 5: AI agents, Claude and handover](https://youtu.be/_1retGxkvm8) · **Changes:** [CHANGELOG](CHANGELOG.md)
 
 Three fictional businesses share the platform:
 
@@ -15,11 +16,11 @@ Three fictional businesses share the platform:
 | --- | --- | --- |
 | Harbourline Estates | UK estate agency: sales, lettings, mortgages | Five intake sources, valuation journeys, AI approval queue, AI texter, voice booking agent, call list |
 | Falcon Sports Academy | Sports club, Arabic and English | Bilingual WhatsApp and Telegram menu bot, speed-to-lead, trial and renewal reminders |
-| Northpaw Treats | Pet-treat brand on a Shopify development store | Commerce events (Phase 3) |
+| Northpaw Treats | Pet-treat brand on a Shopify development store | Orders, stock and recall, wholesale and reps, payments, war room |
 
-> Status: v4.0.0. Phase 1 (CRM and unified inbox, Days 1–9), Phase 2 (AI conversations and voice, Days 10–16),
-> Phase 3 (commerce and payments, Days 17–23) and Phase 4 (AI agent team, Python service and MCP, Days 24–32) are live.
-> Phase 5 (content, growth and handover, Days 33–38) is being built. Built in public from what 11 Upwork automation and AI job posts ask for.
+> Status: v5.0.0, the plan is complete. Phase 1 (CRM and unified inbox, Days 1–9), Phase 2 (AI conversations and voice, Days 10–16),
+> Phase 3 (commerce and payments, Days 17–23), Phase 4 (AI agent team, Python service and MCP, Days 24–32) and
+> Phase 5 (content, growth and handover, Days 33–38) are live. Built in public from what 11 Upwork automation and AI job posts ask for.
 
 ## What it does
 
@@ -70,6 +71,9 @@ Three fictional businesses share the platform:
 - **AI cost of a call summary:** about 760 tokens, under $0.001 a call, recorded on every call.
 - **Voice agent, live:** the AI receptionist booked and cancelled a valuation by voice; each call was filed with a summary, action
   items and a follow-up draft waiting for approval.
+- **Six agent prompts, 51 evaluation cases:** each prompt has a logged score from 0 to 100, and CI refuses a changed prompt without a new one.
+- **Voice note to task, live:** "Remind me to call the surveyor about Marina View on Friday" became one Asana task with the right date.
+- **Replay, live:** a sample store delivery that had failed for good was replayed from the war room and applied once.
 - **Speed-to-lead on the live site:** a new lead got its welcome email within the minute, sent by Brevo through the
   consent check.
 - **securityheaders.com: A+** on the live site; the API answers JSON only with `X-Frame-Options: DENY` and `no-store`.
@@ -85,6 +89,7 @@ Browser ─▶ Vercel (React + Vite + Tailwind) ── /api/* ─▶ Render (one
                                                            ▼
                                                          Neon Postgres (one schema per service)
 n8n ─▶ intake webhooks and team alerts          Gemini or Claude ◀─ CRM (labels, summaries, suggested replies)
+Claude (custom connector) ─▶ /api/mcp ─▶ gateway (OAuth) ─▶ Agents service (MCP tools) ─▶ CRM: reads, notes, stages, drafts
 ElevenLabs voice agent ─▶ /api/hooks/voice/* tools and the signed post-call webhook ─▶ CRM (bookings, call summaries)
 ```
 
@@ -113,7 +118,8 @@ tables. Decisions are written down as ADRs:
 
 **Stack:** ASP.NET Core (.NET 10), EF Core + Npgsql, YARP, Microsoft.Extensions.AI, Serilog, Python (FastAPI, LangGraph, psycopg), pgvector, React + Vite + Tailwind,
 Postgres, Docker, n8n, Playwright, GitHub Actions, Render, Vercel, Neon, Cloudflare. Integrations: Gemini and Claude,
-ElevenLabs (voice agent), Telegram Bot API, WhatsApp Cloud API, Twilio, Brevo.
+Claude through MCP, ElevenLabs (voice agent), Telegram Bot API, WhatsApp Cloud API, Twilio, Brevo, Shopify, Razorpay, Asana, Zoho Books,
+Zapier and Make.
 
 ## Run it locally
 
@@ -157,7 +163,7 @@ variables and DNS: [docs/deploy.md](docs/deploy.md).
 - **Demo only, fake data.** Live sending is off: SMS, WhatsApp and email reach only the owner's test addresses.
 - **Cold start:** the API runs on Render's free plan and sleeps when idle; a keep-awake ping runs every 10 minutes,
   but the first request after a sleep can take up to a minute. Neon also sleeps; the connection waits up to 60 seconds.
-- **WhatsApp** runs on Meta's test number; the two message templates are submitted once the number is registered.
+- **WhatsApp** receives messages on Meta's test number; sending waits until Meta has verified the business.
 - **Phone numbers:** the voice receptionist is reached through ElevenLabs' web widget, and missed-call text-back is shown with the inbox
   simulator, until a Twilio number is bought.
 - **n8n runs locally.** On the live site, "tell the team" journey steps go to Zapier or Make instead (Day 23).

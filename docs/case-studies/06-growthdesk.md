@@ -1,7 +1,7 @@
 # Case study 6: GrowthDesk, an AI growth hub where every lead, message and call lands in one place
 
 **Live demo:** https://growthdesk.narasimhasn.com (click *Try the demo (read-only)*, fake data only) ·
-**Videos:** [Phase 1 walkthrough](https://youtu.be/q33RtaTsroM) (4 min) · [Phase 2: AI conversations and voice](https://youtu.be/cu-nzI5Ehmw) · [Phase 3: commerce and payments](https://youtu.be/pxSo_b3moHA) · **Code:** https://github.com/narasimhasn06/growthdesk
+**Videos:** [Phase 1 walkthrough](https://youtu.be/q33RtaTsroM) (4 min) · [Phase 2: AI conversations and voice](https://youtu.be/cu-nzI5Ehmw) · [Phase 3: commerce and payments](https://youtu.be/pxSo_b3moHA) · [Phases 4 and 5: AI agents, Claude and handover](https://youtu.be/_1retGxkvm8) · **Code:** https://github.com/narasimhasn06/growthdesk
 
 ## The problem
 
@@ -56,14 +56,36 @@ Academy** (Arabic and English) and **Northpaw Treats** (Shopify pet treats).
 | Sell access, not just goods | Razorpay payment links; a paid link grants access, a full refund revokes it, a failed attempt grants nothing; each payment applied once, however often Razorpay retries |
 | Any automation platform | The same flows in n8n, Zapier and Make, with what each costs at the demo's volume |
 
+## What I added (Phase 4, Days 24–32)
+
+| Need | What GrowthDesk does |
+| --- | --- |
+| AI that does a job, not only a reply | A LangGraph manager hands a task to triage, research and reporting agents and writes one answer; research answers only from the business's own documents and names the passage |
+| Know that the AI is right | **A second model checks every text** against the evidence; an invented number or a promise is held back with the reason, and the facts are shown instead |
+| Stay in charge | Each agent acts alone, asks first or only reads; one switch stops them all; every step is logged with its tokens and cost; no agent can write to a customer |
+| Know that it gets better | 51 made-up cases score the six prompts; CI refuses a changed prompt without a logged score before and after |
+| Use the CRM from Claude | An MCP server with seven tools. Claude signs in as the user, for one workspace; it can search, note, move a lead and draft. **It can't send** |
+| Less admin for the owner | A morning briefing by Telegram and email, a reminder before every event, voice notes that become Asana tasks, a weekly finance report from Zoho Books |
+
+## What I added (Phase 5, Days 33–38)
+
+| Need | What GrowthDesk does |
+| --- | --- |
+| Posts every week | A content calendar in English and Arabic; what isn't in the facts about the business is held back; a manager approves and a person posts |
+| More from one video | The AI picks moments from the subtitles; a script cuts upright clips whose camera follows the voice |
+| Be found, and know the competition | A website check with the proof for each finding; a weekly summary of what changed on competitors' pages, each point with its quote |
+| Know what is broken | A war room: failed webhooks with a replay that can't happen twice, pause and resume for every automation, an incident log that opens by itself |
+| A clean start and end with a client | Client packs: 28 questions, six stacks compared by fixed rules, the monthly cost with the source and date of every price, a handover checklist, a report as PDF |
+
 ## How it is built
 
 React + Vite + Tailwind on Vercel; a .NET 10 gateway (sign-in, MFA, roles, rate limits, YARP routing) in front of a
-CRM service and a Messaging service; one Neon Postgres database with a schema per service; n8n for intake and team
-alerts; Gemini through Microsoft.Extensions.AI, with Claude as a one-line setting. Five architecture decisions are
-written down in [docs/adr](../adr/).
+CRM service, a Messaging service and a Python agents service (FastAPI, LangGraph, the MCP server); one Neon Postgres
+database with a schema per service, and pgvector for the document search; n8n, Zapier or Make for intake and team alerts;
+Gemini through Microsoft.Extensions.AI, with Claude as a one-line setting. Twenty architecture decisions are written down
+in [docs/adr](../adr/).
 
-Two decisions mattered most:
+Five decisions mattered most:
 
 - **Consent lives next to the contact** (ADR 0002). Every message, whoever sends it, passes one `SendPolicy` check, so
   an AI reply, a journey step and a manual reply can never disagree about whether a person can be messaged.
@@ -71,6 +93,10 @@ Two decisions mattered most:
   draft. A fixed evaluation set measures it before anyone trusts it.
 - **The AI reads, fixed text speaks** (Phase 2). The texter and the bot send only sentences written in advance; the
   model's job is to understand replies. Call follow-ups are drafts in the same approval queue as message replies.
+- **Limits live in the code, not in the prompt** (ADR 0011, 0013). Agents and Claude have no way to send a message: the CRM
+  refuses it, whatever a model was told or tricked into. Moving a lead can start a follow-up journey, so Claude has to ask first.
+- **Code finds, the AI words** (ADR 0018, 0020). Counts, prices, quotes and comparisons come from fixed rules that can be
+  checked; the AI only puts them into sentences.
 
 ## Results
 
@@ -82,7 +108,11 @@ Two decisions mattered most:
 | AI cost per call | About **760 tokens, under $0.001** for a call summary | Token counts returned by Gemini, at list price, recorded on each call |
 | Commerce, live | A Shopify order using the AI-suggested code SAVE-MINIMAL was counted with its discount | Shopify development store and the Discounts tab, 20 Dec 2026 |
 | Payments, live | A Razorpay test payment **granted access**; its full refund **revoked** it | Razorpay test mode and the Payments page, 20 Dec 2026 |
-| Automated tests | **531** .NET tests and **11** Playwright end-to-end tests on every push | GitHub Actions; with web build, the stack in Docker and a secret scan before deploy |
+| Agent prompts | Six prompts scored on **51** made-up cases, with every change logged | The evaluation set of Day 29; its limits are in [docs/improvement.md](../improvement.md) |
+| Morning briefing, live | Arrived **by itself** at its hour, once, by Telegram and email | Assistant page on the live site, 29 and 31 Dec 2026 |
+| Voice note to task, live | "Remind me to call the surveyor about Marina View on Friday" became **one Asana task** due that Friday | Telegram, Asana and the Assistant page, 29 Dec 2026 |
+| Replay, live | A sample store delivery that had failed for good was replayed and **applied once** | War room of Northpaw Treats, 31 Dec 2026 |
+| Automated tests | **970** .NET tests, **262** Python tests and **30** Playwright end-to-end tests on every push | GitHub Actions; with web build, the stack in Docker and a secret scan before deploy |
 | Security scan | OWASP ZAP baseline: **no High findings** | Weekly GitHub Actions run against the live site and API |
 | Security headers | **A+** | securityheaders.com on the live site |
 | Rate limits | Sign-in: 5 a minute; public forms and webhooks: 60 a minute, then **429** for that visitor | Live, through Vercel and Render |
@@ -91,7 +121,9 @@ Two decisions mattered most:
 
 - Free hosting: the first request after a quiet spell can take up to a minute.
 - Live sending reaches only the owner's test addresses; all contacts are fictional.
-- WhatsApp runs on Meta's test number until the number is registered; n8n runs locally, Zapier or Make on the live site.
+- WhatsApp receives messages on Meta's test number; sending waits until Meta has verified the business. n8n runs locally, Zapier or Make on the live site.
+- GrowthDesk posts nothing to social media itself, and clips are cut on a PC. The books are a Zoho Books test organisation.
+- GoHighLevel is compared from its public pages; it was not tried out.
 - Payments are in Razorpay test mode and the store is a Shopify development store.
 - The voice receptionist is reached through ElevenLabs' web widget, and missed-call text-back is shown with the inbox simulator, until
   a Twilio number is bought.

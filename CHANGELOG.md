@@ -1,9 +1,13 @@
 # Changelog
 
 GrowthDesk is built in phases. Each phase ends with a release; Phases 4 and 5 share one walkthrough video and case study
-update, which come with v5.0.0.
+update, which came with v5.0.0.
 
-## Unreleased: Phase 5, content, growth and handover (Days 33–38)
+## v5.0.0, 31 Dec 2026: Phase 5, content, growth and handover (Days 33–38)
+
+Phase 5 plans and checks a business's posts, cuts clips from its long videos, reads its website and its competitors, shows what
+is broken in one place, and takes a new client from the first call to the handover. It completes the plan: five phases in 38
+planned days, from what 11 job posts ask for.
 
 ### Added
 - **Content calendar (Day 33).** A weekly rhythm for each workspace; "Plan this week" makes a draft for every slot, with a caption in
@@ -32,6 +36,18 @@ update, which come with v5.0.0.
 - **Failed journey alerts and access changes carry a stable `X-GrowthDesk-Delivery` (Day 36),** the same on a replay, so a workflow can leave
   out one that it has seen. A payment that is applied again names the same access grant.
 - **The menu on a phone (Day 35).** Four pages and **More**, instead of 18 entries that nobody could read.
+
+### Numbers
+- 970 .NET tests, 262 Python tests and 30 Playwright end-to-end tests in six CI jobs; 22 more tests for the clip maker run on the PC.
+- Five database migrations, all in the CRM (Day33Content to Day37ClientPacks).
+- Live: a sample store delivery that had failed for good was replayed and applied once, and its incident was closed with the cause; three clips
+  were cut from the Phase 3 walkthrough.
+
+### Known limits
+- GrowthDesk posts nothing itself: a person copies the approved post or uploads the clip. Clips are cut on a PC with ffmpeg, not on the server.
+- The competitors in the demo are invented, like the three businesses; real websites go through the same steps.
+- GoHighLevel is compared from its public price and help pages; nobody has tried it out for this. The WhatsApp prices are second-hand.
+- WhatsApp messages still can't go out: Meta wants the business verified first. Incoming ones work.
 
 ## v4.0.0, 29 Dec 2026: Phase 4, AI agent team, Python service and MCP (Days 24–32)
 
