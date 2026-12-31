@@ -265,6 +265,55 @@ test.describe('as Ava (admin)', () => {
     await expect(page.getByText(/^Journey: Review request resumed\./)).toBeVisible()
   })
 
+  test('a client pack: answers lead to a comparison, a choice, a ticked item and a report without the menu', async ({ page }) => {
+    await page.getByRole('link', { name: 'Client packs' }).first().click()
+    await expect(page.getByRole('list', { name: 'Client packs' })).toContainText('Maple & Rowe Lettings')
+    await page.getByRole('button', { name: 'New client pack' }).click()
+    await page.getByRole('textbox', { name: /^Client/ }).fill('Browser Test Bakery')
+    await page.getByRole('button', { name: 'Start' }).click()
+    await expect(page.getByRole('heading', { name: 'Browser Test Bakery', level: 1 })).toBeVisible()
+    await page.getByLabel(/^Where are most of your customers/).selectOption('GB')
+    await page.getByLabel(/^Do you have a CRM/).selectOption('keep')
+    await page.getByLabel('Email', { exact: true }).check()
+    await page.getByLabel(/^How many events start an automation/).fill('300')
+    await page.getByLabel(/^How many actions/).fill('2')
+    await page.getByLabel(/^How many emails/).fill('2000')
+    await page.getByLabel(/^Where may your customers/).selectOption('any')
+    await page.getByLabel(/^Who looks after the system/).selectOption('nobody')
+    await expect(page.getByText('Everything is saved.')).toBeVisible()
+
+    await page.getByRole('tab', { name: 'Comparison' }).click()
+    await expect(page.getByText('By the rules, Make fits best.')).toBeVisible()
+    await page.getByRole('button', { name: 'Choose Make' }).click()
+    await page.getByLabel(/^Why this one/).fill('The owner can change it herself')
+    await page.getByRole('button', { name: 'Choose', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'Your choice' })).toBeVisible()
+
+    await page.getByRole('tab', { name: 'Costs' }).click()
+    await expect(page.getByRole('row', { name: /^Together/ })).toContainText('$21.00')   // Make 12 + Brevo 9
+    await expect(page.getByRole('list', { name: 'Prices' })).toContainText('Read on 31 Dec 2026')
+
+    await page.getByRole('tab', { name: 'Handover' }).click()
+    await page.getByRole('button', { name: /^Done: The client can sign in to the domain/ }).click()
+    await page.getByLabel(/^Where it is registered/).fill('At their registrar')
+    await page.getByRole('button', { name: 'Mark as done' }).click()
+    await expect(page.getByRole('list', { name: 'Domain' })).toContainText('At their registrar · Ava Admin')
+
+    await page.getByRole('tab', { name: 'Report' }).click()
+    const report = page.getByRole('article', { name: 'Report' })
+    await expect(report.getByRole('heading', { name: 'Recommendation: Make' })).toBeVisible()
+    await page.emulateMedia({ media: 'print' })
+    await expect(report).toBeVisible()
+    await expect(page.getByRole('banner')).toBeHidden()
+    await expect(page.getByRole('button', { name: 'Print or save as PDF' })).toBeHidden()
+    await page.emulateMedia({ media: 'screen' })
+
+    await page.getByRole('button', { name: 'Delete pack' }).click()
+    await page.getByRole('button', { name: 'Delete it' }).click()
+    await expect(page.getByRole('heading', { name: 'Client packs', level: 1 })).toBeVisible()
+    await expect(page.getByRole('list', { name: 'Client packs' })).not.toContainText('Browser Test Bakery')
+  })
+
   test('the pipeline and contacts load', async ({ page }) => {
     await page.getByRole('link', { name: 'Pipeline' }).first().click()
     await expect(page.getByRole('heading', { name: 'Harbourline Estates pipeline' })).toBeVisible()
@@ -296,6 +345,22 @@ test.describe('as Vera (viewer)', () => {
     await page.getByRole('link', { name: /^War room/ }).first().click()
     await expect(page.getByRole('list', { name: 'Automations' })).toContainText('Store webhooks')
     await expect(page.getByRole('button', { name: /^(Pause|Resume|Replay|Make a sample|Write one down)/ })).toHaveCount(0)
+  })
+
+  test('she reads a client pack and has nothing to fill in, choose, tick or delete', async ({ page }) => {
+    await signInVera(page)
+    await chooseWorkspace(page, 'Harbourline Estates')
+    await page.getByRole('link', { name: 'Client packs' }).first().click()
+    await expect(page.getByRole('button', { name: 'New client pack' })).toHaveCount(0)
+    await page.getByRole('link', { name: /^Maple & Rowe Lettings/ }).click()
+    await expect(page.getByText('Copying enquiries from the portals into the program.')).toBeVisible()
+    for (const tab of ['Questions', 'Comparison', 'Handover']) {
+      await page.getByRole('tab', { name: tab }).click()
+      await expect(page.getByRole('main').getByRole('textbox')).toHaveCount(0)
+      await expect(page.getByRole('button', { name: /^(Choose|Done|Not needed|Open again|Delete)/ })).toHaveCount(0)
+    }
+    await page.getByRole('tab', { name: 'Report' }).click()
+    await expect(page.getByRole('heading', { name: 'Recommendation: Own build, like GrowthDesk' })).toBeVisible()
   })
 
   test('she can read the assistant but change nothing', async ({ page }) => {

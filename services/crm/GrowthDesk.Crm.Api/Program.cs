@@ -4,6 +4,7 @@ using GrowthDesk.Crm.Api.Assistant;
 using GrowthDesk.Crm.Api.Bot;
 using GrowthDesk.Crm.Api.Bookings;
 using GrowthDesk.Crm.Api.Calls;
+using GrowthDesk.Crm.Api.ClientPacks;
 using GrowthDesk.Crm.Api.Commerce;
 using GrowthDesk.Crm.Api.Consent;
 using GrowthDesk.Crm.Api.Content;
@@ -233,6 +234,7 @@ workspace.MapContentEndpoints();      // Day 33: the content calendar
 workspace.MapClipEndpoints();         // Day 34: short clips
 workspace.MapResearchEndpoints();     // Day 35: website checks and competitors
 workspace.MapWarRoomEndpoints();      // Day 36: failures, replay, pause and resume, incidents
+workspace.MapClientPackEndpoints();   // Day 37: client packs: questionnaire, comparison, costs, handover
 workspace.MapLotEndpoints();       // Day 19: supplier lots and recalls
 workspace.MapCommerceEndpoints();  // Day 17: the store, orders, products and the webhook log
 app.MapHookEndpoints();   // public: /api/hooks/{ws}, guarded by the source key
@@ -263,5 +265,6 @@ await AssistantSeeder.UpgradeToDay31Async(app.Services);
 await AssistantSeeder.UpgradeToDay32Async(app.Services);
 await ContentSeeder.UpgradeToDay33Async(app.Services);
 await ResearchSeeder.UpgradeToDay35Async(app.Services);
+await ClientPackSeeder.UpgradeToDay37Async(app.Services);
 
 app.Run();

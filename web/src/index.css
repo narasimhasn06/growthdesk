@@ -53,4 +53,12 @@ body { background: var(--paper); color: var(--ink); font-family: var(--font-sans
 @media (prefers-reduced-motion: reduce) { .skeleton { animation: none } }
 @media print {
   .no-print { display: none !important; }
+  /* Day 37: paper is white, whatever the theme; a report fills it without its frame */
+  .dark {
+    --paper: #ffffff;  --surface: #ffffff;  --sunken: #e9ecf2;  --ink: #161a26;  --muted: #586079;  --line: #d9dde7;
+    --brand: #3b4bc8;  --ok: #1f7a4d;  --warn: #9a5b06;  --warn-soft: #fbecd2;  --bad: #b3372f;
+  }
+  body { background: #ffffff; }
+  main:has(.report) { padding: 0 !important; }
+  .report { max-width: none; border: 0; padding: 0; box-shadow: none; }
 }

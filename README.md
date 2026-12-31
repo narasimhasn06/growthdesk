@@ -57,11 +57,12 @@ Three fictional businesses share the platform:
 | Short clips | The AI chooses moments from a long video's subtitles; hook and caption are checked against what is said; approved clips are cut on the PC with ffmpeg, upright and captioned | 34 | [clips](docs/clips.md) |
 | Website check and competitors | What keeps a site from being found, with the proof for each finding and suggested titles; what changed on competitors' pages this week, each point with its quote | 35 | [research](docs/research.md) |
 | War room | Failed webhooks with a replay that can't happen twice, pause and resume for every automation, and an incident log that opens by itself and tells the team once | 36 | [war room](docs/war-room.md) |
+| Client packs | A discovery questionnaire that leads to a stack comparison with reasons, a monthly cost estimate with the source and date of every price, a handover checklist and a report for the client | 37 | [client packs](docs/client-packs.md) |
 | Operations | Alert emails with recipients you manage, error throttling, report-a-problem with screenshot, audit log | 1, 8 | |
 
 ## Results so far
 
-- **797 automated .NET tests, 262 Python tests and 21 Playwright end-to-end tests** run on every push, with web lint and
+- **970 automated .NET tests, 262 Python tests and 30 Playwright end-to-end tests** run on every push, with web lint and
   build, the whole stack in Docker, a secret scan, then a deploy job: six CI jobs in all. OWASP ZAP scans the live site weekly
   (no High findings).
 - **AI evaluation: 90 / 100** on a fixed set of ten invented messages (category, needs-a-person, urgency, mood),
@@ -107,7 +108,8 @@ tables. Decisions are written down as ADRs:
 [0016 Content is approved and posted by people](docs/adr/0016-content-is-approved-and-posted-by-people.md) ·
 [0017 Clips are chosen here and cut on the PC](docs/adr/0017-clips-are-chosen-here-and-cut-on-the-pc.md) ·
 [0018 Code finds, the AI words](docs/adr/0018-code-finds-and-the-ai-words.md) ·
-[0019 A pause says what happens to what waits](docs/adr/0019-a-pause-says-what-happens-to-what-waits.md)
+[0019 A pause says what happens to what waits](docs/adr/0019-a-pause-says-what-happens-to-what-waits.md) ·
+[0020 Rules compare, and prices have a date](docs/adr/0020-rules-compare-and-prices-have-a-date.md)
 
 **Stack:** ASP.NET Core (.NET 10), EF Core + Npgsql, YARP, Microsoft.Extensions.AI, Serilog, Python (FastAPI, LangGraph, psycopg), pgvector, React + Vite + Tailwind,
 Postgres, Docker, n8n, Playwright, GitHub Actions, Render, Vercel, Neon, Cloudflare. Integrations: Gemini and Claude,

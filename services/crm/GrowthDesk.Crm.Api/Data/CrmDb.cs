@@ -1,4 +1,5 @@
 using GrowthDesk.Crm.Api.Commerce;
+using GrowthDesk.Crm.Api.ClientPacks;
 using GrowthDesk.Crm.Api.WarRoom;
 using GrowthDesk.Crm.Api.Payments;
 using GrowthDesk.Shared.Data;
@@ -53,6 +54,8 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
     public DbSet<Incident> Incidents => Set<Incident>();
     public DbSet<IncidentNote> IncidentNotes => Set<IncidentNote>();
     public DbSet<IncidentFailure> IncidentFailures => Set<IncidentFailure>();
+    public DbSet<ClientPack> ClientPacks => Set<ClientPack>();            // Day 37: the consultant's client packs
+    public DbSet<ClientPackTick> ClientPackTicks => Set<ClientPackTick>();
     public DbSet<CommerceEvent> CommerceEvents => Set<CommerceEvent>();   // Day 17: the Shopify webhook pipeline
     public DbSet<Product> Products => Set<Product>();
     public DbSet<ProductVariant> ProductVariants => Set<ProductVariant>();
@@ -772,6 +775,35 @@ public sealed class CrmDb(DbContextOptions<CrmDb> options, WorkspaceAccess acces
             e.Property(x => x.RefId).HasMaxLength(40);
             e.Property(x => x.What).HasMaxLength(200);
             e.HasOne<Incident>().WithMany().HasForeignKey(x => x.IncidentId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
+        });
+
+        // Day 37: client packs. An item of the checklist is ticked once.
+        b.Entity<ClientPack>(e =>
+        {
+            e.ToTable("client_packs");
+            e.HasIndex(x => new { x.WorkspaceId, x.UpdatedAt });
+            e.Property(x => x.Version).IsConcurrencyToken();
+            e.Property(x => x.Client).HasMaxLength(120);
+            e.Property(x => x.Hours).HasPrecision(9, 2);
+            e.Property(x => x.HourUsd).HasPrecision(9, 2);
+            e.Property(x => x.Stack).HasMaxLength(20);
+            e.Property(x => x.StackWhy).HasMaxLength(300);
+            e.Property(x => x.StackBy).HasMaxLength(120);
+            e.Property(x => x.CreatedBy).HasMaxLength(120);
+            e.Property(x => x.UpdatedBy).HasMaxLength(120);
+            e.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
+            e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
+        });
+        b.Entity<ClientPackTick>(e =>
+        {
+            e.ToTable("client_pack_ticks");
+            e.HasIndex(x => new { x.PackId, x.Item }).IsUnique();
+            e.Property(x => x.Item).HasMaxLength(30);
+            e.Property(x => x.Note).HasMaxLength(200);
+            e.Property(x => x.By).HasMaxLength(120);
+            e.HasOne<ClientPack>().WithMany().HasForeignKey(x => x.PackId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<Workspace>().WithMany().HasForeignKey(x => x.WorkspaceId).OnDelete(DeleteBehavior.Restrict);
             e.HasQueryFilter(x => x.WorkspaceId == CurrentWorkspaceId);
         });

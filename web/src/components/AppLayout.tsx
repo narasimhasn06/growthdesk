@@ -27,6 +27,7 @@ const nav = [
   { to: '/payments', label: 'Payments' },
   { to: '/automations', label: 'Automations' },
   { to: '/war-room', label: 'War room' },
+  { to: '/client-packs', label: 'Client packs' },
   { to: '/pipeline', label: 'Pipeline' },
   { to: '/contacts', label: 'Contacts' },
   { to: '/intake', label: 'Intake' },
@@ -102,12 +103,12 @@ function Shell() {
 
   return (
     <div className="min-h-dvh md:grid md:grid-cols-[14rem_1fr]">
-      <aside className="hidden border-r border-line p-4 md:flex md:flex-col md:gap-1">
+      <aside className="no-print hidden border-r border-line p-4 md:flex md:flex-col md:gap-1">
         <p className="mb-4 px-3 text-lg font-semibold tracking-tight">Growth<span className="text-brand">Desk</span></p>
         {nav.map(n => <NavLink key={n.to} to={n.to} end={n.to === '/'} className={side}>{n.label}{n.to === '/inbox' && <Badge n={unread} />}{n.to === '/ai' && <Badge n={drafts} />}{n.to === '/war-room' && <Badge n={incidents} what="open" />}</NavLink>)}
       </aside>
       <div className="flex min-h-dvh min-w-0 flex-col pb-14 md:pb-0">
-        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3">
+        <header className="no-print flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3">
           <div className="flex flex-wrap items-center gap-2">
             <WorkspaceSwitcher />
             {info && <span className="text-label text-muted">{info.myRole}</span>}
@@ -147,7 +148,7 @@ function PhoneBar({ unread, drafts, incidents }: { unread: number; drafts: numbe
   const inRest = rest.some(n => pathname === n.to || pathname.startsWith(`${n.to}/`))
   const item = (active: boolean) => `flex h-11 min-w-0 items-center justify-center px-1 text-xs ${active ? 'font-semibold text-brand' : 'text-muted'}`
   return (
-    <div className="md:hidden">
+    <div className="no-print md:hidden">
       {open && (
         <>
           <button aria-label="Close the menu" className="fixed inset-0 z-20 bg-black/40" onClick={() => setOpenAt(null)} />

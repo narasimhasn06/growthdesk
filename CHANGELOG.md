@@ -5,8 +5,6 @@ update, which come with v5.0.0.
 
 ## Unreleased: Phase 5, content, growth and handover (Days 33–38)
 
-Planned: a consultant pack.
-
 ### Added
 - **Content calendar (Day 33).** A weekly rhythm for each workspace; "Plan this week" makes a draft for every slot, with a caption in
   English or Arabic and a shot-by-shot script for videos. Fixed rules and the checker hold back prices, offers and promises that aren't in
@@ -25,6 +23,10 @@ Planned: a consultant pack.
   replay that can't happen twice; Pause and Resume for every automation, with a reason; and an incident log that opens by itself when
   something fails for good, tells the team once, and is closed with the cause. [docs/war-room.md](docs/war-room.md),
   [ADR 0019](docs/adr/0019-a-pause-says-what-happens-to-what-waits.md)
+- **Client packs (Day 37).** One client from the first call to the handover: 28 questions, six stacks compared by fixed rules that name the answer
+  behind each reason, the monthly cost line by line with the source and date of every price, a handover checklist, and a report to print or save
+  as PDF. A price that isn't known is shown as missing. [docs/client-packs.md](docs/client-packs.md),
+  [ADR 0020](docs/adr/0020-rules-compare-and-prices-have-a-date.md)
 
 ### Changed
 - **Failed journey alerts and access changes carry a stable `X-GrowthDesk-Delivery` (Day 36),** the same on a replay, so a workflow can leave

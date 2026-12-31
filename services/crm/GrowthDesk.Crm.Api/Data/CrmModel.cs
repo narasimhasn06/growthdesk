@@ -122,6 +122,7 @@ public sealed class Workspace
     // Day 36: the automations paused on the War room page (WarRoom/PauseRules.cs), whatever their own settings say. A journey
     // has its own PausedAt.
     public List<string> Paused { get; set; } = [];
+    public DateTime? ClientPacksSetUpAt { get; set; }   // Day 37: once the sample client pack is there
 }
 
 public sealed class WorkspaceMember : IWorkspaceOwned
